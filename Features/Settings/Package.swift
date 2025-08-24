@@ -22,12 +22,13 @@ let package = Package(
     dependencies: [
         .package(path: "../../Domain"),
         .package(path: "../../Shared"),
-        .package(path: "../../DesignSystem")
+        .package(path: "../../DesignSystem"),
+        .package(path: "../Onboarding")
     ],
     targets: [
         .target(
             name: "Settings",
-            dependencies: ["Domain", "Shared", "DesignSystem"]
+            dependencies: ["Domain", "Shared", "DesignSystem", "Onboarding"]
         ),
         .testTarget(
             name: "SettingsTests",
