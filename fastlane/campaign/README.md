@@ -1,5 +1,17 @@
 # Hackers App Store screenshots
 
+The finished English (UK) campaign is in [App Store Screenshots](../../artifacts/App%20Store%20Screenshots/). [Preview all ten designs](../../artifacts/App%20Store%20Screenshots/contact-sheet.jpg).
+
+Render the artwork from the repository root on macOS with Xcode 27.2, ImageMagick, Ghostscript and Pillow installed.
+
+```bash
+python3 fastlane/campaign/store_artwork.py "artifacts/App Store Screenshots"
+```
+
+Each device frame contains the corresponding live PNG from `captures`. The paper photograph and headline sit outside the app display. The numbered files and the two device-specific ZIPs are the finished upload artwork.
+
+## Source captures
+
 The ten original PNGs in `captures` came directly from Hackers running on an iPhone 18 Pro Max simulator and a 13-inch iPad Pro (M4) simulator on iOS/iPadOS 27.2. Both launched the installed app normally in English (UK) and loaded Hacker News over the network. All five screens on each device show native Hackers views.
 
 | Capture | Action in the app |
@@ -12,7 +24,7 @@ The ten original PNGs in `captures` came directly from Hackers running on an iPh
 
 The originals were taken on 26 November 2026 using `xcrun simctl io <udid> screenshot --mask=ignored <file>.png`. The simulator status bars show 09:41. The saved captures preserve the stories and comment counts seen that day. [GPU demos discussion](https://news.ycombinator.com/item?id=50638503) · [Synthesizer discussion](https://news.ycombinator.com/item?id=43873074)
 
-## Export
+## Full-screen and simple caption alternatives
 
 Run from the repository root on macOS with Python and Pillow installed.
 
