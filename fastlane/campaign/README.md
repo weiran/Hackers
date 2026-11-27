@@ -1,32 +1,36 @@
 # Hackers App Store screenshots
 
-The finished English (UK) campaign is in [App Store Screenshots](../../artifacts/App%20Store%20Screenshots/). [Preview all ten designs](../../artifacts/App%20Store%20Screenshots/contact-sheet.jpg).
+[Preview the campaign](../../artifacts/App%20Store%20Screenshots/contact-sheet.jpg) · [iPhone PNGs](../../artifacts/App%20Store%20Screenshots/iphone/) · [iPad PNGs](../../artifacts/App%20Store%20Screenshots/ipad/)
 
-Render the artwork from the repository root on macOS with Xcode 27.2, ImageMagick, Ghostscript and Pillow installed.
+Five English (UK) portraits per device. The ZIPs in the output folder each contain five numbered PNGs. The iPhone artwork is 1320 × 2868 and the 13-inch iPad artwork is 2064 × 2752. Checked 27 November 2026. [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+
+## Capture sources
+
+The images in `edition/iphone` and `edition/ipad` are original screenshots of the live Hackers app on iPhone 18 Pro Max and 13-inch iPad Pro (M4) simulators. The campaign follows a reader from a discovery into its discussion, through the archive, and back for a late-night read. [Paul Solt’s screenshot article](https://x.com/PaulSolt/status/2037591726227902555)
+
+| Slide | What the reader sees |
+| --- | --- |
+| Hacker News, opened up. | Open Bartosz Ciechanowski’s *Mechanical Watch* in the in-app browser. Drag the article’s slider and rotate the mechanism to reveal its layers. [Story and credits](https://ciechanow.ski/mechanical-watch/) |
+| Of course someone read the source. | Open the same story’s discussion. ThePhysicist describes discovering how the watch was implemented in WebGL. [Original comment](https://news.ycombinator.com/item?id=31262720) |
+| A LEGO Mac, one search away. | Search for Macintosh and open Jannis Hermanns’s 2017 e-paper build. The photo shows his finished model. iPhone pairs two separate native captures. iPad shows the actual search sidebar beside the article. [Original story](https://news.ycombinator.com/item?id=14058239) |
+| Save it for Sunday. | Long-press the Susan Kare story in those search results to reveal the native Save Bookmark action. [Original story](https://news.ycombinator.com/item?id=16883633) |
+| One more thread before bed. | Read the Ask HN book discussion in Dark Mode. iPad uses Hackers’ Extra Large text size with the sidebar closed. [Original discussion](https://news.ycombinator.com/item?id=19087418) |
+
+Both simulators ran the installed app against live Hacker News data in English (UK). On 27 November 2026, the source PNGs were taken with `xcrun simctl io <udid> screenshot --mask=black <file>.png` on iOS/iPadOS 27.2 with the clock at 09:41. Article illustrations, photos and comments are third-party material visible inside the running app. Promotional reuse permissions have not been verified.
+
+## Rendering
+
+Run from the repository root on macOS with Xcode 27.2 DeviceKit, Apple SF Pro Display and New York fonts, ImageMagick, Ghostscript and Pillow installed.
 
 ```bash
 python3 fastlane/campaign/store_artwork.py "artifacts/App Store Screenshots"
 ```
 
-Each device frame contains the corresponding live PNG from `captures`. The paper photograph and headline sit outside the app display. The numbered files and the two device-specific ZIPs are the finished upload artwork.
-
-## Source captures
-
-The ten original PNGs in `captures` came directly from Hackers running on an iPhone 18 Pro Max simulator and a 13-inch iPad Pro (M4) simulator on iOS/iPadOS 27.2. Both launched the installed app normally in English (UK) and loaded Hacker News over the network. All five screens on each device show native Hackers views.
-
-| Capture | Action in the app |
-| --- | --- |
-| Show HN | Switch the feed from Top to Show. On iPad, open *Synth Patch Hero* beside the feed. |
-| Discussion | Open *Show HN: Old Nvidia and ATI tech demos, running again in the browser* from the Show feed. |
-| Collapsed replies | In that discussion, tap the comments by saturn8601 and ogurechny. Their collapsed rows and the next expanded thread are visible. On iPad, hide the sidebar. |
-| Search | Search for `synthesizer` and dismiss the keyboard. On iPad, select *Show HN: I built a synthesizer based on 3D physics* in the results. |
-| Read status | Open the GPU demos, *Synth Patch Hero*, and *Rchive* stories. Return to the Show feed on iPhone and show the sidebar on iPad. Capture in dark appearance. |
-
-The originals were taken on 26 November 2026 using `xcrun simctl io <udid> screenshot --mask=ignored <file>.png`. The simulator status bars show 09:41. The saved captures preserve the stories and comment counts seen that day. [GPU demos discussion](https://news.ycombinator.com/item?id=50638503) · [Synthesizer discussion](https://news.ycombinator.com/item?id=43873074)
+The compositor fits each capture to the corresponding simulator mask and bezel, then positions it on the export canvas. A generated close-up of anodised metal supplies the background for the opening and closing artwork. All headlines are typeset separately outside the device screens.
 
 ## Full-screen and simple caption alternatives
 
-Run from the repository root on macOS with Python and Pillow installed.
+The preceding campaign’s original captures remain in `captures`. To render its full-screen and captioned alternatives, run the following command from the repository root.
 
 ```bash
 python3 fastlane/campaign/compose.py artifacts/screenshots/live-campaign/exports
