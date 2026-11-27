@@ -14,13 +14,11 @@ Read a Hacker News story, tap to see what people are saying, then go straight ba
 
 ## Description
 
-Someone read the source code. Someone else built one in their garage. On Hacker News, the conversation underneath a story can be as good as the story itself. Hackers puts both within reach on iPhone and iPad.
+Hackers is a native Hacker News reader for iPhone and iPad. Open a story, tap to read the comments, and jump back to the article without losing your place.
 
-Go from the article to its Hacker News discussion with a tap. When someone mentions a detail you missed, switch back to the article right where you left off. Replies are indented so you can see who’s talking to whom.
+Browse the front page, see what people are building in Show HN, or read questions and answers in Ask HN. Bookmark stories for later. Sign in with your Hacker News account to vote and join the discussion.
 
-Drop into Show HN to see what people are building, or Ask HN for a question worth spending an evening on. Bookmark a long read for Sunday. When you have something to add, sign in with your Hacker News account to vote or reply.
-
-On iPad, keep the feed beside the story or discussion you’re reading. Choose a comfortable text size, and settle into dark mode for one more thread before bed.
+On iPad, keep the feed beside the article or thread you’re reading. On either device, choose your text size and switch to dark mode whenever you like.
 
 Hackers is open source and free to use. Optional tips and subscriptions support its development.
 
