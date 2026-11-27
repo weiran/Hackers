@@ -10,13 +10,13 @@ For people who read the thread
 
 ## Promotional text
 
-Somewhere in those 400 comments, someone has tried it. Follow their replies, fold away a tangent, and jump back to the story for the details.
+Read a Hacker News story, tap to see what people are saying, then go straight back to the article.
 
 ## Description
 
 Someone read the source code. Someone else built one in their garage. On Hacker News, the conversation underneath a story can be as good as the story itself. Hackers puts both within reach on iPhone and iPad.
 
-Open a story, then switch to the comments to see what readers noticed. Replies are indented so you can see who’s talking to whom. When a tangent has run its course, tap the comment to fold that whole branch. Tap again to open it back up.
+Go from the article to its Hacker News discussion with a tap. When someone mentions a detail you missed, switch back to the article right where you left off. Replies are indented so you can see who’s talking to whom.
 
 Drop into Show HN to see what people are building, or Ask HN for a question worth spending an evening on. Bookmark a long read for Sunday. When you have something to add, sign in with your Hacker News account to vote or reply.
 

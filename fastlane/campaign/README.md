@@ -6,13 +6,13 @@ Five English (UK) portraits per device. The ZIPs in the output folder each conta
 
 ## Capture sources
 
-The images in `edition/iphone` and `edition/ipad` are original screenshots of the live Hackers app on iPhone 18 Pro Max and 13-inch iPad Pro (M4) simulators. The campaign follows a reader from a discovery into its discussion, past a long branch of replies, and back for a late-night read. [Paul Solt’s screenshot article](https://x.com/PaulSolt/status/2037591726227902555)
+The images in `edition/iphone` and `edition/ipad` are original screenshots of the live Hackers app on iPhone 18 Pro Max and 13-inch iPad Pro (M4) simulators. The five panels show the Show HN feed, a reader’s reply, switching between a story and its comments, bookmarks, and reading in Dark Mode. [Paul Solt’s screenshot article](https://x.com/PaulSolt/status/2037591726227902555)
 
 | Slide | What the reader sees |
 | --- | --- |
 | Hacker News, opened up. | Open the live Show HN feed. On iPad the author’s explanation of a four-year Vim project appears beside the feed. [Original discussion](https://news.ycombinator.com/item?id=50655868) |
 | Of course someone read the source. | Open the Mechanical Watch discussion. ThePhysicist describes discovering how the watch was implemented in WebGL. [Original comment](https://news.ycombinator.com/item?id=31262720) |
-| Fold the tangent. Keep reading. | Capture the same thread before and after tapping ThePhysicist’s comment. The folded author row sits above the next independent comment. Both examples use matching crops of the real comment view. |
+| One tap to the comments. | The linked article *How SQLite Is Tested* and its 47-comment discussion. On each device, tap Show Comments, then Show Article to return. The overlapping devices show the two full captures. [Original discussion](https://news.ycombinator.com/item?id=29460240) |
 | Save it for Sunday. | Long-press the Vim manual in Show HN to show the native Save Bookmark action on each device. |
 | One more thread before bed. | Read the Ask HN book discussion in Dark Mode. iPad uses Hackers’ Extra Large text size with the sidebar closed. [Original discussion](https://news.ycombinator.com/item?id=19087418) |
 
