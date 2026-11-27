@@ -1,4 +1,4 @@
-"""Render finished Hackers App Store artwork from the five live captures per device."""
+"""Render finished Hackers App Store artwork from live iPhone and iPad captures."""
 
 import argparse
 import subprocess
@@ -13,8 +13,6 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 HERE = Path(__file__).resolve().parent
 DEVICE_KIT = Path("/Library/Developer/DeviceKit")
 LOGO = HERE.parents[1] / "Assets/App Icon.icon/Assets/launchimage.png"
-SANS = "/System/Library/Fonts/SFNS.ttf"
-ITALIC = "/System/Library/Fonts/Supplemental/Georgia Italic.ttf"
 LANCZOS = Image.Resampling.LANCZOS
 
 
@@ -32,60 +30,11 @@ DEVICES = {
 }
 
 
-@dataclass(frozen=True)
-class Slide:
-    capture: str
-    slug: str
-    heading: tuple[str, str]
-    # Paper shadow, paper face, ink, accent ink.
-    colours: tuple[str, str, str, str]
-    # Frame width and top as fractions of the export.
-    phone: tuple[float, float]
-    tablet: tuple[float, float]
-
-
-SLIDES = [
-    Slide(
-        "01-show-hn",
-        "show-hn",
-        ("What are hackers", "building today?"),
-        ("#422663", "#261830", "#FFF6E7", "#E7B8FF"),
-        (0.94, 0.253),
-        (0.95, 0.288),
-    ),
-    Slide(
-        "02-discussion",
-        "story-to-discussion",
-        ("Go straight to", "the discussion."),
-        ("#EE7E3E", "#F9EBD8", "#2B1725", "#963F20"),
-        (0.86, 0.252),
-        (0.90, 0.285),
-    ),
-    Slide(
-        "03-collapse",
-        "skip-a-thread",
-        ("79 comments.", "Skip a whole thread."),
-        ("#8E66C1", "#E5D8F4", "#251B30", "#5A3383"),
-        (0.97, 0.243),
-        (0.94, 0.286),
-    ),
-    Slide(
-        "04-search",
-        "find-that-story",
-        ("Find that story", "you half remember."),
-        ("#F19151", "#FBF1DF", "#281B25", "#874028"),
-        (0.74, 0.245),
-        (0.94, 0.285),
-    ),
-    Slide(
-        "05-read-status",
-        "already-read",
-        ("Skip what you’ve", "already read."),
-        ("#593468", "#2C1D36", "#FFF6E7", "#E7B8FF"),
-        (0.94, 0.256),
-        (0.94, 0.297),
-    ),
-]
+# Screen names also determine their upload order.
+SCENES = ("watch", "source", "macintosh", "sunday", "night")
+EDITION = HERE / "edition"
+DISPLAY = "/Library/Fonts/SF-Pro-Display-Bold.otf"
+BOOK = "/Library/Fonts/NewYorkExtraLarge-Medium.otf"
 
 
 @cache
@@ -155,78 +104,175 @@ def framed_screen(path, device, width):
 
 
 @cache
-def font(path, size):
-    face = ImageFont.truetype(path, size)
-    if path == SANS:
-        face.set_variation_by_name("Bold")
-    return face
+def face(path, size):
+    return ImageFont.truetype(path, size)
 
 
-def compose(slide, family, paper, logo):
+def title(canvas, lines, x, y, desired_size, max_width, ink, typeface=DISPLAY):
+    # Common left edge and baseline rhythm, including lines with descenders.
+    size = desired_size
+    while max(face(typeface, size).getlength(line) for line in lines) > max_width:
+        size -= 1
+    draw = ImageDraw.Draw(canvas)
+    for i, line in enumerate(lines):
+        draw.text(
+            (x, y + size * (0.76 + 0.95 * i)),
+            line,
+            font=face(typeface, size),
+            anchor="ls",
+            fill=ink,
+        )
+
+
+def place_device(canvas, capture, family, width, x, y, angle=0):
+    device = DEVICES[family]
+    framed = framed_screen(capture, device, round(width))
+    if angle:
+        framed = framed.rotate(angle, Image.Resampling.BICUBIC, expand=True)
+    x, y = round(x), round(y)
+    shadow = Image.new("L", canvas.size)
+    shadow.paste(framed.getchannel("A"), (x + 8, y + 24))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(27)).point(lambda a: a * 0.25)
+    canvas.paste("#1B1024", (0, 0, *canvas.size), shadow)
+    canvas.alpha_composite(framed, (x, y))
+
+
+def compose(scene, family, metal, logo):
     device = DEVICES[family]
     w, h = device.width, device.height
     tablet = family == "ipad"
-    device_width, top = slide.tablet if tablet else slide.phone
-    shadow, face, ink, accent = slide.colours
-    # Map the photograph's orange corner and ivory sheet to the slide palette.
-    background = ImageOps.colorize(paper, shadow, face, blackpoint=83, whitepoint=244)
-    canvas = ImageOps.fit(background, (w, h), centering=(0.85, 1)).convert("RGBA")
-    framed = framed_screen(
-        HERE / "captures" / family / f"{slide.capture}.png", device, round(w * device_width)
-    )
-    x, y = (w - framed.width) // 2, round(h * top)
-    shade = Image.new("L", canvas.size)
-    shade.paste(framed.getchannel("A"), (x + round(w * 0.008), y + round(w * 0.016)))
-    shade = shade.filter(ImageFilter.GaussianBlur(round(w * 0.019))).point(
-        lambda a: a * 0.27
-    )
-    canvas.paste("#241625", (0, 0, w, h), shade)
-    canvas.alpha_composite(framed, (x, y))
-
-    draw = ImageDraw.Draw(canvas)
-    margin = round(w * 0.061)
-    brand_top = round(h * 0.026)
-    mark_size = round(w * (0.037 if tablet else 0.052))
-    tile = Image.new("RGBA", (mark_size, mark_size))
-    ImageDraw.Draw(tile).rounded_rectangle(
-        (0, 0, mark_size - 1, mark_size - 1),
-        radius=round(mark_size * 0.22),
-        fill="#FFFBF5",
-    )
-    mark = ImageOps.contain(
-        logo, (round(mark_size * 0.58), round(mark_size * 0.64)), LANCZOS
-    )
-    tile.alpha_composite(
-        mark, ((mark_size - mark.width) // 2, (mark_size - mark.height) // 2)
-    )
-    canvas.alpha_composite(tile, (margin, brand_top))
-    brand_font = font(SANS, round(mark_size * 0.85))
-    draw.text(
-        (margin + mark_size * 1.26, brand_top + mark_size * 0.49),
-        "Hackers for Hacker News" if slide.capture == "01-show-hn" else "Hackers",
-        font=brand_font,
-        fill=ink,
-        anchor="lm",
-    )
-    rule_y = brand_top + round(mark_size * 1.48)
-    draw.line((margin, rule_y, w - margin, rule_y), fill=accent, width=max(2, w // 650))
-
-    lines = slide.heading
-    size = round(w * (0.091 if tablet else 0.126))
-    while (
-        max(font(p, size).getlength(t) for p, t in zip((SANS, ITALIC), lines))
-        > w - 2 * margin
-    ):
-        size -= 1
-    first_y = rule_y + round(h * (0.024 if tablet else 0.026))
-    draw.text((margin, first_y), lines[0], font=font(SANS, size), fill=ink, anchor="lt")
-    draw.text(
-        (margin, first_y + round(size * 1.09)),
-        lines[1],
-        font=font(ITALIC, size),
-        fill=accent,
-        anchor="lt",
-    )
+    path = EDITION / family / f"{scene}.png"
+    margin = round(w * 0.063)
+    if scene == "watch":
+        canvas = ImageOps.fit(metal, (w, h), centering=(0.78, 1)).convert("RGBA")
+        icon_size = round(h * 0.025)
+        icon = ImageOps.contain(logo, (icon_size, icon_size), LANCZOS)
+        # A single app signature on the opening cover.
+        tile = Image.new("RGBA", (icon_size + 12, icon_size + 12))
+        ImageDraw.Draw(tile).rounded_rectangle(
+            (0, 0, tile.width - 1, tile.height - 1),
+            radius=icon_size // 4,
+            fill="#FFF8ED",
+        )
+        icon.thumbnail((round(icon_size * 0.69), round(icon_size * 0.69)), LANCZOS)
+        tile.alpha_composite(
+            icon, ((tile.width - icon.width) // 2, (tile.height - icon.height) // 2)
+        )
+        canvas.alpha_composite(tile, (margin, round(h * 0.037)))
+        ImageDraw.Draw(canvas).text(
+            (margin + tile.width + 21, h * 0.037 + tile.height / 2),
+            "Hackers",
+            font=face(DISPLAY, round(h * 0.022)),
+            anchor="lm",
+            fill="#FFF8EF",
+        )
+        title(
+            canvas,
+            ("Hacker News,", "opened up."),
+            margin,
+            h * 0.086,
+            round(w * (0.103 if tablet else 0.154)),
+            w - 2 * margin,
+            "#FFF8EF",
+        )
+        place_device(
+            canvas,
+            path,
+            family,
+            w * (0.84 if tablet else 0.716),
+            w * (0.125 if tablet else 0.090),
+            h * (0.275 if tablet else 0.262),
+            -3.5,
+        )
+    elif scene == "source":
+        canvas = Image.new("RGBA", (w, h), "#DFCFC0")
+        # Pull the story header, author and opening reply up to reading size.
+        width = w * (1.45 if tablet else 0.94)
+        place_device(
+            canvas, path, family, width, w * (-0.445 if tablet else 0.030), h * 0.053
+        )
+        cut = round(h * 0.615)
+        ImageDraw.Draw(canvas).rectangle((0, cut, w, h), fill="#F9EFE3")
+        lines = ("Of course", "someone read", "the source.")
+        title(
+            canvas,
+            lines,
+            margin,
+            cut + h * 0.039,
+            round(w * (0.131 if tablet else 0.169)),
+            w - 2 * margin,
+            "#361D22",
+        )
+    elif scene == "macintosh":
+        canvas = Image.new("RGBA", (w, h), "#BED3EF")
+        title(
+            canvas,
+            ("A LEGO Mac,", "one search away."),
+            margin,
+            h * 0.059,
+            round(w * (0.106 if tablet else 0.148)),
+            w - 2 * margin,
+            "#122B4A",
+        )
+        if tablet:
+            place_device(canvas, path, family, w * 0.95, w * 0.025, h * 0.238)
+        else:
+            # Search and the opened result are separate, complete native captures.
+            place_device(canvas, path, family, w * 0.72, w * 0.012, h * 0.225, 2)
+            place_device(
+                canvas,
+                path.with_name("macintosh-article.png"),
+                family,
+                w * 0.82,
+                w * 0.341,
+                h * 0.365,
+                -2,
+            )
+    elif scene == "sunday":
+        canvas = Image.new("RGBA", (w, h), "#F2A875")
+        # A real long-press menu, magnified together with the selected story.
+        place_device(
+            canvas,
+            path,
+            family,
+            w * (1.92 if tablet else 0.91),
+            w * 0.045,
+            -h * (0.535 if tablet else 0.170),
+        )
+        cut = round(h * 0.595)
+        ImageDraw.Draw(canvas).rectangle((0, cut, w, h), fill="#F2A875")
+        title(
+            canvas,
+            ("Save it for", "Sunday."),
+            margin,
+            cut + h * 0.075,
+            round(w * (0.13 if tablet else 0.178)),
+            w - 2 * margin,
+            "#3C1B23",
+            BOOK,
+        )
+    else:
+        photo = ImageOps.fit(ImageOps.mirror(metal), (w, h), centering=(0.1, 0.9))
+        photo = ImageOps.colorize(photo.convert("L"), "#101323", "#8077B0")
+        canvas = photo.convert("RGBA")
+        title(
+            canvas,
+            ("One more thread", "before bed."),
+            margin,
+            h * 0.061,
+            round(w * (0.105 if tablet else 0.15)),
+            w - 2 * margin,
+            "#F0EAFB",
+        )
+        place_device(
+            canvas,
+            path,
+            family,
+            w * (0.93 if tablet else 0.88),
+            w * (0.034 if tablet else 0.055),
+            h * (0.25 if tablet else 0.223),
+            0,
+        )
     return canvas.convert("RGB")
 
 
@@ -235,7 +281,7 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    paper = Image.open(HERE / "paper.jpg").convert("L")
+    metal = Image.open(EDITION / "metal.jpg").convert("RGB")
     mark = Image.open(LOGO).convert("RGBA")
     logo = mark.crop(mark.getchannel("A").getbbox())
     previews = []
@@ -243,11 +289,10 @@ def main():
         files = []
         directory = args.output / family
         directory.mkdir(exist_ok=True)
-        for i, slide in enumerate(SLIDES, 1):
-            export = compose(slide, family, paper, logo)
+        for i, scene in enumerate(SCENES, 1):
+            export = compose(scene, family, metal, logo)
             path = (
-                directory
-                / f"{i:02}-{slide.slug}-en-GB-{device.width}x{device.height}.png"
+                directory / f"{i:02}-{scene}-en-GB-{device.width}x{device.height}.png"
             )
             export.save(path)
             files.append(path)
@@ -272,6 +317,9 @@ def main():
             (gap + (i % 5) * (280 + gap), gap + (i // 5) * (first_height + gap)),
         )
     sheet.save(args.output / "contact-sheet.jpg", quality=94)
+    sheet.crop((0, 0, sheet.width, first_height + 2 * gap)).save(
+        args.output / "iphone-preview.jpg", quality=94
+    )
 
 
 if __name__ == "__main__":
