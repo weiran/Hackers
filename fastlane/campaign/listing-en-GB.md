@@ -26,7 +26,7 @@ Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 
 ## Keywords
 
-reader,discussion,comments,programming,technology,startups,developers,community,bookmarks,tech
+hn,reader,client,tech,technology,programming,startups,developers,comments,discussion,coding,software
 
 ## What’s New in 5.6.2
 
