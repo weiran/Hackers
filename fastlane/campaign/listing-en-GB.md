@@ -10,7 +10,7 @@ For people who read the thread
 
 ## Promotional text
 
-Read a Hacker News story, tap to see what people are saying, then go straight back to the article.
+Hackers is a free, open-source Hacker News reader. It’s supported by its users and has no ads or tracking.
 
 ## Description
 
