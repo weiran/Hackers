@@ -31,7 +31,7 @@ DEVICES = {
 
 
 # Screen names also determine their upload order.
-SCENES = ("watch", "source", "macintosh", "sunday", "night")
+SCENES = ("front-page", "source", "fold", "weekend", "night")
 EDITION = HERE / "edition"
 DISPLAY = "/Library/Fonts/SF-Pro-Display-Bold.otf"
 BOOK = "/Library/Fonts/NewYorkExtraLarge-Medium.otf"
@@ -143,7 +143,7 @@ def compose(scene, family, metal, logo):
     tablet = family == "ipad"
     path = EDITION / family / f"{scene}.png"
     margin = round(w * 0.063)
-    if scene == "watch":
+    if scene == "front-page":
         canvas = ImageOps.fit(metal, (w, h), centering=(0.78, 1)).convert("RGBA")
         icon_size = round(h * 0.025)
         icon = ImageOps.contain(logo, (icon_size, icon_size), LANCZOS)
@@ -203,32 +203,52 @@ def compose(scene, family, metal, logo):
             w - 2 * margin,
             "#361D22",
         )
-    elif scene == "macintosh":
+    elif scene == "fold":
         canvas = Image.new("RGBA", (w, h), "#BED3EF")
         title(
             canvas,
-            ("A LEGO Mac,", "one search away."),
+            ("Fold the tangent.", "Keep reading."),
             margin,
             h * 0.059,
             round(w * (0.106 if tablet else 0.148)),
             w - 2 * margin,
             "#122B4A",
         )
-        if tablet:
-            place_device(canvas, path, family, w * 0.95, w * 0.025, h * 0.238)
-        else:
-            # Search and the opened result are separate, complete native captures.
-            place_device(canvas, path, family, w * 0.72, w * 0.012, h * 0.225, 2)
-            place_device(
-                canvas,
-                path.with_name("macintosh-article.png"),
-                family,
-                w * 0.82,
-                w * 0.341,
-                h * 0.365,
-                -2,
+        # Crop the same area in both original screenshots. The iPad bounds
+        # select the detail pane, where the comment actually collapses.
+        bounds = (652, 385, 2064, 1125) if tablet else (0, 655, 1320, 1525)
+        card_width = w - 2 * margin
+        for i, (label, capture) in enumerate(
+            (
+                ("Expanded", path.with_name("source.png")),
+                ("Collapsed", path),
             )
-    elif scene == "sunday":
+        ):
+            y = round(
+                h * ((0.261 if tablet else 0.247) + i * (0.365 if tablet else 0.347))
+            )
+            ImageDraw.Draw(canvas).text(
+                (margin, y),
+                label,
+                fill="#274867",
+                font=face(DISPLAY, round(w * 0.039)),
+                anchor="lt",
+            )
+            with Image.open(capture) as screen:
+                crop = screen.convert("RGB").crop(bounds)
+            card = crop.resize(
+                (card_width, round(crop.height * card_width / crop.width)), LANCZOS
+            )
+            if tablet:
+                card = card.crop((0, 0, card.width, min(card.height, round(h * 0.276))))
+            mask = Image.new("L", card.size)
+            ImageDraw.Draw(mask).rounded_rectangle(
+                (0, 0, card.width - 1, card.height - 1),
+                radius=round(w * 0.022),
+                fill=255,
+            )
+            canvas.paste(card, (margin, y + round(w * 0.063)), mask)
+    elif scene == "weekend":
         canvas = Image.new("RGBA", (w, h), "#F2A875")
         # A real long-press menu, magnified together with the selected story.
         place_device(
@@ -237,7 +257,7 @@ def compose(scene, family, metal, logo):
             family,
             w * (1.92 if tablet else 0.91),
             w * 0.045,
-            -h * (0.535 if tablet else 0.170),
+            -h * (0.063 if tablet else 0.035),
         )
         cut = round(h * 0.595)
         ImageDraw.Draw(canvas).rectangle((0, cut, w, h), fill="#F2A875")
