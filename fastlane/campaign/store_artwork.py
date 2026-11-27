@@ -31,7 +31,7 @@ DEVICES = {
 
 
 # Screen names also determine their upload order.
-SCENES = ("front-page", "source", "fold", "weekend", "night")
+SCENES = ("front-page", "source", "story-and-comments", "weekend", "night")
 EDITION = HERE / "edition"
 DISPLAY = "/Library/Fonts/SF-Pro-Display-Bold.otf"
 BOOK = "/Library/Fonts/NewYorkExtraLarge-Medium.otf"
@@ -203,51 +203,31 @@ def compose(scene, family, metal, logo):
             w - 2 * margin,
             "#361D22",
         )
-    elif scene == "fold":
-        canvas = Image.new("RGBA", (w, h), "#BED3EF")
+    elif scene == "story-and-comments":
+        light = ImageOps.fit(metal.convert("L"), (w, h), centering=(0.22, 0.6))
+        canvas = ImageOps.colorize(light, "#F1C74F", "#FFF3A6").convert("RGBA")
         title(
-            canvas,
-            ("Fold the tangent.", "Keep reading."),
-            margin,
-            h * 0.059,
-            round(w * (0.106 if tablet else 0.148)),
-            w - 2 * margin,
-            "#122B4A",
+            canvas, ("One tap",), margin, h * 0.041,
+            round(w * (0.17 if tablet else 0.231)), w - 2 * margin, "#27231B"
         )
-        # Crop the same area in both original screenshots. The iPad bounds
-        # select the detail pane, where the comment actually collapses.
-        bounds = (652, 385, 2064, 1125) if tablet else (0, 655, 1320, 1525)
-        card_width = w - 2 * margin
-        for i, (label, capture) in enumerate(
-            (
-                ("Expanded", path.with_name("source.png")),
-                ("Collapsed", path),
-            )
-        ):
-            y = round(
-                h * ((0.261 if tablet else 0.247) + i * (0.365 if tablet else 0.347))
-            )
-            ImageDraw.Draw(canvas).text(
-                (margin, y),
-                label,
-                fill="#274867",
-                font=face(DISPLAY, round(w * 0.039)),
-                anchor="lt",
-            )
-            with Image.open(capture) as screen:
-                crop = screen.convert("RGB").crop(bounds)
-            card = crop.resize(
-                (card_width, round(crop.height * card_width / crop.width)), LANCZOS
-            )
-            if tablet:
-                card = card.crop((0, 0, card.width, min(card.height, round(h * 0.276))))
-            mask = Image.new("L", card.size)
-            ImageDraw.Draw(mask).rounded_rectangle(
-                (0, 0, card.width - 1, card.height - 1),
-                radius=round(w * 0.022),
-                fill=255,
-            )
-            canvas.paste(card, (margin, y + round(w * 0.063)), mask)
+        title(
+            canvas, ("to the comments.",), margin, h * (0.155 if tablet else 0.136),
+            round(w * (0.093 if tablet else 0.131)), w - 2 * margin, "#27231B", BOOK
+        )
+        # The first device exposes the article and its comments button. The
+        # second enters from below with that same story's discussion open.
+        place_device(
+            canvas, path.with_name("article.png"), family,
+            w * (0.88 if tablet else 0.84),
+            w * (-0.08 if tablet else -0.095),
+            h * (0.277 if tablet else 0.235), 5,
+        )
+        place_device(
+            canvas, path.with_name("article-comments.png"), family,
+            w * (0.91 if tablet else 0.77),
+            w * (0.16 if tablet else 0.17),
+            h * (0.56 if tablet else 0.505), -4,
+        )
     elif scene == "weekend":
         canvas = Image.new("RGBA", (w, h), "#F2A875")
         # A real long-press menu, magnified together with the selected story.
