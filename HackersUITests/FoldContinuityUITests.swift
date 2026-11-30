@@ -81,6 +81,9 @@ final class FoldContinuityUITests: HackersUITestCase {
     /// The persistent split detail must update the comments host when the bar changes axis;
     /// otherwise it can retain a hidden navigation bar and blank toolbar item slots.
     func testBrowserControlsSurviveSizeClassChanges() throws {
+        guard isIPhoneDuoSimulator else {
+            throw XCTSkip("Requires an iPhone Duo")
+        }
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,
             route: .story(postID: screenshotPostID, presentation: .expandedComments)

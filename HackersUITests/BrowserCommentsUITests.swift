@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class BrowserCommentsUITests: HackersUITestCase {
     func testBrowserControlsAdaptToVerticalBar() throws {
-        if ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] == "iPhone Duo" {
+        if isIPhoneDuoSimulator {
             XCUIDevice.shared.orientation = .landscapeRight
         }
         launchApp(configuration: UITestLaunchConfiguration(
@@ -13,15 +13,14 @@ final class BrowserCommentsUITests: HackersUITestCase {
             route: .story(postID: screenshotPostID, presentation: .collapsedBrowser)
         ))
         assertFixtureArticleLoaded()
-        let isDuo = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] == "iPhone Duo"
         // In the vertical bar the browser is ordinary navigation, so the system Back
         // button leads the bar (Apple's vertical bar guidance); elsewhere the floating
         // browser controls keep their own Close button.
         let leading = assertHittable(
-            isDuo ? app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+            isIPhoneDuoSimulator ? app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
                 : app.buttons["Close"]
         )
-        if isDuo {
+        if isIPhoneDuoSimulator {
             // The vertical bar keeps the pinned comments toggle and high-priority Share;
             // secondary page actions live in the overflow menu.
             let toggle = assertHittable(app.buttons["Show Comments"])
@@ -48,6 +47,39 @@ final class BrowserCommentsUITests: HackersUITestCase {
         expanded.name = "Expanded browser comments"
         expanded.lifetime = .keepAlways
         add(expanded)
+    }
+
+    func testArticleCommentsToggleIsOnlyOnDuo() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Requires an iPhone") }
+        XCUIDevice.shared.orientation = isIPhoneDuoSimulator ? .landscapeRight : .portrait
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .customBrowser,
+            route: .story(postID: screenshotPostID, presentation: .expandedComments)
+        ))
+        assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
+
+        let expanded = XCTAttachment(screenshot: app.screenshot())
+        expanded.name = "Expanded comments toolbar"
+        expanded.lifetime = .keepAlways
+        add(expanded)
+
+        if isIPhoneDuoSimulator {
+            assertHittable(app.buttons["Show Article"]).tap()
+            assertFixtureArticleLoaded()
+            assertHittable(app.buttons["Show Comments"]).tap()
+            assertHasVisibleIntersection(commentsList, in: app)
+            assertHittable(app.buttons["Show Article"])
+        } else {
+            assertAbsent(app.buttons["Show Article"].firstMatch)
+            collapseCommentsByTappingTitle()
+            assertFixtureArticleLoaded()
+            assertAbsent(app.buttons["Show Comments"].firstMatch)
+        }
+
+        let result = XCTAttachment(screenshot: app.screenshot())
+        result.name = "After switching presentation"
+        result.lifetime = .keepAlways
+        add(result)
     }
 
     func testCustomBrowserExpandedCommentsBlockMediaAutoplay() throws {
