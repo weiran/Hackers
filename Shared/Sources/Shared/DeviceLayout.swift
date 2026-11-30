@@ -6,6 +6,7 @@
 //  don't get re-implemented (and drift) across the app, feature views, and services.
 //
 
+import Darwin
 import UIKit
 
 @MainActor
@@ -21,6 +22,20 @@ public enum DeviceLayout {
 
     /// Updated by the root view from its horizontal size class.
     public static var hasRegularWidthWindow = false
+
+    /// Identifies iPhone Duo for controls reserved for that device in any display pose.
+    public static let isIPhoneDuo: Bool = {
+        #if targetEnvironment(simulator)
+        let model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]
+        #else
+        var device = utsname()
+        guard uname(&device) == 0 else { return false }
+        let model = withUnsafeBytes(of: &device.machine) { bytes in
+            String(bytes: bytes.prefix { $0 != 0 }, encoding: .utf8)
+        }
+        #endif
+        return model == "iPhone19,4"
+    }()
 
     /// True when the app is running on macOS (iOS-on-mac or Mac Catalyst), used for
     /// Mac-specific behavior that is independent of the iPad split-view layout.

@@ -245,15 +245,17 @@ struct PostLinkBrowserView: View {
         .modifier(AdaptiveBrowserControls())
         .toolbar {
             if #available(iOS 27.1, *) {
-                ToolbarItem(id: "browser.commentsToggle", placement: .topBarPinnedTrailing) {
-                    Button(
-                        commentsAreExpanded ? "Show Article" : "Show Comments",
-                        systemImage: commentsAreExpanded ? "doc.text" : "message"
-                    ) {
-                        commentsAreExpanded.toggle()
+                if DeviceLayout.isIPhoneDuo {
+                    ToolbarItem(id: "browser.commentsToggle", placement: .topBarPinnedTrailing) {
+                        Button(
+                            commentsAreExpanded ? "Show Article" : "Show Comments",
+                            systemImage: commentsAreExpanded ? "doc.text" : "message"
+                        ) {
+                            commentsAreExpanded.toggle()
+                        }
                     }
+                    .axisBehavior(.verticalPreferred)
                 }
-                .axisBehavior(.verticalPreferred)
                 if !commentsAreExpanded {
                     ToolbarItem(id: "browser.share", placement: .primaryAction) {
                         Button("Share", systemImage: "square.and.arrow.up") {
