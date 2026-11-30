@@ -274,6 +274,7 @@ Optional inputs:
 
 * `build_number`: only use when explicitly selecting a processed App Store Connect build; it must match the `+N` value in the tag.
 * `skip_app_version_update`: skip creating or updating the App Store version.
+* `replace_review_build`: replace the exact build already attached to this App Store version. The new build must be processed first. GitHub verifies the submitted build before withdrawing it and sending the replacement for a new review.
 * `cancel_pending_version`: pending App Store version to cancel before submission.
 * `cancel_only`: cancel the pending version without submitting a build.
 
