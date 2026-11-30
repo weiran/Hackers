@@ -5,6 +5,7 @@ require 'open3'
 module UI
   def self.user_error!(message) = raise(ArgumentError, message)
   def self.success(*) = nil
+  def self.message(*) = nil
 end
 
 LANES = {}
@@ -18,11 +19,12 @@ class ReleaseTagTests < Minitest::Test
   TAG = 'v5.5.0+166'
 
   def setup
-    @release_environment = %w[TESTFLIGHT_GROUPS BUILD_NUMBER CANCEL_PENDING_VERSION].to_h do |key|
+    @release_environment = %w[TESTFLIGHT_GROUPS BUILD_NUMBER CANCEL_PENDING_VERSION REPLACE_REVIEW_BUILD].to_h do |key|
       [key, ENV[key]]
     end
     ENV.delete('BUILD_NUMBER')
     ENV.delete('CANCEL_PENDING_VERSION')
+    ENV.delete('REPLACE_REVIEW_BUILD')
     @uploads = []
     uploads = @uploads
     Object.send(:define_method, :app_store_connect_key) { :offline_key }
