@@ -59,6 +59,7 @@ public struct CommentsView<Store: NavigationStoreProtocol>: View {
     @State private var viewModel: CommentsViewModel
     @State private var votingViewModel: VotingViewModel
     @State private var titleVisibility: CommentsHeaderTitleVisibility
+    @State private var loadAttempt = 0
     @State private var pendingCommentID: Int?
     @State private var replyScrollTarget: Int?
     @State private var composer: CommentComposerModel
@@ -184,6 +185,7 @@ public extension CommentsView {
                     showsPostHeader: showsPostHeader,
                     handleLinkTap: handleLinkTap,
                     toggleCommentVisibility: toggleCommentVisibility,
+                    retryLoad: { loadAttempt += 1 },
                     updateTitleVisibility: { titleVisible?.wrappedValue = $0 },
                     presentationState: presentationState,
                     postHeaderMatchedGeometryNamespace: postHeaderMatchedGeometryNamespace,
@@ -211,11 +213,7 @@ public extension CommentsView {
             } else if viewModel.isPostLoading {
                 AppLoadingStateView(message: "Loading...")
             } else if let error = viewModel.error {
-                AppEmptyStateView(
-                    iconSystemName: "exclamationmark.triangle",
-                    title: "Unable to load post",
-                    subtitle: error.localizedDescription
-                )
+                CommentsLoadErrorView(error: error, retry: { loadAttempt += 1 })
             } else {
                 AppLoadingStateView(message: "Loading...")
             }
@@ -246,7 +244,7 @@ public extension CommentsView {
                 commentsActionsToolbarItems
             }
         }
-        .task { [navigationStore] in
+        .task(id: loadAttempt) { [navigationStore] in
             votingViewModel.navigationStore = navigationStore
             // Set up callback to update navigation store when post changes
             viewModel.onPostUpdated = { [weak navigationStore] updatedPost in
@@ -255,6 +253,7 @@ public extension CommentsView {
                 }
             }
             await viewModel.loadComments()
+            guard !Task.isCancelled else { return }
             if let targetID = pendingCommentID {
                 _ = viewModel.revealComment(withId: targetID)
             }

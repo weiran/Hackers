@@ -3,6 +3,7 @@ import Domain
 import Foundation
 import Shared
 import SwiftUI
+import Synchronization
 
 // swiftlint:disable:next type_body_length
 final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @unchecked Sendable {
@@ -46,12 +47,15 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
         searchPosts + [askPost, showPost, jobPost]
     }
 
+    private let failNextCommentLoad: Mutex<Bool>
     private let commentSubmission: UITestLaunchConfiguration.CommentSubmissionFixture
 
     init(
         profile: UITestLaunchConfiguration.FixtureProfile,
+        failFirstCommentLoad: Bool = false,
         commentSubmission: UITestLaunchConfiguration.CommentSubmissionFixture = .success
     ) {
+        failNextCommentLoad = Mutex(failFirstCommentLoad)
         self.commentSubmission = commentSubmission
         commentsByPostID = Self.makeCommentsByPostID()
         let functionalPosts = Self.makeActivePosts()
@@ -173,9 +177,21 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
         }
     }
 
-    func getPost(id: Int) async throws -> Post {
-        guard var post = availablePosts.first(where: { $0.id == id }) else {
+    func feedPost(id: Int) throws -> Post {
+        guard let post = availablePosts.first(where: { $0.id == id }) else {
             throw HackersKitError.scraperError
+        }
+        return post
+    }
+
+    func getPost(id: Int) async throws -> Post {
+        var post = try feedPost(id: id)
+        let shouldFail = failNextCommentLoad.withLock { pending in
+            defer { pending = false }
+            return pending
+        }
+        if shouldFail {
+            throw URLError(.networkConnectionLost)
         }
         post.comments = comments(for: id)
         if let commentCount = post.comments?.count, commentCount > 0 {
@@ -332,7 +348,7 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
 
     private var jobPost: Post {
         Post(
-            id: 48_000_301,
+            id: UITestFixtureReference.jobPostID,
             url: URL(string: "https://example.com/jobs/ios-engineer")!,
             title: "Fixture Labs is hiring an iOS engineer",
             age: "2 hours ago",
