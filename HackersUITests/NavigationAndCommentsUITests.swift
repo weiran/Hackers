@@ -62,6 +62,41 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         )
     }
 
+    func testRetryLoadsCommentsWithoutReopeningStory() throws {
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .inAppBrowser,
+            failFirstCommentLoad: true
+        ))
+        tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]))
+
+        let retry = assertHittable(app.buttons["Retry"])
+        XCTAssertFalse(app.staticTexts["No comments yet"].exists)
+        let failed = XCTAttachment(screenshot: app.screenshot())
+        failed.name = "Failed comments request"
+        failed.lifetime = .keepAlways
+        add(failed)
+
+        retry.tap()
+        assertHasVisibleIntersection(
+            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)],
+            in: commentsList
+        )
+        let loaded = XCTAttachment(screenshot: app.screenshot())
+        loaded.name = "Comments after retry"
+        loaded.lifetime = .keepAlways
+        add(loaded)
+    }
+
+    func testSuccessfulEmptyThreadShowsNoComments() throws {
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .inAppBrowser,
+            route: .comments(postID: UITestFixtureReference.jobPostID)
+        ))
+
+        assertHasVisibleIntersection(app.staticTexts["No comments yet"].firstMatch, in: commentsList)
+        assertAbsent(app.buttons["Retry"])
+    }
+
     func testLaunchesDirectCommentsRoute() throws {
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .inAppBrowser,

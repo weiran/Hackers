@@ -36,7 +36,7 @@ public final class CommentsViewModel: @unchecked Sendable {
     private let postUseCase: any PostUseCase
     private let commentUseCase: any CommentUseCase
     private let voteUseCase: any VoteUseCase
-    private let commentsLoader: LoadingStateManager<[Comment]>
+    private var loadTask: Task<Void, Never>?
     private let settingsUseCase: any SettingsUseCase
     private let bookmarksController: BookmarksController
     private var settingsCancellable: AnyCancellable?
@@ -47,18 +47,12 @@ public final class CommentsViewModel: @unchecked Sendable {
     private var visibleSignature: [VisibleCommentSignature] = []
     private var collapsedCommentIDs: Set<Int> = []
 
-    public var comments: [Comment] { commentsLoader.data }
-    public var isLoading: Bool { commentsLoader.isLoading }
-    public var error: Error? { commentsLoader.error }
-    public private(set) var isPostLoading: Bool
-
-    /// Mutable access to the loaded comments for value-type updates (visibility, voting).
-    /// `comments` is read-only; mutating state goes through here so changes also trigger
-    /// the visible-projection refresh where appropriate.
-    private var allComments: [Comment] {
-        get { commentsLoader.data }
-        set { commentsLoader.data = newValue }
-    }
+    private var allComments: [Comment]
+    public var comments: [Comment] { allComments }
+    public var isLoading: Bool { loadTask != nil }
+    public private(set) var error: Error?
+    public var isPostLoading: Bool { post == nil && (isLoading || error == nil) }
+    private(set) var hasLoadedComments = false
 
     @MainActor
     public init(
@@ -72,7 +66,7 @@ public final class CommentsViewModel: @unchecked Sendable {
     ) {
         self.postID = postID
         post = initialPost
-        isPostLoading = initialPost == nil
+        allComments = initialPost?.comments ?? []
         self.postUseCase = postUseCase
         self.commentUseCase = commentUseCase
         self.voteUseCase = voteUseCase
@@ -81,15 +75,6 @@ public final class CommentsViewModel: @unchecked Sendable {
         showThumbnails = settingsUseCase.showThumbnails
         swipeCollapseThreads = settingsUseCase.swipeCollapseThreads
         showNextCommentButton = settingsUseCase.showNextCommentButton
-
-        let initialComments = initialPost?.comments ?? []
-        commentsLoader = LoadingStateManager(initialData: initialComments)
-        commentsLoader.setLoadFunction(
-            shouldSkipLoad: { comments in !comments.isEmpty },
-            loadData: { [weak self] in
-                try await self?.fetchComments() ?? []
-            }
-        )
 
         rebuildCommentIndexes()
         updateVisibleComments()
@@ -155,54 +140,55 @@ public final class CommentsViewModel: @unchecked Sendable {
 extension CommentsViewModel {
     @MainActor
     public func loadComments() async {
-        if post == nil {
-            isPostLoading = true
+        // A replacement view may arrive while the previous view's task is being cancelled.
+        // Join a live request, or take over once its cancelled owner has finished.
+        while let pending = loadTask {
+            await pending.value
+            guard pending.isCancelled, !Task.isCancelled else { return }
+            if loadTask == pending { loadTask = nil }
         }
-        if let currentPost = post {
-            await bookmarksController.refreshBookmarks()
-            var updatedPost = currentPost
-            updatedPost.isBookmarked = bookmarksController.isBookmarked(currentPost.id)
-            post = updatedPost
+        guard !Task.isCancelled else { return }
+        if hasLoadedComments, !comments.isEmpty {
+            await refreshBookmarkAnnotations()
+            return
         }
-        await commentsLoader.loadIfNeeded()
-        rebuildCommentIndexes()
-        updateVisibleComments()
+        await refreshComments()
     }
 
     @MainActor
     public func refreshComments() async {
-        if post == nil {
-            isPostLoading = true
+        guard !Task.isCancelled else { return }
+        loadTask?.cancel()
+        let request = Task { await fetchComments() }
+        loadTask = request
+        await withTaskCancellationHandler {
+            await request.value
+        } onCancel: {
+            request.cancel()
         }
-        await bookmarksController.refreshBookmarks()
-        await commentsLoader.refresh()
-        rebuildCommentIndexes()
-        updateVisibleComments()
+        if loadTask == request { loadTask = nil }
     }
 
-    private func fetchComments() async throws -> [Comment] {
+    private func fetchComments() async {
         do {
-            let postWithComments = try await postUseCase.getPost(id: postID)
+            let fetched = try await postUseCase.getPost(id: postID)
             await bookmarksController.refreshBookmarks()
-            let annotatedPost = await MainActor.run {
-                bookmarksController.annotatedPosts(from: [postWithComments]).first ?? postWithComments
-            }
-            let loadedComments = annotatedPost.comments ?? []
-            let commentCountExcludingStoryText = loadedComments.count(where: { $0.id >= 0 })
+            try Task.checkCancellation()
 
-            await MainActor.run {
-                self.post = reconciledPost(annotatedPost)
-                self.post?.commentsCount = max(annotatedPost.commentsCount, commentCountExcludingStoryText)
-                self.isPostLoading = false
-                self.onCommentsLoaded?(loadedComments)
-            }
-
-            return loadedComments
+            var updatedPost = reconciledPost(fetched)
+            updatedPost.isBookmarked = bookmarksController.isBookmarked(fetched.id)
+            allComments = updatedPost.comments ?? []
+            let replyCount = allComments.count(where: { $0.id >= 0 })
+            updatedPost.commentsCount = max(updatedPost.commentsCount, replyCount)
+            post = updatedPost
+            rebuildCommentIndexes()
+            rebuildVisibleComments(forceRevisionBump: true)
+            hasLoadedComments = true
+            error = nil
+            onCommentsLoaded?(allComments)
         } catch {
-            await MainActor.run {
-                self.isPostLoading = false
-            }
-            throw error
+            guard !Task.isCancelled else { return }
+            self.error = error
         }
     }
 
@@ -412,9 +398,7 @@ private extension CommentsViewModel {
 
         var validCommentIDs = Set<Int>()
         var stack: [(index: Int, level: Int)] = []
-        // Mutate a local copy and assign once: writing through the allComments computed
-        // setter per-element is O(n) each (whole-array copy) and fragile if the accessor
-        // ever stops returning the live backing array.
+        // Normalize visibility in one pass and publish at most one array update.
         var updated = allComments
         var didUpdate = false
         for index in updated.indices {

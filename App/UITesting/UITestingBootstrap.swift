@@ -20,6 +20,7 @@ enum UITestingBootstrap {
         guard let configuration else { return nil }
         let fixtures = UITestFixtures(
             profile: configuration.fixtureProfile,
+            failFirstCommentLoad: configuration.failFirstCommentLoad,
             commentSubmission: configuration.commentSubmission
         )
         do {

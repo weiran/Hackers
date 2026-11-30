@@ -14,7 +14,6 @@ struct HackersApp: App {
     @State private var sessionService: SessionService
     @State private var toastPresenter: ToastPresenter
     @State private var handledInitialUITestingRoute = false
-    @State private var handlingInitialUITestingRoute = false
 
     // Keep AppDelegate for legacy services and setup
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
@@ -72,30 +71,24 @@ struct HackersApp: App {
     }
 
     private func handleInitialUITestingRouteIfNeeded() {
-        guard !handledInitialUITestingRoute, !handlingInitialUITestingRoute else { return }
         #if DEBUG
-        guard let route = UITestingBootstrap.configuration?.route else { return }
+        guard !handledInitialUITestingRoute,
+              let route = UITestingBootstrap.configuration?.route,
+              let fixtures = UITestingBootstrap.fixtures else { return }
+        handledInitialUITestingRoute = true
 
         switch route {
         case .feed:
-            handledInitialUITestingRoute = true
+            break
         case let .story(postID, presentation):
-            handlingInitialUITestingRoute = true
-            Task {
-                do {
-                    let post = try await DependencyContainer.shared.getPostUseCase().getPost(id: postID)
-                    await MainActor.run {
-                        navigationStore.showPostLinkForUITesting(post, presentation: presentation)
-                        handledInitialUITestingRoute = true
-                        handlingInitialUITestingRoute = false
-                    }
-                } catch {
-                    preconditionFailure("Validated UI-test story route failed to load post \(postID): \(error)")
-                }
+            do {
+                let post = try fixtures.feedPost(id: postID)
+                navigationStore.showPostLinkForUITesting(post, presentation: presentation)
+            } catch {
+                preconditionFailure("Validated UI-test story route failed to load post \(postID): \(error)")
             }
         case let .comments(postID):
             navigationStore.showPost(withId: postID)
-            handledInitialUITestingRoute = true
         }
         #endif
     }

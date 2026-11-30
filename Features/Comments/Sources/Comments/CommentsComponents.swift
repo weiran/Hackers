@@ -56,6 +56,7 @@ struct CommentsContentView: View {
     let showsPostHeader: Bool
     let handleLinkTap: () -> Void
     let toggleCommentVisibility: (Int) -> Comment?
+    let retryLoad: () -> Void
     let updateTitleVisibility: ((Bool) -> Void)?
     let presentationState: CommentsPresentationState
     let postHeaderMatchedGeometryNamespace: Namespace.ID?
@@ -484,16 +485,16 @@ private extension CommentsContentView {
 
     @ViewBuilder
     private func commentsSection(for post: Post) -> some View {
-        if viewModel.isLoading {
-            LoadingView()
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-        } else if viewModel.comments.isEmpty {
-            EmptyCommentsView()
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-        } else {
+        if !viewModel.visibleComments.isEmpty {
             commentsRows(for: post)
+        } else if viewModel.isLoading {
+            LoadingView()
+        } else if let error = viewModel.error {
+            CommentsLoadErrorView(error: error, retry: retryLoad)
+        } else if viewModel.hasLoadedComments {
+            EmptyCommentsView()
+        } else {
+            LoadingView()
         }
     }
 
