@@ -407,6 +407,48 @@ def cancel_pending_app_store_release!(api_key, version_string)
   UI.success("Canceled pending App Store release #{version_string}")
 end
 
+def prepare_app_review_replacement!(api_key, version, previous_build, replacement_build)
+  if previous_build !~ /\A[1-9][0-9]*\z/ || previous_build == replacement_build
+    UI.user_error!("Expected a different, positive build number to replace")
+  end
+
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(**api_key)
+  app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+  UI.user_error!("App Store Connect app not found: #{APP_IDENTIFIER}") unless app
+  platform = Spaceship::ConnectAPI::Platform::IOS
+  current = app.get_app_store_versions(filter: { platform: platform, versionString: version }, includes: "build").first
+  unless current&.version_string == version && current.build&.version == previous_build
+    UI.user_error!("Expected App Store version #{version} to have build #{previous_build} selected")
+  end
+
+  valid_build = Spaceship::ConnectAPI::Build.all(
+    app_id: app.id,
+    version: version,
+    build_number: replacement_build,
+    platform: platform,
+    processing_states: "VALID",
+    includes: "preReleaseVersion"
+  ).any? { |build| !build.expired }
+  UI.user_error!("Replacement #{version} (#{replacement_build}) is not ready in App Store Connect") unless valid_build
+
+  case current.app_version_state
+  when "DEVELOPER_REJECTED", "PREPARE_FOR_SUBMISSION"
+    false
+  when "PENDING_DEVELOPER_RELEASE", "PENDING_APPLE_RELEASE"
+    cancel_pending_app_store_release!(api_key, version)
+    false
+  when "WAITING_FOR_REVIEW", "IN_REVIEW"
+    submission = app.get_in_progress_review_submission(platform: platform, includes: "appStoreVersionForReview,items")
+    unless submission&.app_store_version_for_review&.id == current.id && submission.items&.count == 1
+      UI.user_error!("Expected an active submission containing only App Store version #{version}")
+    end
+    UI.message("Replacing App Review submission for #{version} (#{previous_build}) with build #{replacement_build}")
+    true
+  else
+    UI.user_error!("App Store version #{version} cannot be replaced in state #{current.app_version_state}")
+  end
+end
+
 def release_notes
   path = ENV["WHAT_TO_TEST_FILE"]
   path = File.expand_path(path, REPO_ROOT) if path && !path.start_with?("/")
@@ -641,7 +683,6 @@ platform :ios do
 
     api_key = app_store_connect_key
     log_app_store_versions(api_key)
-    cancel_pending_app_store_release!(api_key, ENV["CANCEL_PENDING_VERSION"]) if ENV["CANCEL_PENDING_VERSION"].to_s != ""
 
     version = release_tag_parts(tag)[:version]
     notes = release_notes
@@ -660,6 +701,16 @@ platform :ios do
     end
     UI.user_error!("No TestFlight build found for #{version}") if build_number.to_i <= 0
 
+    previous_build = ENV.fetch("REPLACE_REVIEW_BUILD", "").strip
+    pending_version = ENV.fetch("CANCEL_PENDING_VERSION", "").strip
+    unless previous_build.empty? || pending_version.empty?
+      UI.user_error!("Choose either a review build to replace or a pending version to cancel")
+    end
+
+    cancel_pending_app_store_release!(api_key, pending_version) unless pending_version.empty?
+    reject_in_progress_review = !previous_build.empty? &&
+      prepare_app_review_replacement!(api_key, version, previous_build, build_number.to_s)
+
     upload_to_app_store(
       api_key: api_key,
       app_identifier: APP_IDENTIFIER,
@@ -667,6 +718,7 @@ platform :ios do
       build_number: build_number.to_s,
       release_notes: { "en-GB" => notes },
       submit_for_review: true,
+      reject_if_possible: reject_in_progress_review,
       automatic_release: false,
       skip_app_version_update: ENV["SKIP_APP_VERSION_UPDATE"] == "1",
       force: true,
@@ -681,6 +733,7 @@ platform :ios do
     )
 
     UI.success("Submitted Hackers #{version} (#{build_number}) for App Review")
+    log_app_store_versions(api_key) unless previous_build.empty?
   end
 
   desc "Update App Store release notes for the current App Store version"
