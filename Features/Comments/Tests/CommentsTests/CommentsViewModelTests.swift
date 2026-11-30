@@ -99,6 +99,27 @@ struct CommentsViewModelTests {
         mockPostUseCase.shouldDelay = false
     }
 
+    @Test("A second presentation loads the thread when the first presentation is cancelled")
+    @MainActor
+    func cancelledLoadWithAnotherPresentation() async {
+        mockPostUseCase.shouldDelay = true
+        mockPostUseCase.mockPost = createPostWithComments(comments: [createTestComment(id: 11)])
+
+        let first = Task { await sut.loadComments() }
+        for _ in 0..<100 where !sut.isLoading {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(sut.isLoading)
+        let second = Task.immediate { await sut.loadComments() }
+        first.cancel()
+        await first.value
+        await second.value
+
+        #expect(sut.visibleComments.map(\.id) == [11])
+        #expect(!sut.isLoading)
+        #expect(sut.error == nil)
+    }
+
     @Test("Refreshing comments replaces data and clears loading flag")
     @MainActor
     func refreshCommentsUpdatesThread() async {

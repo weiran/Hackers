@@ -16,6 +16,7 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
         case showThumbnails = "HACKERS_UI_SHOW_THUMBNAILS"
         case authenticated = "HACKERS_UI_AUTHENTICATED"
         case commentingEnabled = "HACKERS_UI_COMMENTING_ENABLED"
+        case failFirstCommentLoad = "HACKERS_UI_FAIL_FIRST_COMMENT_LOAD"
         case commentSubmission = "HACKERS_UI_COMMENT_SUBMISSION"
     }
 
@@ -84,6 +85,7 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
     public let showThumbnails: Bool
     public let authenticated: Bool
     public let commentingEnabled: Bool
+    public let failFirstCommentLoad: Bool
     public let commentSubmission: CommentSubmissionFixture
 
     public init(
@@ -97,6 +99,7 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
         showThumbnails: Bool = false,
         authenticated: Bool = false,
         commentingEnabled: Bool = false,
+        failFirstCommentLoad: Bool = false,
         commentSubmission: CommentSubmissionFixture = .success
     ) {
         self.browserMode = browserMode
@@ -109,6 +112,7 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
         self.showThumbnails = showThumbnails
         self.authenticated = authenticated
         self.commentingEnabled = commentingEnabled
+        self.failFirstCommentLoad = failFirstCommentLoad
         self.commentSubmission = commentSubmission
     }
 }
@@ -125,6 +129,7 @@ extension UITestLaunchConfiguration {
             EnvironmentKey.showThumbnails.rawValue: showThumbnails ? "1" : "0",
             EnvironmentKey.authenticated.rawValue: authenticated ? "1" : "0",
             EnvironmentKey.commentingEnabled.rawValue: commentingEnabled ? "1" : "0",
+            EnvironmentKey.failFirstCommentLoad.rawValue: failFirstCommentLoad ? "1" : "0",
             EnvironmentKey.commentSubmission.rawValue: commentSubmission.rawValue
         ]
 
@@ -179,6 +184,7 @@ extension UITestLaunchConfiguration {
             default: CommentSubmissionFixture.success
         )
 
+        let failFirstKey = EnvironmentKey.failFirstCommentLoad.rawValue
         let readPostIDsKey = EnvironmentKey.readPostIDs.rawValue
         let dimReadPostsKey = EnvironmentKey.dimReadPosts.rawValue
         let showThumbnailsKey = EnvironmentKey.showThumbnails.rawValue
@@ -201,6 +207,7 @@ extension UITestLaunchConfiguration {
             showThumbnails: showThumbnails,
             authenticated: authenticated,
             commentingEnabled: commentingEnabled,
+            failFirstCommentLoad: try boolean(environment[failFirstKey], key: failFirstKey) ?? false,
             commentSubmission: commentSubmission
         )
     }

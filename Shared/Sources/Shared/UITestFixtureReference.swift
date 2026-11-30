@@ -3,6 +3,7 @@ public enum UITestFixtureReference {
     public static let longCommentsPostID = 48_345_840
     public static let largeCommentsPostID = 48_399_999
     public static let searchOnlyPostID = 48_400_101
+    public static let jobPostID = 48_000_301
     public static let askPostID = 48_000_101
 
     public static let firstLongCommentID = 48_346_154
