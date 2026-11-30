@@ -241,7 +241,9 @@ struct MainContentView: View {
                     }
                 }
                 .toolbar {
-                    storyToggle(post: post, presentation: presentation)
+                    if UIDevice.current.userInterfaceIdiom != .phone || DeviceLayout.isIPhoneDuo {
+                        storyToggle(post: post, presentation: presentation)
+                    }
                 }
             } else {
                 PostLinkBrowserView(

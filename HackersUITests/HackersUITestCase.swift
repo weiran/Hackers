@@ -11,6 +11,10 @@ class HackersUITestCase: XCTestCase {
     let searchOnlyPostID = UITestFixtureReference.searchOnlyPostID
     var app: XCUIApplication!
 
+    var isIPhoneDuoSimulator: Bool {
+        ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4"
+    }
+
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
