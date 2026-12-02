@@ -15,6 +15,11 @@ struct WhatsNewDataTests {
 
         let expectedItems: [(title: String, subtitle: String, systemImage: String)] = [
             (
+                "Article Navigation",
+                "Back returns to Top after you open an article from the feed.",
+                "arrow.backward"
+            ),
+            (
                 "More Reliable Comments",
                 "Open comment threads reliably and retry a failed load from the same screen.",
                 "bubble.left.and.bubble.right"
