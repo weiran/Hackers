@@ -48,6 +48,113 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
     }
 
+    func testReaderOptionFollowsBrowserModeWithoutResettingPreference() throws {
+        launchApp(linkBrowserMode: .inAppBrowser)
+
+        let (settings, picker) = openBrowserSettings()
+        let reader = app.switches[AccessibilityIdentifier.Settings.safariReaderMode]
+        scroll(settings, untilVisible: reader)
+        enableReader(reader)
+        attachBrowserScreenshot(named: "In-App Browser with Reader enabled")
+
+        for mode in ["Embedded Browser", "System Browser"] {
+            selectBrowserMode(mode, using: picker)
+            let nextRow = app.switches[AccessibilityIdentifier.Settings.dimReadPosts]
+            scroll(settings, untilVisible: nextRow)
+            assertHittable(nextRow)
+            attachBrowserScreenshot(named: mode)
+            assertAbsent(reader)
+        }
+
+        selectBrowserMode("In-App Browser", using: picker)
+        scroll(settings, untilVisible: reader)
+        XCTAssertEqual(assertHittable(reader).value as? String, "1")
+    }
+
+    func testReaderArticlesUseSafariAndReturnToTheirOrigin() throws {
+        launchApp(linkBrowserMode: .inAppBrowser)
+
+        let (settings, _) = openBrowserSettings()
+        let reader = app.switches[AccessibilityIdentifier.Settings.safariReaderMode]
+        scroll(settings, untilVisible: reader)
+        enableReader(reader)
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
+
+        let row = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)])
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        try dismissSafariArticle()
+        assertHittable(row)
+
+        tapPost(row)
+        let title = assertHasVisibleIntersection(
+            commentsList.staticTexts["Swift 6.2 Released"],
+            in: commentsList
+        )
+        tapAbsolutePoint(x: title.frame.midX, y: title.frame.midY)
+        try dismissSafariArticle()
+        assertHasVisibleIntersection(
+            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)],
+            in: commentsList
+        )
+
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'"))
+            assertHittable(back.firstMatch).tap()
+        }
+        assertHittable(app.navigationBars.buttons["Top"]).tap()
+        assertHittable(app.buttons["Ask"]).tap()
+        let askRow = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.askPostID)])
+        askRow.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        assertHasVisibleIntersection(
+            commentsList.staticTexts["Ask HN: What are you using for iOS UI testing in 2026?"],
+            in: commentsList
+        )
+    }
+
+    private func openBrowserSettings() -> (XCUIElement, XCUIElement) {
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+        let settings = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
+        let picker = app.buttons[AccessibilityIdentifier.Settings.linkBrowserMode]
+        scroll(settings, untilVisible: picker)
+        return (settings, assertHittable(picker))
+    }
+
+    private func enableReader(_ reader: XCUIElement) {
+        let toggle = assertHittable(reader)
+        XCTAssertEqual(toggle.value as? String, "0")
+        // SwiftUI exposes the full label row as the switch. Tap the trailing control.
+        tapAbsolutePoint(x: toggle.frame.maxX - 22, y: toggle.frame.midY)
+        XCTAssertEqual(toggle.value as? String, "1")
+    }
+
+    private func selectBrowserMode(_ mode: String, using picker: XCUIElement) {
+        assertHittable(picker).tap()
+        assertHittable(app.buttons[mode]).tap()
+        let selection = NSPredicate(format: "value == %@ OR label CONTAINS %@", mode, mode)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selection, object: picker)], timeout: 5), .completed)
+    }
+
+    private func dismissSafariArticle() throws {
+        let close = app.buttons.matching(NSPredicate(format: "label == 'Done' OR label == 'Close'")).firstMatch
+        // Safari renders in a separate service. Its button can have a visible
+        // frame before XCTest considers it hittable from the app process.
+        let viewport = app.frame
+        let frame = try XCTUnwrap(waitForStableFrame(of: close, timeout: 20) {
+            isMeaningfullyVisible($0, in: viewport)
+        }, "Expected Safari's close control to be visible")
+        attachBrowserScreenshot(named: "Safari article presentation")
+        assertAbsent(app.webViews[AccessibilityIdentifier.Browser.fixtureArticle], timeout: 1)
+        tapAbsolutePoint(x: frame.midX, y: frame.midY)
+        assertAbsent(close, timeout: 8)
+    }
+
+    private func attachBrowserScreenshot(named name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testSearchUsesMockedAlgoliaResults() throws {
         launchApp()
 
