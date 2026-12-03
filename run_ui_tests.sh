@@ -15,11 +15,15 @@ MODE="${1:-smoke}"
 SMOKE_TESTS=(
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
   FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
+  FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
+  FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
 )
 
 FULL_TESTS=(
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
   FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
+  FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
+  FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
   FeedAndSettingsUITests/testSearchUsesMockedAlgoliaResults
   FeedAndSettingsUITests/testCategoryMenuUsesMockedFeeds
   FeedAndSettingsUITests/testLoginFailureAndSuccessUseMockedAuthentication

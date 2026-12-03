@@ -164,9 +164,13 @@ public struct SettingsView: View {
                         Label("Open Links Using", systemImage: "safari")
                     }
                     .pickerStyle(.menu)
+                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.linkBrowserMode)
 
-                    Toggle(isOn: $viewModel.safariReaderMode) {
-                        Label("Open Safari in Reader Mode", systemImage: "doc.text.magnifyingglass")
+                    if LinkOpener.supportsSafariReader(in: viewModel.linkBrowserMode) {
+                        Toggle(isOn: $viewModel.safariReaderMode) {
+                            Label("Open Safari in Reader Mode", systemImage: "doc.text.magnifyingglass")
+                        }
+                        .accessibilityIdentifier(AccessibilityIdentifier.Settings.safariReaderMode)
                     }
                 }
 
