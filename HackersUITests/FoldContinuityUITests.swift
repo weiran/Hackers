@@ -228,7 +228,11 @@ final class FoldContinuityUITests: HackersUITestCase {
         assertHasVisibleIntersection(commentsList, in: app)
         XCTAssertFalse(commentsSheetHandle.exists)
         XCTAssertFalse(collapsedCommentsHeader.exists)
-        assertWideToolbarButton("Show Article", in: window)
+        if isIPhoneDuoSimulator {
+            assertWideToolbarButton("Show Article", in: window)
+        } else {
+            assertAbsent(window.buttons["Show Article"].firstMatch)
+        }
         XCTAssertFalse(window.buttons["Refresh"].exists)
         assertWideToolbarButton("Share", in: window)
         attachScreenshot("Wide comments in native detail")
@@ -245,6 +249,10 @@ final class FoldContinuityUITests: HackersUITestCase {
             throw XCTSkip("Requires an open landscape Duo or a wide iPad window")
         }
         assertFixtureArticleLoaded()
+        guard isIPhoneDuoSimulator else {
+            assertAbsent(window.buttons["Show Comments"].firstMatch)
+            return
+        }
         let article = window.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
         let note = assertHittable(article.textFields["Reader note"])
         note.tap()

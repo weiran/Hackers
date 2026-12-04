@@ -372,6 +372,7 @@ struct EmbeddedWebView: View {
     private var extendedBrowserContent: some View {
         GeometryReader { proxy in
             content
+                .ignoresSafeArea(edges: .top)
                 .frame(
                     width: proxy.size.width,
                     height: max(proxy.size.height - bottomPanelInsetHeight, 0),
@@ -456,7 +457,6 @@ struct EmbeddedWebView: View {
             usesNativeViewport: usesSystemBrowserLayout,
             usesVerticalToolbar: verticalControlsEdge != nil
         )
-        .ignoresSafeArea(edges: usesSystemBrowserLayout ? [] : .top)
     }
 
     private var isPadLayout: Bool {
