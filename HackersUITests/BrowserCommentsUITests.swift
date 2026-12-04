@@ -82,6 +82,30 @@ final class BrowserCommentsUITests: HackersUITestCase {
         add(result)
     }
 
+    func testStandardIPhoneKeepsBrowserControlsAboveCommentsPanel() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone, !isIPhoneDuoSimulator else {
+            throw XCTSkip("Requires a standard iPhone")
+        }
+        XCUIDevice.shared.orientation = .portrait
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .customBrowser,
+            route: .story(postID: screenshotPostID, presentation: .collapsedBrowser)
+        ))
+        assertFixtureArticleLoaded()
+        let share = assertHittable(app.buttons["Share"])
+        let handle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
+        let close = assertHittable(app.buttons["Close"])
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Standard iPhone article and floating browser controls"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        XCTAssertGreaterThan(share.frame.minY, app.frame.midY)
+        XCTAssertLessThanOrEqual(share.frame.maxY, handle.frame.minY)
+        XCTAssertEqual(share.frame.midY, close.frame.midY, accuracy: 2)
+        assertAbsent(app.buttons["Show Comments"].firstMatch)
+    }
+
     func testCustomBrowserExpandedCommentsBlockMediaAutoplay() throws {
         launchMediaAutoplayFixture(presentation: .expandedComments)
 
