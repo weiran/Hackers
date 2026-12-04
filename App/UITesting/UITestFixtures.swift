@@ -1,9 +1,9 @@
 #if DEBUG
+import Data
 import Domain
 import Foundation
 import Shared
 import SwiftUI
-import Synchronization
 
 // swiftlint:disable:next type_body_length
 final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @unchecked Sendable {
@@ -47,7 +47,7 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
         searchPosts + [askPost, showPost, jobPost]
     }
 
-    private let failNextCommentLoad: Mutex<Bool>
+    private let failFirstCommentLoad: Bool
     private let commentSubmission: UITestLaunchConfiguration.CommentSubmissionFixture
 
     init(
@@ -55,7 +55,7 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
         failFirstCommentLoad: Bool = false,
         commentSubmission: UITestLaunchConfiguration.CommentSubmissionFixture = .success
     ) {
-        failNextCommentLoad = Mutex(failFirstCommentLoad)
+        self.failFirstCommentLoad = failFirstCommentLoad
         self.commentSubmission = commentSubmission
         commentsByPostID = Self.makeCommentsByPostID()
         let functionalPosts = Self.makeActivePosts()
@@ -186,12 +186,9 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
 
     func getPost(id: Int) async throws -> Post {
         var post = try feedPost(id: id)
-        let shouldFail = failNextCommentLoad.withLock { pending in
-            defer { pending = false }
-            return pending
-        }
-        if shouldFail {
-            throw URLError(.networkConnectionLost)
+        if failFirstCommentLoad, id == UITestFixtureReference.screenshotPostID {
+            let network = UITestCommentPageNetwork(post: post, comments: comments(for: id))
+            return try await PostRepository(networkManager: network).getPost(id: id)
         }
         post.comments = comments(for: id)
         if let commentCount = post.comments?.count, commentCount > 0 {

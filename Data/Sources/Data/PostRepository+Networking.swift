@@ -17,6 +17,15 @@ extension PostRepository {
     /// following it we only ever see the first page. The bound keeps a pathological or
     /// transient response chain from triggering unbounded requests.
     private static let maxPostPages = 50
+    private static let commentPageBackoff: [Duration] = [.milliseconds(400), .seconds(1)]
+    private static let transientCommentPageStatuses: Set<Int> = [408, 500, 502, 503, 504]
+    private static let transientCommentPageErrors: Set<URLError.Code> = [
+        .timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed
+    ]
+
+    private struct CommentPageHTTPError: Error {
+        let statusCode: Int
+    }
 
     func fetchPostsHtml(type: PostType, page: Int, nextId: Int) async throws -> String {
         let url: URL
@@ -52,10 +61,9 @@ extension PostRepository {
     /// the whole thread. Iteration is bounded by `maxPostPages` so a transient or
     /// pathological response chain cannot trigger unbounded requests.
     ///
-    /// Failure mode is all-or-nothing: if a later page's request throws, the already-fetched
-    /// earlier pages are discarded and the error propagates. This keeps callers (getPost) from
-    /// rendering a partial thread and is acceptable because the caller surfaces the error.
-    func fetchPostHtml(id: Int) async throws -> String {
+    /// Interactive reads recover transient failures on the affected page so the pages
+    /// already fetched remain usable. Submission reconciliation owns its own request policy.
+    func fetchPostHtml(id: Int, retryingPageRequests: Bool = false) async throws -> String {
         var combined = ""
         var page = 1
         var hasMore = true
@@ -64,7 +72,7 @@ extension PostRepository {
             guard let url = hackerNewsURL(id: id, page: page) else {
                 throw HackersKitError.requestFailure
             }
-            let html = try await networkManager.get(url: url)
+            let html = try await (retryingPageRequests ? fetchCommentPage(at: url) : networkManager.get(url: url))
             combined += html
             hasMore = try hasMoreComments(in: html)
             page += 1
@@ -74,6 +82,36 @@ extension PostRepository {
             throw HackersKitError.scraperError
         }
         return combined
+    }
+
+    private func fetchCommentPage(at url: URL) async throws -> String {
+        var backoff = Self.commentPageBackoff.makeIterator()
+        while true {
+            try Task.checkCancellation()
+            do {
+                let response = try await networkManager.getResponse(url: url)
+                guard (200...299).contains(response.statusCode) else {
+                    throw CommentPageHTTPError(statusCode: response.statusCode)
+                }
+                return response.body
+            } catch {
+                guard Self.isTransientCommentPageError(error), let delay = backoff.next() else {
+                    if error is CommentPageHTTPError {
+                        throw URLError(.badServerResponse)
+                    }
+                    throw error
+                }
+                try await Task.sleep(for: delay)
+            }
+        }
+    }
+
+    private static func isTransientCommentPageError(_ error: Error) -> Bool {
+        if let response = error as? CommentPageHTTPError {
+            return transientCommentPageStatuses.contains(response.statusCode)
+        }
+        guard let transport = error as? URLError else { return false }
+        return transientCommentPageErrors.contains(transport.code)
     }
 
     /// Returns true when `html` contains a `morelink`, indicating another comment page.

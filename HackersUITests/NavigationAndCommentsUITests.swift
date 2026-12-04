@@ -62,29 +62,27 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         )
     }
 
-    func testRetryLoadsCommentsWithoutReopeningStory() throws {
+    func testCommentsRecoverFromInterruptedPageWithoutInteraction() throws {
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .inAppBrowser,
             failFirstCommentLoad: true
         ))
         tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]))
 
-        let retry = assertHittable(app.buttons["Retry"])
-        XCTAssertFalse(app.staticTexts["No comments yet"].exists)
-        let failed = XCTAttachment(screenshot: app.screenshot())
-        failed.name = "Failed comments request"
-        failed.lifetime = .keepAlways
-        add(failed)
-
-        retry.tap()
+        let secondPage = app.staticTexts["lexicality"].firstMatch
+        let recovered = secondPage.waitForExistence(timeout: 8)
+        let result = XCTAttachment(screenshot: app.screenshot())
+        result.name = "Comments after the page request was interrupted"
+        result.lifetime = .keepAlways
+        add(result)
+        XCTAssertTrue(recovered, "The second page should appear without tapping a recovery control.")
         assertHasVisibleIntersection(
             app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)],
             in: commentsList
         )
-        let loaded = XCTAttachment(screenshot: app.screenshot())
-        loaded.name = "Comments after retry"
-        loaded.lifetime = .keepAlways
-        add(loaded)
+        assertHasVisibleIntersection(secondPage, in: commentsList)
+        assertAbsent(app.buttons["Retry"])
+        assertAbsent(app.staticTexts["No comments yet"].firstMatch)
     }
 
     func testSuccessfulEmptyThreadShowsNoComments() throws {
