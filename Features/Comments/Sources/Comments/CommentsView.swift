@@ -59,7 +59,6 @@ public struct CommentsView<Store: NavigationStoreProtocol>: View {
     @State private var viewModel: CommentsViewModel
     @State private var votingViewModel: VotingViewModel
     @State private var titleVisibility: CommentsHeaderTitleVisibility
-    @State private var loadAttempt = 0
     @State private var pendingCommentID: Int?
     @State private var replyScrollTarget: Int?
     @State private var composer: CommentComposerModel
@@ -185,7 +184,6 @@ public extension CommentsView {
                     showsPostHeader: showsPostHeader,
                     handleLinkTap: handleLinkTap,
                     toggleCommentVisibility: toggleCommentVisibility,
-                    retryLoad: { loadAttempt += 1 },
                     updateTitleVisibility: { titleVisible?.wrappedValue = $0 },
                     presentationState: presentationState,
                     postHeaderMatchedGeometryNamespace: postHeaderMatchedGeometryNamespace,
@@ -210,10 +208,8 @@ public extension CommentsView {
                         navigationStore.setCommentScrollAnchor(commentID, for: viewModel.postID)
                     }
                 )
-            } else if viewModel.isPostLoading {
-                AppLoadingStateView(message: "Loading...")
-            } else if let error = viewModel.error {
-                CommentsLoadErrorView(error: error, retry: { loadAttempt += 1 })
+            } else if !viewModel.isPostLoading {
+                CommentsLoadErrorView()
             } else {
                 AppLoadingStateView(message: "Loading...")
             }
@@ -244,13 +240,11 @@ public extension CommentsView {
                 commentsActionsToolbarItems
             }
         }
-        .task(id: loadAttempt) { [navigationStore] in
+        .task { [navigationStore] in
             votingViewModel.navigationStore = navigationStore
-            // Set up callback to update navigation store when post changes
-            viewModel.onPostUpdated = { [weak navigationStore] updatedPost in
-                if let updatedPost {
-                    navigationStore?.selectedPost = updatedPost
-                }
+            viewModel.onPostUpdated = { [weak navigationStore, postID = viewModel.postID] updatedPost in
+                guard let navigationStore, navigationStore.selectedPostId == postID, let updatedPost else { return }
+                navigationStore.selectedPost = updatedPost
             }
             await viewModel.loadComments()
             guard !Task.isCancelled else { return }
@@ -261,6 +255,7 @@ public extension CommentsView {
         .if(allowsRefresh) { view in
             view.refreshable {
                 await viewModel.refreshComments()
+                guard !Task.isCancelled else { return }
                 if let targetID = pendingCommentID {
                     _ = viewModel.revealComment(withId: targetID)
                 }

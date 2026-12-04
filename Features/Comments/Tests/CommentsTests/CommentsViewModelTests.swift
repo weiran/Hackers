@@ -116,6 +116,7 @@ struct CommentsViewModelTests {
         await second.value
 
         #expect(sut.visibleComments.map(\.id) == [11])
+        #expect(mockPostUseCase.getPostCallCount == 1)
         #expect(!sut.isLoading)
         #expect(sut.error == nil)
     }

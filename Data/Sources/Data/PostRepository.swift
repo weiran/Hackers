@@ -54,7 +54,7 @@ private extension PostRepository {
             throw HackersKitError.scraperError
         }
 
-        let html = try await fetchPostHtml(id: id)
+        let html = try await fetchPostHtml(id: id, retryingPageRequests: true)
         let document = try SwiftSoup.parse(html)
 
         if let fatitemTable = try document.select("table.fatitem").first(),

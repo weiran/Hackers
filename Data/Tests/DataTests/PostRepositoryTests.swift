@@ -26,6 +26,7 @@ struct PostRepositoryTests {
     final class MockNetworkManager: NetworkManagerProtocol, @unchecked Sendable {
         private enum PendingResponse {
             case success(String, redirectedTo: URL?)
+            case status(Int)
             case failure(Error)
         }
 
@@ -51,6 +52,8 @@ struct PostRepositoryTests {
                     return NetworkResponse(body: html, statusCode: 200, finalURL: redirect ?? url)
                 case let .failure(error):
                     throw error
+                case let .status(statusCode):
+                    return NetworkResponse(body: "", statusCode: statusCode, finalURL: url)
                 }
             }
             return NetworkResponse(body: stubbedGetResponse, statusCode: 200, finalURL: url)
@@ -65,6 +68,8 @@ struct PostRepositoryTests {
                 switch response {
                 case let .success(html, _):
                     return NetworkResponse(body: html, statusCode: 200, finalURL: url)
+                case let .status(statusCode):
+                    return NetworkResponse(body: "", statusCode: statusCode, finalURL: url)
                 case let .failure(error):
                     throw error
                 }
@@ -106,6 +111,10 @@ struct PostRepositoryTests {
 
         func enqueueGetError(_ error: Error) {
             getResponses.append(.failure(error))
+        }
+
+        func enqueueGetStatus(_ statusCode: Int) {
+            getResponses.append(.status(statusCode))
         }
 
         func enqueuePostResponse(_ html: String) {
@@ -617,6 +626,28 @@ struct PostRepositoryTests {
     }
 
     // MARK: - Error Handling Tests
+
+    @Test("A missing thread does not trigger repeat requests")
+    func missingThreadIsNotRetried() async {
+        mockNetworkManager.enqueueGetStatus(404)
+
+        await #expect(throws: URLError.self) {
+            _ = try await postRepository.getPost(id: 123)
+        }
+        #expect(mockNetworkManager.getCallCount == 1)
+    }
+
+    @Test("A server outage ends after the third attempt")
+    func transientServerFailureIsBounded() async {
+        for _ in 0..<3 {
+            mockNetworkManager.enqueueGetStatus(503)
+        }
+
+        await #expect(throws: URLError.self) {
+            _ = try await postRepository.getPost(id: 123)
+        }
+        #expect(mockNetworkManager.getCallCount == 3)
+    }
 
     @Test("Network error handling")
     func networkError() async {

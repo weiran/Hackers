@@ -308,20 +308,8 @@ struct LoadingView: View {
 }
 
 struct CommentsLoadErrorView: View {
-    let error: Error
-    let retry: () -> Void
-
     var body: some View {
-        ContentUnavailableView {
-            Label("Couldn’t load comments", systemImage: "exclamationmark.triangle")
-        } description: {
-            if let code = (error as? URLError)?.code,
-               code == .notConnectedToInternet || code == .networkConnectionLost {
-                Text("Check your internet connection.")
-            }
-        } actions: {
-            Button("Retry", action: retry)
-        }
+        AppEmptyStateView(title: "Couldn’t load comments")
     }
 }
 

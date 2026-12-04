@@ -116,6 +116,10 @@ public final class CommentsViewModel: @unchecked Sendable {
             }
     }
 
+    isolated deinit {
+        loadTask?.cancel()
+    }
+
     @MainActor
     public convenience init(
         post: Post,
@@ -140,56 +144,53 @@ public final class CommentsViewModel: @unchecked Sendable {
 extension CommentsViewModel {
     @MainActor
     public func loadComments() async {
-        // A replacement view may arrive while the previous view's task is being cancelled.
-        // Join a live request, or take over once its cancelled owner has finished.
-        while let pending = loadTask {
-            await pending.value
-            guard pending.isCancelled, !Task.isCancelled else { return }
-            if loadTask == pending { loadTask = nil }
-        }
         guard !Task.isCancelled else { return }
-        if hasLoadedComments, !comments.isEmpty {
+        if let pending = loadTask {
+            await pending.value
+        } else if hasLoadedComments, error == nil {
             await refreshBookmarkAnnotations()
-            return
+        } else {
+            await refreshComments()
         }
-        await refreshComments()
     }
 
     @MainActor
     public func refreshComments() async {
         guard !Task.isCancelled else { return }
-        loadTask?.cancel()
-        let request = Task { await fetchComments() }
-        loadTask = request
-        await withTaskCancellationHandler {
-            await request.value
-        } onCancel: {
-            request.cancel()
+        if let pending = loadTask {
+            await pending.value
+            return
         }
-        if loadTask == request { loadTask = nil }
+
+        // The cached thread model owns its request across changes in presentation.
+        error = nil
+        let request = Task { [weak self, postUseCase, postID] in
+            defer { self?.loadTask = nil }
+            do {
+                let fetched = try await postUseCase.getPost(id: postID)
+                try Task.checkCancellation()
+                self?.applyLoadedComments(fetched)
+                await self?.refreshBookmarkAnnotations()
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.error = error
+            }
+        }
+        loadTask = request
+        await request.value
     }
 
-    private func fetchComments() async {
-        do {
-            let fetched = try await postUseCase.getPost(id: postID)
-            await bookmarksController.refreshBookmarks()
-            try Task.checkCancellation()
-
-            var updatedPost = reconciledPost(fetched)
-            updatedPost.isBookmarked = bookmarksController.isBookmarked(fetched.id)
-            allComments = updatedPost.comments ?? []
-            let replyCount = allComments.count(where: { $0.id >= 0 })
-            updatedPost.commentsCount = max(updatedPost.commentsCount, replyCount)
-            post = updatedPost
-            rebuildCommentIndexes()
-            rebuildVisibleComments(forceRevisionBump: true)
-            hasLoadedComments = true
-            error = nil
-            onCommentsLoaded?(allComments)
-        } catch {
-            guard !Task.isCancelled else { return }
-            self.error = error
-        }
+    private func applyLoadedComments(_ fetched: Post) {
+        var updatedPost = reconciledPost(fetched)
+        updatedPost.isBookmarked = bookmarksController.isBookmarked(fetched.id)
+        allComments = updatedPost.comments ?? []
+        let replyCount = allComments.count(where: { $0.id >= 0 })
+        updatedPost.commentsCount = max(updatedPost.commentsCount, replyCount)
+        post = updatedPost
+        rebuildCommentIndexes()
+        rebuildVisibleComments(forceRevisionBump: true)
+        hasLoadedComments = true
+        onCommentsLoaded?(allComments)
     }
 
     @MainActor
