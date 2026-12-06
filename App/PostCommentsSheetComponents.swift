@@ -586,9 +586,7 @@ struct StableCommentsHost: View, @preconcurrency Equatable {
             showsPostHeader: showsPostHeader,
             allowsRefresh: false,
             showsToolbar: showsToolbar,
-            // iOS 27.1+ always uses the parent browser's system toolbar in every pose.
-            // Older versions still switch between floating controls and the comments bar.
-            controlsNavigationBarVisibility: commentsControlsNavigationBarVisibility,
+            controlsNavigationBarVisibility: !AdaptiveBrowserControls.usesNativeStoryToolbar,
             presentationState: .customBrowser(topContentInset: topContentInset),
             postHeaderMatchedGeometryNamespace: isPostHeaderMatchedGeometryEnabled
                 ? postHeaderMatchedGeometryNamespace
@@ -606,11 +604,6 @@ struct StableCommentsHost: View, @preconcurrency Equatable {
             votingViewModel: votingViewModel
         )
         .scrollDisabled(scrollDisabled)
-    }
-
-    private var commentsControlsNavigationBarVisibility: Bool {
-        if #available(iOS 27.1, *) { return false }
-        return true
     }
 }
 
@@ -632,6 +625,11 @@ extension EnvironmentValues {
 }
 
 struct AdaptiveBrowserControls: ViewModifier {
+    static var usesNativeStoryToolbar: Bool {
+        guard #available(iOS 27.1, *) else { return false }
+        return DeviceLayout.isIPhoneDuo || UIDevice.current.userInterfaceIdiom != .phone
+    }
+
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 27.1, *), UIDevice.current.userInterfaceIdiom != .pad {

@@ -244,7 +244,7 @@ struct PostLinkBrowserView: View {
         .accessibilityIdentifier(AccessibilityIdentifier.Browser.view)
         .modifier(AdaptiveBrowserControls())
         .toolbar {
-            if #available(iOS 27.1, *) {
+            if #available(iOS 27.1, *), AdaptiveBrowserControls.usesNativeStoryToolbar {
                 if DeviceLayout.isIPhoneDuo {
                     ToolbarItem(id: "browser.commentsToggle", placement: .topBarPinnedTrailing) {
                         Button(
