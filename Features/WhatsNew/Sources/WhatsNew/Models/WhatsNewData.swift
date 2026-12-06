@@ -17,10 +17,10 @@ public struct WhatsNewData: Sendable {
     }
 
     public static func currentWhatsNew() -> WhatsNewData {
-        let articleNavigation = WhatsNewItem(
-            title: "Article Navigation",
-            subtitle: "Back returns to Top after you open an article from the feed.",
-            systemImage: "arrow.backward",
+        let browserControls = WhatsNewItem(
+            title: "Browser Controls",
+            subtitle: "Bottom browser controls return on standard iPhones. Use Reader in the in-app browser.",
+            systemImage: "safari",
         )
 
         let comments = WhatsNewItem(
@@ -43,7 +43,7 @@ public struct WhatsNewData: Sendable {
 
         return WhatsNewData(
             title: "What's New in Hackers 5.6",
-            items: [articleNavigation, comments, duoSupport, usernames],
+            items: [browserControls, comments, duoSupport, usernames],
         )
     }
 }

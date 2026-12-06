@@ -36,15 +36,18 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8)
         tapPost(post)
 
-        let browser = assertFullyContained(browserView, in: app)
-        assertFixtureArticleLoaded()
+        assertFullyContained(browserView, in: app)
         let titlePill = assertFullyContained(expandedCommentsTitle, in: app)
         XCTAssertLessThan(titlePill.frame.width, app.frame.width - 176)
 
+        // The expanded comments cover the article. Check the real page once
+        // it is revealed, rather than requiring hidden WebKit content in AX.
         collapseCommentsByTappingTitle()
+        assertFixtureArticleLoaded()
+        let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
         assertHasVisibleIntersection(
-            app.staticTexts["A focused read with the story, context, and conversation kept in one place."],
-            in: browser
+            article.staticTexts["A focused read with the story, context, and conversation kept in one place."],
+            in: article
         )
     }
 

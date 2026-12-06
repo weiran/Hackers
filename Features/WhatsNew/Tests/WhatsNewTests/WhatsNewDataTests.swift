@@ -15,9 +15,9 @@ struct WhatsNewDataTests {
 
         let expectedItems: [(title: String, subtitle: String, systemImage: String)] = [
             (
-                "Article Navigation",
-                "Back returns to Top after you open an article from the feed.",
-                "arrow.backward"
+                "Browser Controls",
+                "Bottom browser controls return on standard iPhones. Use Reader in the in-app browser.",
+                "safari"
             ),
             (
                 "More Reliable Comments",
