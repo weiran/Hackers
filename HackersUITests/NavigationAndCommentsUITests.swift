@@ -273,10 +273,11 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         // Reveal the trailing action with a deliberate partial swipe. Keeping
         // the drag short and slow avoids making the full-swipe action an alternate
         // outcome of this test.
-        rootComment.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        // Start inside the row, away from the system's edge-gesture region.
+        rootComment.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.5))
             .press(
                 forDuration: 0.1,
-                thenDragTo: rootComment.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)),
+                thenDragTo: rootComment.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.5)),
                 withVelocity: .slow,
                 thenHoldForDuration: 0.2
             )

@@ -147,7 +147,7 @@ struct PostCommentsSheet: View {
                 )
                 .offset(y: layout.alignedTop)
 
-                if #unavailable(iOS 27.1) {
+                if !AdaptiveBrowserControls.usesNativeStoryToolbar {
                     CollapsedBrowserControlsOverlay(
                         isVisible: presentation.showsCollapsedControls,
                         fallbackURL: fallbackURL,
