@@ -34,6 +34,9 @@ final class BrowserCommentsUITests: HackersUITestCase {
             let reload = assertHittable(app.buttons["Reload"])
             assertHittable(app.buttons["Share"])
             assertHittable(app.buttons["Open in Safari"])
+            let handle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
+            XCTAssertGreaterThan(leading.frame.minY, app.frame.midY)
+            XCTAssertLessThanOrEqual(leading.frame.maxY, handle.frame.minY + 1)
             XCTAssertLessThan(leading.frame.midX, app.frame.width * 0.2)
             XCTAssertEqual(leading.frame.midY, reload.frame.midY, accuracy: 2)
         }
@@ -461,28 +464,35 @@ final class BrowserCommentsUITests: HackersUITestCase {
         let firstChild = app.buttons[
             AccessibilityIdentifier.Comments.comment(UITestFixtureReference.largeCollapsibleChildCommentID)
         ]
-        let scrollDownStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
-        let scrollDownEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
-        for _ in 0 ..< 8 {
-            if parent.exists, parent.frame.minY < 650 { break }
-            scrollDownStart.press(forDuration: 0.05, thenDragTo: scrollDownEnd)
-        }
-        let scrollBackStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        let scrollBackEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
-        for _ in 0 ..< 4 where parent.exists && parent.frame.minY < 400 {
-            scrollBackStart.press(forDuration: 0.05, thenDragTo: scrollBackEnd)
-        }
-        XCTAssertTrue(parent.exists)
-        XCTAssertGreaterThanOrEqual(parent.frame.minY, 400)
-        XCTAssertLessThan(parent.frame.minY, 650)
+        let viewport = assertHasVisibleIntersection(commentsList, in: app).frame.intersection(app.frame)
+        let targetTop = (viewport.minY + viewport.height * 0.36) ... (viewport.minY + viewport.height * 0.70)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
 
-        let perturbStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
-        let perturbEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        perturbStart.press(forDuration: 0.05, thenDragTo: perturbEnd)
-        scrollBackStart.press(forDuration: 0.05, thenDragTo: scrollBackEnd)
+        func dragVertically(by distance: CGFloat) {
+            let x = viewport.midX - app.frame.minX
+            let y = viewport.midY - app.frame.minY
+            let start = origin.withOffset(CGVector(dx: x, dy: y - distance / 2))
+            let end = origin.withOffset(CGVector(dx: x, dy: y + distance / 2))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
 
-        guard let frameBeforeCollapse = waitForStableFrame(of: parent, timeout: 5, condition: { _ in true }) else {
-            return XCTFail("Expected the parent comment frame to settle after returning to it")
+        // Put the parent safely inside the viewport, regardless of screen height
+        // or how many lines the fixture takes at this width.
+        for _ in 0 ..< 12 {
+            guard let frame = waitForStableFrame(of: parent, timeout: 1, condition: { _ in true }) else {
+                dragVertically(by: -viewport.height * 0.35)
+                continue
+            }
+            if targetTop.contains(frame.minY) { break }
+            let offset = (targetTop.lowerBound + targetTop.upperBound) / 2 - frame.minY
+            let limit = viewport.height * 0.35
+            dragVertically(by: min(limit, max(-limit, offset)))
+        }
+
+        guard let frameBeforeCollapse = waitForStableFrame(of: parent, timeout: 5, condition: {
+            targetTop.contains($0.minY)
+        }) else {
+            return XCTFail("Expected the parent comment to settle inside the comments viewport: \(parent.frame)")
         }
         tapAbsolutePoint(x: parent.frame.minX + 8, y: parent.frame.minY + 8)
 

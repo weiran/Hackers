@@ -245,7 +245,7 @@ struct MainContentView: View {
                     }
                 }
                 .toolbar {
-                    if #available(iOS 27.1, *), DeviceLayout.isIPhoneDuo {
+                    if UIDevice.current.userInterfaceIdiom != .phone || DeviceLayout.isIPhoneDuo {
                         storyToggle(post: post, presentation: presentation)
                     }
                 }
@@ -275,15 +275,21 @@ struct MainContentView: View {
         }
     }
 
-    @available(iOS 27.1, *)
     @ToolbarContentBuilder
     private func storyToggle(post: Post, presentation: PostLinkPresentation) -> some ToolbarContent {
-        ToolbarItem(id: "story.toggle", placement: .topBarPinnedTrailing) {
-            storyToggleButton(post: post, presentation: presentation)
+        if #available(iOS 27.1, *) {
+            ToolbarItem(id: "story.toggle", placement: .topBarPinnedTrailing) {
+                storyToggleButton(post: post, presentation: presentation)
+            }
+            .axisBehavior(UIDevice.current.userInterfaceIdiom == .pad ? .horizontalOnly : .verticalPreferred)
+            ToolbarSpacer(.fixed, placement: .topBarPinnedTrailing)
+                .axisBehavior(UIDevice.current.userInterfaceIdiom == .pad ? .horizontalOnly : .verticalPreferred)
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                storyToggleButton(post: post, presentation: presentation)
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
         }
-        .axisBehavior(.verticalPreferred)
-        ToolbarSpacer(.fixed, placement: .topBarPinnedTrailing)
-            .axisBehavior(.verticalPreferred)
     }
 
     private func storyToggleButton(post: Post, presentation: PostLinkPresentation) -> some View {
