@@ -41,8 +41,7 @@ struct HackersApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainContentView()
-                .environment(navigationStore)
+            MainContentView(navigationStore: navigationStore)
                 .environment(sessionService)
                 .environment(toastPresenter)
                 .environment(\.appRuntimePolicy, runtimePolicy)
