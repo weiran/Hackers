@@ -182,6 +182,7 @@ private extension UIViewController {
 
 struct PostLinkBrowserView: View {
     @Environment(\.dismiss) private var dismiss
+    private let navigationStore: NavigationStore
     let post: Post
     let presentation: PostLinkPresentation
     let onClose: (@MainActor () -> Void)?
@@ -193,12 +194,14 @@ struct PostLinkBrowserView: View {
     private let commentsViewModel: CommentsViewModel
 
     init(
+        navigationStore: NavigationStore,
         post: Post,
         presentation: PostLinkPresentation,
         controller: BrowserController? = nil,
         commentsViewModel: CommentsViewModel? = nil,
         onClose: (@MainActor () -> Void)? = nil
     ) {
+        self.navigationStore = navigationStore
         self.post = post
         self.presentation = presentation
         self.onClose = onClose
@@ -224,6 +227,7 @@ struct PostLinkBrowserView: View {
 
             if showingCommentsPane {
                 PostCommentsSheet(
+                    navigationStore: navigationStore,
                     post: post,
                     controller: browserController,
                     viewModel: commentsViewModel,

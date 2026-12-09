@@ -35,7 +35,7 @@ public enum CommentsPresentationState: Equatable, Sendable {
 }
 
 public struct CommentsView<Store: NavigationStoreProtocol>: View {
-    @Environment(Store.self) private var navigationStore
+    private let navigationStore: Store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.appRuntimePolicy) private var appRuntimePolicy
@@ -66,6 +66,7 @@ public struct CommentsView<Store: NavigationStoreProtocol>: View {
 
 public extension CommentsView {
     init(
+        navigationStore: Store,
         postID: Int,
         initialPost: Post? = nil,
         targetCommentID: Int? = nil,
@@ -88,6 +89,7 @@ public extension CommentsView {
         viewModel: CommentsViewModel? = nil,
         votingViewModel: VotingViewModel? = nil
     ) {
+        self.navigationStore = navigationStore
         self.showsPostHeader = showsPostHeader
         self.allowsRefresh = allowsRefresh
         self.showsToolbar = showsToolbar
@@ -122,6 +124,7 @@ public extension CommentsView {
     }
 
     init(
+        navigationStore: Store,
         post: Post,
         targetCommentID: Int? = nil,
         showsPostHeader: Bool = true,
@@ -144,6 +147,7 @@ public extension CommentsView {
         votingViewModel: VotingViewModel? = nil
     ) {
         self.init(
+            navigationStore: navigationStore,
             postID: post.id,
             initialPost: post,
             targetCommentID: targetCommentID,

@@ -6,7 +6,7 @@ import SwiftUI
 import UIKit
 
 public struct FeedView<Store: NavigationStoreProtocol>: View {
-    @Environment(Store.self) private var navigationStore
+    private let navigationStore: Store
     let isSidebar: Bool
     let whatsNewPanel: WhatsNewPanel?
     @State private var viewModel: FeedViewModel
@@ -16,11 +16,13 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
     @State private var searchText: String
 
     public init(
+        navigationStore: Store,
         viewModel: FeedViewModel = FeedViewModel(),
         votingViewModel: VotingViewModel? = nil,
         isSidebar: Bool = false,
         whatsNewPanel: WhatsNewPanel? = nil
     ) {
+        self.navigationStore = navigationStore
         _viewModel = State(initialValue: viewModel)
         _selectedPostType = State(initialValue: viewModel.postType)
         let container = DependencyContainer.shared

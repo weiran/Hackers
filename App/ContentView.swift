@@ -18,7 +18,7 @@ import Foundation
 
 @MainActor
 struct MainContentView: View {
-    @Environment(NavigationStore.self) private var navigationStore
+    private let navigationStore: NavigationStore
     @Environment(SessionService.self) private var sessionService
     @Environment(ToastPresenter.self) private var toastPresenter
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -81,7 +81,8 @@ struct MainContentView: View {
         )
     }
 
-    init(container: DependencyContainer = .shared) {
+    init(navigationStore: NavigationStore, container: DependencyContainer = .shared) {
+        self.navigationStore = navigationStore
         whatsNewCoordinator = WhatsNewCoordinator(
             whatsNewUseCase: container.getWhatsNewUseCase()
         )
@@ -96,6 +97,7 @@ struct MainContentView: View {
             preferredCompactColumn: preferredCompactColumnBinding
         ) {
             FeedView<NavigationStore>(
+                navigationStore: navigationStore,
                 viewModel: feedViewModel,
                 isSidebar: isRegularWidth,
                 whatsNewPanel: whatsNewPanel
@@ -205,6 +207,7 @@ struct MainContentView: View {
         switch destination {
         case let .comments(postID):
             CommentsView<NavigationStore>(
+                navigationStore: navigationStore,
                 postID: postID,
                 initialPost: navigationStore.selectedPost?.id == postID ? navigationStore.selectedPost : nil,
                 viewModel: commentsViewModels.viewModel(
@@ -218,6 +221,7 @@ struct MainContentView: View {
                 Group {
                     if presentation == .expandedComments {
                         CommentsView<NavigationStore>(
+                            navigationStore: navigationStore,
                             postID: post.id,
                             initialPost: post,
                             viewModel: commentsViewModels.viewModel(postID: post.id, initialPost: post)
@@ -247,6 +251,7 @@ struct MainContentView: View {
                 }
             } else {
                 PostLinkBrowserView(
+                    navigationStore: navigationStore,
                     post: post,
                     presentation: presentation,
                     controller: browserControllers.controller(

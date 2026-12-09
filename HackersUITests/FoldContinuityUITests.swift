@@ -157,6 +157,36 @@ final class FoldContinuityUITests: HackersUITestCase {
         XCTAssertTrue((assertHittable(editor).value as? String)?.contains("Draft survives a display transfer") == true)
     }
 
+    func testIPadKeepsCommentsAcrossBackgroundAndRotation() throws {
+        guard ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]?.hasPrefix("iPad") == true else {
+            throw XCTSkip("Requires an iPad simulator")
+        }
+
+        let device = XCUIDevice.shared
+        let originalOrientation = device.orientation
+        defer { device.orientation = originalOrientation }
+        device.orientation = .landscapeLeft
+        launchApp(linkBrowserMode: .inAppBrowser)
+        let post = app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
+        assertHittable(post, timeout: 8)
+        tapPost(post)
+        assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
+        attachScreenshot("iPad comments before backgrounding")
+
+        // Cover the OS snapshot and resize with a detail selected from the feed.
+        // If activate relaunches the process, the feed fixture cannot restore that detail.
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            device.press(.home)
+            device.orientation = orientation
+            app.activate()
+            XCTAssertNotNil(waitForStableFrame(of: app.windows.firstMatch, timeout: 8) {
+                orientation.isPortrait ? $0.height > $0.width : $0.width > $0.height
+            })
+            assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
+        }
+        attachScreenshot("iPad comments after backgrounding and rotation")
+    }
+
     func testWideStoryUsesDetailBrowserAndNativeSidebar() throws {
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,
