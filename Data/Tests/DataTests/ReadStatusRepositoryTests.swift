@@ -127,6 +127,20 @@ struct ReadStatusRepositoryReliabilityTests {
         #expect(!ids.contains(9_999))
         #expect(ids.contains(0))
     }
+
+    @Test("A new mark takes precedence over the oldest entry with the same timestamp")
+    func pruningWithEqualTimestamps() async {
+        let store = MockReadStatusStore()
+        store.setExternalEntries(Array(0..<5_000))
+        let repository = ReadStatusRepository(store: store, now: { Date(timeIntervalSince1970: 1) })
+
+        await repository.markPostRead(id: 9_999)
+
+        let ids = await repository.readPostIDs()
+        #expect(ids.count == 5_000)
+        #expect(ids.contains(9_999))
+        #expect(!ids.contains(0))
+    }
 }
 
 private final class MockReadStatusStore: UbiquitousKeyValueStoreProtocol, @unchecked Sendable {
