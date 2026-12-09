@@ -47,6 +47,61 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         assertAbsent(commentsList)
     }
 
+    func testFeedArticleBackReturnsToTopAfterViewingAnotherThread() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Requires compact iPhone navigation") }
+        XCUIDevice.shared.orientation = .portrait
+        launchApp(linkBrowserMode: .inAppBrowser)
+
+        let top = app.navigationBars.buttons["Top"]
+        let storyA = app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
+        let storyB = app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)]
+        assertHittable(top)
+        tapPost(assertHittable(storyA))
+        assertHasVisibleIntersection(
+            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)],
+            in: commentsList
+        )
+        tapNativeBack()
+
+        assertHittable(top)
+        let row = assertHittable(storyB)
+        // The leading thumbnail opens the article. The rest of the row opens comments.
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
+        assertHasVisibleIntersection(article.staticTexts["Cloudflare Turnstile requiring fingerprintable WebGL"], in: article)
+        tapNativeBack()
+
+        assertHittable(top)
+        assertHittable(storyB)
+        assertAbsent(commentsList)
+    }
+
+    func testArticleBackRestoresScrolledComments() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Requires compact iPhone navigation") }
+        XCUIDevice.shared.orientation = .portrait
+        launchApp(linkBrowserMode: .inAppBrowser)
+        tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)]))
+
+        let anchor = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleRootCommentID)]
+        assertFullyContained(commentsList, in: app)
+        scroll(commentsList, untilVisible: anchor)
+        let title = "Cloudflare Turnstile requiring fingerprintable WebGL"
+        let titleButton = assertHittable(app.navigationBars.buttons[title])
+        let before = try XCTUnwrap(waitForStableFrame(of: anchor, timeout: 5) { _ in true })
+        titleButton.tap()
+        let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
+        assertHasVisibleIntersection(article.staticTexts[title], in: article)
+        tapNativeBack()
+
+        assertHasVisibleIntersection(anchor, in: commentsList)
+        XCTAssertNotNil(waitForStableFrame(of: anchor, timeout: 5) { abs($0.minY - before.minY) <= 4 })
+    }
+
+    private func tapNativeBack() {
+        let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'"))
+        assertHittable(back.firstMatch).tap()
+    }
+
     func testOpenCommentsFromFeed() throws {
         launchApp(linkBrowserMode: .inAppBrowser)
 
@@ -216,10 +271,11 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         // Reveal the trailing action with a deliberate partial swipe. Keeping
         // the drag short and slow avoids making the full-swipe action an alternate
         // outcome of this test.
-        rootComment.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        // Start inside the row, away from the system's edge-gesture region.
+        rootComment.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.5))
             .press(
                 forDuration: 0.1,
-                thenDragTo: rootComment.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)),
+                thenDragTo: rootComment.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.5)),
                 withVelocity: .slow,
                 thenHoldForDuration: 0.2
             )

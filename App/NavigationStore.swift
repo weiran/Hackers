@@ -85,8 +85,8 @@ class NavigationStore: NavigationStoreProtocol {
     }
 
     /// Opens a link on top of the current detail screen: Hacker News items as comments,
-    /// other web links in the in-app browser. Returns false when the user prefers the
-    /// system browser so the caller can hand the link off instead.
+    /// other web links in the in-app browser. Returns false when the caller needs
+    /// to hand the link off to the system browser or Safari Reader.
     @MainActor
     func openURLInPrimaryContext(_ url: URL, pushOntoDetailStack: Bool = true) -> Bool {
         guard url.scheme == "http" || url.scheme == "https" else { return false }
@@ -96,7 +96,9 @@ class NavigationStore: NavigationStoreProtocol {
             destination = .comments(postID: itemID)
         } else {
             let settings = DependencyContainer.shared.getSettingsUseCase()
-            guard settings.linkBrowserMode != .systemBrowser else { return false }
+            let mode = settings.linkBrowserMode
+            guard mode != .systemBrowser else { return false }
+            guard !(LinkOpener.supportsSafariReader(in: mode) && settings.safariReaderMode) else { return false }
             destination = .web(url)
         }
 

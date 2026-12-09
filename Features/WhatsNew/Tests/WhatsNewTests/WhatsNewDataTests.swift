@@ -15,6 +15,16 @@ struct WhatsNewDataTests {
 
         let expectedItems: [(title: String, subtitle: String, systemImage: String)] = [
             (
+                "Browser Controls",
+                "Bottom browser controls return on standard iPhones. Use Reader in the in-app browser.",
+                "safari"
+            ),
+            (
+                "More Reliable Comments",
+                "Open comment threads reliably and retry a failed load from the same screen.",
+                "bubble.left.and.bubble.right"
+            ),
+            (
                 "iPhone Duo Support",
                 "Support for iPhone Duo’s distinctive design.",
                 "rectangle.split.2x1"

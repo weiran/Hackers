@@ -563,7 +563,7 @@ private extension FeedView {
             navigationStore.showPost(post)
             selectedPostId = post.id
         }
-        if navigationStore.openURLInPrimaryContext(post.url, pushOntoDetailStack: !isSidebar) {
+        if navigationStore.openURLInPrimaryContext(post.url, pushOntoDetailStack: false) {
             return
         }
         LinkOpener.openURL(post.url, with: post)

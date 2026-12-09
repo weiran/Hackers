@@ -20,6 +20,10 @@ on:
         required: false
         type: boolean
         default: false
+      replace_review_build:
+        description: "Exact build number already in review for this version, to replace with the new build"
+        required: false
+        type: string
       cancel_pending_version:
         description: "Optional pending App Store version to cancel before submission"
         required: false
@@ -107,6 +111,7 @@ jobs:
           APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
           RELEASE_TAG: ${{ github.event.inputs.release_tag }}
           BUILD_NUMBER: ${{ github.event.inputs.build_number }}
+          REPLACE_REVIEW_BUILD: ${{ github.event.inputs.replace_review_build }}
           SKIP_APP_VERSION_UPDATE: ${{ github.event.inputs.skip_app_version_update == 'true' && '1' || '0' }}
           CANCEL_PENDING_VERSION: ${{ github.event.inputs.cancel_pending_version }}
           WHAT_TO_TEST_FILE: artifacts/release/app-store-release-notes.txt
