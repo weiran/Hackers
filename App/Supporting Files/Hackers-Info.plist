@@ -44,6 +44,8 @@
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 	</dict>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save images from articles to your photo library.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>com.weiranzhang.Hackers.comments</string>
