@@ -67,9 +67,13 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         let row = assertHittable(storyB)
         // The leading thumbnail opens the article. The rest of the row opens comments.
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
-        let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
-        assertHasVisibleIntersection(article.staticTexts["Cloudflare Turnstile requiring fingerprintable WebGL"], in: article)
-        tapNativeBack()
+        if #available(iOS 27.3, *) {
+            try dismissLinkedArticle()
+        } else {
+            let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
+            assertHasVisibleIntersection(article.staticTexts["Cloudflare Turnstile requiring fingerprintable WebGL"], in: article)
+            tapNativeBack()
+        }
 
         assertHittable(top)
         assertHittable(storyB)
@@ -89,12 +93,22 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         let titleButton = assertHittable(app.navigationBars.buttons[title])
         let before = try XCTUnwrap(waitForStableFrame(of: anchor, timeout: 5) { _ in true })
         titleButton.tap()
-        let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
-        assertHasVisibleIntersection(article.staticTexts[title], in: article)
-        tapNativeBack()
+        if #available(iOS 27.3, *) {
+            try dismissLinkedArticle()
+        } else {
+            let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
+            assertHasVisibleIntersection(article.staticTexts[title], in: article)
+            tapNativeBack()
+        }
 
         assertHasVisibleIntersection(anchor, in: commentsList)
         XCTAssertNotNil(waitForStableFrame(of: anchor, timeout: 5) { abs($0.minY - before.minY) <= 4 })
+    }
+
+    private func dismissLinkedArticle() throws {
+        let address = app.buttons.matching(NSPredicate(format: "identifier == 'URL' AND value CONTAINS 'hacktivis.me'"))
+        XCTAssertTrue(address.firstMatch.waitForExistence(timeout: 12))
+        try dismissSafariArticle()
     }
 
     private func tapNativeBack() {

@@ -58,14 +58,14 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let reader = app.switches[AccessibilityIdentifier.Settings.safariReaderMode]
         scroll(settings, untilVisible: reader)
         enableReader(reader)
-        attachBrowserScreenshot(named: "In-App Browser with Reader enabled")
+        attachScreenshot("In-App Browser with Reader enabled")
 
         for mode in ["Embedded Browser", "System Browser"] {
             selectBrowserMode(mode, using: picker)
             let nextRow = app.switches[AccessibilityIdentifier.Settings.dimReadPosts]
             scroll(settings, untilVisible: nextRow)
             assertHittable(nextRow)
-            attachBrowserScreenshot(named: mode)
+            attachScreenshot(mode)
             assertAbsent(reader)
         }
 
@@ -118,7 +118,8 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
         let settings = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
         let picker = app.buttons[AccessibilityIdentifier.Settings.linkBrowserMode]
-        scroll(settings, untilVisible: picker)
+        // Start beside the text-size slider on shorter screens.
+        scroll(settings, untilVisible: picker, x: 0.08)
         return (settings, assertHittable(picker))
     }
 
@@ -135,27 +136,6 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons[mode]).tap()
         let selection = NSPredicate(format: "value == %@ OR label CONTAINS %@", mode, mode)
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selection, object: picker)], timeout: 5), .completed)
-    }
-
-    private func dismissSafariArticle() throws {
-        let close = app.buttons.matching(NSPredicate(format: "label == 'Done' OR label == 'Close'")).firstMatch
-        // Safari renders in a separate service. Its button can have a visible
-        // frame before XCTest considers it hittable from the app process.
-        let viewport = app.frame
-        let frame = try XCTUnwrap(waitForStableFrame(of: close, timeout: 20) {
-            isMeaningfullyVisible($0, in: viewport)
-        }, "Expected Safari's close control to be visible")
-        attachBrowserScreenshot(named: "Safari article presentation")
-        assertAbsent(app.webViews[AccessibilityIdentifier.Browser.fixtureArticle], timeout: 1)
-        tapAbsolutePoint(x: frame.midX, y: frame.midY)
-        assertAbsent(close, timeout: 8)
-    }
-
-    private func attachBrowserScreenshot(named name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     func testSearchUsesMockedAlgoliaResults() throws {
