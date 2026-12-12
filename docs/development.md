@@ -122,7 +122,7 @@ The typed launch contract is:
 * `HACKERS_UI_MEDIA_PLAYBACK`: `standard` or `autoplayFixture`; the latter enables the deterministic local media fixture used by browser autoplay regression tests.
 * `HACKERS_UI_AUTHENTICATED`: set to `1` or `0` to launch with the deterministic authenticated session fixture.
 * `HACKERS_UI_COMMENTING_ENABLED`: set to `1` or `0`; defaults to `0` and gates the commenting feature surface in UI tests.
-* `HACKERS_UI_FAIL_FIRST_COMMENT_LOAD`: set to `1` to fail the first item request with a connection error. Subsequent requests return the fixture comments.
+* `HACKERS_UI_FAIL_FIRST_COMMENT_LOAD`: set to `1` to send the Swift 6.2 fixture through the real item reader and interrupt its first request for page two.
 * `HACKERS_UI_COMMENT_SUBMISSION`: `success`, `delayedSuccess`, `failure`, or `outcomeUnknown`; defaults to `success` and only has effect when commenting is enabled.
 
 Only keys defined by the shared launch contract are accepted once UI testing is enabled. Functional tests use the `functional` profile, screenshot staging uses `marketing`, and oversized/scroll coverage opts into `stress`. Direct routes must refer to a post in the selected profile. A story route cannot use the in-app browser, and fixture article mode fails closed if the selected post has no local article. The standard release and DEBUG runtime policies enable commenting, with a DEBUG-only `disableCommenting` launch argument to opt out locally (non-persisting, absent from release builds, ignored when typed UI testing is active); the typed UI-testing automation policy still defaults commenting off and requires `HACKERS_UI_COMMENTING_ENABLED=1`.

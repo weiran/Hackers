@@ -31,6 +31,7 @@ struct PostCommentsSheet: View {
     let onBrowserObscuredBottomInsetChange: @MainActor (CGFloat) -> Void
     let onMediaPlaybackSuspensionChange: @MainActor (Bool) -> Void
     let fallbackURL: URL
+    private let navigationStore: NavigationStore
     @Binding private var requestedExpanded: Bool
     @ObservedObject private var browserController: BrowserController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -51,6 +52,7 @@ struct PostCommentsSheet: View {
     @Namespace private var postHeaderNamespace
 
     init(
+        navigationStore: NavigationStore,
         post: Post,
         controller: BrowserController,
         viewModel: CommentsViewModel? = nil,
@@ -61,6 +63,7 @@ struct PostCommentsSheet: View {
         onBrowserObscuredBottomInsetChange: @MainActor @escaping (CGFloat) -> Void = { _ in },
         onMediaPlaybackSuspensionChange: @MainActor @escaping (Bool) -> Void = { _ in }
     ) {
+        self.navigationStore = navigationStore
         let initialSheetState: SheetState = switch initialPresentation {
         case .collapsedBrowser:
             .collapsed
@@ -366,6 +369,7 @@ struct PostCommentsSheet: View {
         let viewport = layout.commentsViewport
 
         return StableCommentsHost(
+            navigationStore: navigationStore,
             usesVerticalBrowserControls: usesVerticalBrowserControls,
             postID: viewModel.postID,
             topContentInset: layout.expandedCommentsTopInset,

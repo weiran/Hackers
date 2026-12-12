@@ -52,7 +52,10 @@ public actor ReadStatusRepository: ReadStatusUseCase {
 
         cachedEntries.removeAll { $0.id == id }
         let entry = ReadStatusEntry(id: id, readAt: now())
-        let index = cachedEntries.firstIndex { $0.readAt <= entry.readAt } ?? cachedEntries.endIndex
+        // Early iOS 27.2 builds lack the weak-linked Date.<= implementation.
+        let index = cachedEntries.firstIndex {
+            $0.readAt.timeIntervalSinceReferenceDate <= entry.readAt.timeIntervalSinceReferenceDate
+        } ?? cachedEntries.endIndex
         cachedEntries.insert(entry, at: index)
         if cachedEntries.count > Constants.maximumEntries {
             cachedEntries.removeLast(cachedEntries.count - Constants.maximumEntries)

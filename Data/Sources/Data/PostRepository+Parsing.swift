@@ -25,7 +25,7 @@ extension PostRepository {
     // MARK: - CommentUseCase
 
     public func getComments(for post: Post) async throws -> [Domain.Comment] {
-        let html = try await fetchPostHtml(id: post.id)
+        let html = try await fetchPostHtml(id: post.id, retryingPageRequests: true)
         return try comments(from: html)
     }
 
