@@ -70,13 +70,20 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
         searchPosts = [Self.makeSearchOnlyPost()] + posts
     }
 
+    private static var swiftArticleURL: String {
+        if let port = ProcessInfo.processInfo.environment["UITEST_SAFARI_PORT"].flatMap(UInt16.init) {
+            return "http://127.0.0.1:\(port)/article"
+        }
+        return "https://www.swift.org/blog/swift-6.2-released/"
+    }
+
     // Fixture rows intentionally stay compact so the test bootstrap remains navigable.
     // swiftlint:disable line_length
     private static let activePostFixtures: [PostFixture] = [
         PostFixture(id: 48_345_248, url: "https://simpleflying.com/united-airlines-767-returns-newark-bluetooth-name-alert/", title: "United Airlines 767 returns to Newark after Bluetooth name sparks alert", age: "21 hours ago", commentsCount: 689, by: "Eridanus2", score: 355),
         PostFixture(id: 48_347_354, url: "https://techcrunch.com/2026/05/27/meta-officially-launches-instagram-facebook-and-whatsapp-subscriptions-with-more-to-come-including-ai-plans/", title: "Meta launches Instagram, Facebook, and WhatsApp subscriptions", age: "16 hours ago", commentsCount: 354, by: "tambourine_man", score: 224),
         PostFixture(id: 48_345_840, url: "https://hacktivis.me/articles/cloudflare-turnstile-webgl-fingerprinting", title: "Cloudflare Turnstile requiring fingerprintable WebGL", age: "19 hours ago", commentsCount: 366, by: "HypnoticOcelot", score: 675),
-        PostFixture(id: UITestingBootstrap.postID, url: "https://www.swift.org/blog/swift-6.2-released/", title: "Swift 6.2 Released", age: "10 hours ago", commentsCount: 202, by: "swiftlang", score: 279),
+        PostFixture(id: UITestingBootstrap.postID, url: swiftArticleURL, title: "Swift 6.2 Released", age: "10 hours ago", commentsCount: 202, by: "swiftlang", score: 279),
         PostFixture(id: 48_349_527, url: "https://arstechnica.com/health/2026/05/us-healthcare-still-stupidly-expensive-with-pathetic-outcomes-study-finds/", title: "US healthcare still stupidly expensive, with pathetic outcomes, study finds", age: "13 hours ago", commentsCount: 161, by: "rbanffy", score: 142),
         PostFixture(id: 48_353_497, url: "https://apnews.com/article/malaysia-social-media-ban-16-bfaa7b01163b61b5d53c4ecfa870d133", title: "Malaysia enforces ban on social media accounts for children younger than 16", age: "2 hours ago", commentsCount: 104, by: "01-_-", score: 118),
         PostFixture(id: 48_346_257, url: "https://prismml.com/news/bonsai-image-4b", title: "1-Bit Bonsai Image 4B Image Generation for Local Devices", age: "18 hours ago", commentsCount: 153, by: "modinfo", score: 388),

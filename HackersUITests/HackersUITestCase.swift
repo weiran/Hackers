@@ -23,11 +23,14 @@ class HackersUITestCase: XCTestCase {
         launchApp(configuration: UITestLaunchConfiguration(browserMode: linkBrowserMode))
     }
 
-    func launchApp(configuration: UITestLaunchConfiguration) {
+    func launchApp(configuration: UITestLaunchConfiguration, safariPort: UInt16? = nil) {
         app = XCUIApplication(bundleIdentifier: "com.weiranzhang.Hackers")
         app.terminate()
         for (key, value) in configuration.environment {
             app.launchEnvironment[key] = value
+        }
+        if let safariPort {
+            app.launchEnvironment["UITEST_SAFARI_PORT"] = String(safariPort)
         }
         app.launch()
     }
