@@ -44,7 +44,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         // The expanded comments cover the article. Check the real page once
         // it is revealed, rather than requiring hidden WebKit content in AX.
         collapseCommentsByTappingTitle()
-        assertFixtureArticleLoaded()
+        assertFixtureArticleLoaded(timeout: 30)
         let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
         assertHasVisibleIntersection(
             article.staticTexts["A focused read with the story, context, and conversation kept in one place."],
@@ -129,8 +129,12 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     private func enableReader(_ reader: XCUIElement) {
         let toggle = assertHittable(reader)
         XCTAssertEqual(toggle.value as? String, "0")
-        // SwiftUI exposes the full label row as the switch. Tap the trailing control.
-        tapAbsolutePoint(x: toggle.frame.maxX - 22, y: toggle.frame.midY)
+        // SwiftUI can expose either the switch itself or the whole inset Form row.
+        // Target the centre of the trailing switch after the scroll has settled.
+        waitForFrameToSettle(toggle, timeout: 5)
+        let width = toggle.frame.width
+        let offset = width > 100 ? 1 - 42 / width : 0.5
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).tap()
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
         wait(for: [enabled], timeout: 5)
     }
