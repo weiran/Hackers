@@ -30,9 +30,10 @@ hn,reader,client,tech,technology,programming,startups,developers,comments,discus
 
 ## What’s New in 5.6.5
 
-Safari Reader now works in the in-app browser. On iOS 27.3 or later, narrow windows also support Safari’s Adaptive Dark Mode.
+Hackers now supports Safari’s Adaptive Dark Mode on iOS 27.3+.
 
-Browser controls are back at the bottom on most iPhones. We fixed issues loading comments and saving images.
+Hackers → Settings → Open Links Using → In-App Browser
+Settings → Apps → Safari → Adaptive Dark Mode → On
 
 ## Support URL
 
