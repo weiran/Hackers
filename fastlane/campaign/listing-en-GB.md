@@ -28,9 +28,12 @@ Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 
 hn,reader,client,tech,technology,programming,startups,developers,comments,discussion,coding,software
 
-## What’s New in 5.6.2
+## What’s New in 5.6.5
 
-On iPhone Duo, browse the feed alongside the story or discussion you’re reading. Switching between narrow and wide layouts keeps your place in the article and preserves an in-progress reply.
+Hackers now supports Safari’s Adaptive Dark Mode on iOS 27.3+.
+
+Hackers → Settings → Open Links Using → In-App Browser
+Settings → Apps → Safari → Adaptive Dark Mode → On
 
 ## Support URL
 
