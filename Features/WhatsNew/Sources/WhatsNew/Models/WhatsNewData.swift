@@ -17,33 +17,33 @@ public struct WhatsNewData: Sendable {
     }
 
     public static func currentWhatsNew() -> WhatsNewData {
+        let reader = WhatsNewItem(
+            title: "Safari Reader",
+            subtitle: "Use Reader in the in-app browser on supported sites.",
+            systemImage: "doc.plaintext",
+        )
+
+        let darkMode = WhatsNewItem(
+            title: "Adaptive Dark Mode",
+            subtitle: "The in-app browser supports Safari’s Adaptive Dark Mode in narrow windows on iOS 27.3 or later.",
+            systemImage: "moon",
+        )
+
         let browserControls = WhatsNewItem(
             title: "Browser Controls",
-            subtitle: "Bottom browser controls return on standard iPhones. Use Reader in the in-app browser.",
+            subtitle: "Browser controls are back at the bottom on most iPhones.",
             systemImage: "safari",
         )
 
         let comments = WhatsNewItem(
-            title: "More Reliable Comments",
-            subtitle: "Open comment threads reliably and retry a failed load from the same screen.",
+            title: "Comments",
+            subtitle: "You can now retry without leaving the discussion.",
             systemImage: "bubble.left.and.bubble.right",
         )
 
-        let duoSupport = WhatsNewItem(
-            title: "iPhone Duo Support",
-            subtitle: "Support for iPhone Duo’s distinctive design.",
-            systemImage: "rectangle.split.2x1",
-        )
-
-        let usernames = WhatsNewItem(
-            title: "Usernames Restored",
-            subtitle: "Usernames appear again on posts and comments.",
-            systemImage: "person.crop.circle",
-        )
-
         return WhatsNewData(
-            title: "What's New in Hackers 5.6",
-            items: [browserControls, comments, duoSupport, usernames],
+            title: "What's New in Hackers 5.6.5",
+            items: [reader, darkMode, browserControls, comments],
         )
     }
 }

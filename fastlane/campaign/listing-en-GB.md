@@ -28,9 +28,11 @@ Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 
 hn,reader,client,tech,technology,programming,startups,developers,comments,discussion,coding,software
 
-## What’s New in 5.6.2
+## What’s New in 5.6.5
 
-On iPhone Duo, browse the feed alongside the story or discussion you’re reading. Switching between narrow and wide layouts keeps your place in the article and preserves an in-progress reply.
+Safari Reader now works in the in-app browser. On iOS 27.3 or later, narrow windows also support Safari’s Adaptive Dark Mode.
+
+Browser controls are back at the bottom on most iPhones. We fixed issues loading comments and saving images.
 
 ## Support URL
 

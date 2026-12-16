@@ -15,28 +15,28 @@ struct WhatsNewDataTests {
 
         let expectedItems: [(title: String, subtitle: String, systemImage: String)] = [
             (
+                "Safari Reader",
+                "Use Reader in the in-app browser on supported sites.",
+                "doc.plaintext"
+            ),
+            (
+                "Adaptive Dark Mode",
+                "The in-app browser supports Safari’s Adaptive Dark Mode in narrow windows on iOS 27.3 or later.",
+                "moon"
+            ),
+            (
                 "Browser Controls",
-                "Bottom browser controls return on standard iPhones. Use Reader in the in-app browser.",
+                "Browser controls are back at the bottom on most iPhones.",
                 "safari"
             ),
             (
-                "More Reliable Comments",
-                "Open comment threads reliably and retry a failed load from the same screen.",
+                "Comments",
+                "You can now retry without leaving the discussion.",
                 "bubble.left.and.bubble.right"
-            ),
-            (
-                "iPhone Duo Support",
-                "Support for iPhone Duo’s distinctive design.",
-                "rectangle.split.2x1"
-            ),
-            (
-                "Usernames Restored",
-                "Usernames appear again on posts and comments.",
-                "person.crop.circle"
             ),
         ]
 
-        #expect(data.title == "What's New in Hackers 5.6")
+        #expect(data.title == "What's New in Hackers 5.6.5")
         #expect(data.items.count == expectedItems.count)
 
         for expected in expectedItems {
