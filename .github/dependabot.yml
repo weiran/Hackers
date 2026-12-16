@@ -19,55 +19,18 @@ updates:
           - "*"
 
   - package-ecosystem: swift
-    directory: /Domain
+    directories:
+      - /
+      - /Domain
+      - /Data
+      - /Networking
+      - /DesignSystem
+      - /Shared
+      - /Features
     schedule:
       interval: weekly
     groups:
-      swift-domain:
-        patterns:
-          - "*"
-
-  - package-ecosystem: swift
-    directory: /Data
-    schedule:
-      interval: weekly
-    groups:
-      swift-data:
-        patterns:
-          - "*"
-
-  - package-ecosystem: swift
-    directory: /Networking
-    schedule:
-      interval: weekly
-    groups:
-      swift-networking:
-        patterns:
-          - "*"
-
-  - package-ecosystem: swift
-    directory: /DesignSystem
-    schedule:
-      interval: weekly
-    groups:
-      swift-design-system:
-        patterns:
-          - "*"
-
-  - package-ecosystem: swift
-    directory: /Shared
-    schedule:
-      interval: weekly
-    groups:
-      swift-shared:
-        patterns:
-          - "*"
-
-  - package-ecosystem: swift
-    directory: /Features
-    schedule:
-      interval: weekly
-    groups:
-      swift-features:
+      swift:
+        group-by: dependency-name
         patterns:
           - "*"
