@@ -187,6 +187,41 @@ final class FoldContinuityUITests: HackersUITestCase {
         attachScreenshot("iPad comments after backgrounding and rotation")
     }
 
+    func testSafariDismissesToCommentsAfterUnfolding() throws {
+        guard #available(iOS 27.3, *), isIPhoneDuoSimulator else {
+            throw XCTSkip("Requires an iPhone Duo on iOS 27.3 or later")
+        }
+        try launchSafariArticle(route: .comments(postID: screenshotPostID))
+        setHorizontalSizeClass(regular: false)
+        let title = assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
+        tapAbsolutePoint(x: title.frame.midX, y: title.frame.midY)
+        try dismissSafariArticle {
+            // Safari obscures the underlying columns until it is dismissed.
+            requestHorizontalSizeClass(regular: true)
+        }
+        assertHasVisibleIntersection(commentsList, in: app)
+        let feed = app.descendants(matching: .any).matching(identifier: AccessibilityIdentifier.Feed.list).firstMatch
+        assertHasVisibleIntersection(feed, in: app)
+        XCTAssertLessThan(feed.frame.width, app.frame.width)
+        attachScreenshot("Comments after dismissing Safari on unfold")
+        setHorizontalSizeClass(regular: false)
+        assertHasVisibleIntersection(title, in: commentsList)
+    }
+
+    func testWideInAppArticleKeepsFeedVisible() throws {
+        launchApp(linkBrowserMode: .inAppBrowser)
+        let row = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8)
+        guard row.frame.width < app.frame.width * 0.75 else {
+            throw XCTSkip("Requires a visible sidebar and detail column")
+        }
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        assertFixtureArticleLoaded()
+        let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
+        assertHittable(row)
+        XCTAssertLessThanOrEqual(row.frame.maxX, article.frame.minX + 1)
+        attachScreenshot("In-App Browser beside the feed")
+    }
+
     func testWideStoryUsesDetailBrowserAndNativeSidebar() throws {
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,
@@ -344,7 +379,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         return button
     }
 
-    private func setHorizontalSizeClass(regular: Bool) {
+    private func requestHorizontalSizeClass(regular: Bool) {
         let name = regular ? UITestSizeClassNotification.regular : UITestSizeClassNotification.compact
         CFNotificationCenterPostNotification(
             CFNotificationCenterGetDarwinNotifyCenter(),
@@ -353,6 +388,10 @@ final class FoldContinuityUITests: HackersUITestCase {
             nil,
             true
         )
+    }
+
+    private func setHorizontalSizeClass(regular: Bool) {
+        requestHorizontalSizeClass(regular: regular)
         // Regular width shows the split view's second column; compact width collapses it so
         // the visible column spans the window.
         let feed = app.descendants(matching: .any)
@@ -413,15 +452,5 @@ final class FoldContinuityUITests: HackersUITestCase {
             .filter { !$0.1.isEmpty && $0.1.minY >= threshold && $0.1.maxY <= containerFrame.maxY }
             .min { $0.1.minY < $1.1.minY }
             .map { ($0.0, $0.1.minY) }
-    }
-
-    /// iPhone Duo has two displays and only one is lit, so capture each screen.
-    private func attachScreenshot(_ name: String) {
-        for (index, screen) in XCUIScreen.screens.enumerated() {
-            let attachment = XCTAttachment(screenshot: screen.screenshot())
-            attachment.name = XCUIScreen.screens.count > 1 ? "\(name) (screen \(index))" : name
-            attachment.lifetime = .keepAlways
-            add(attachment)
-        }
     }
 }

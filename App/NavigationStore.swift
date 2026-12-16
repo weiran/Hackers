@@ -86,7 +86,7 @@ class NavigationStore: NavigationStoreProtocol {
 
     /// Opens a link on top of the current detail screen: Hacker News items as comments,
     /// other web links in the in-app browser. Returns false when the caller needs
-    /// to hand the link off to the system browser or Safari Reader.
+    /// to hand the link off to the system browser or Safari Services.
     @MainActor
     func openURLInPrimaryContext(_ url: URL, pushOntoDetailStack: Bool = true) -> Bool {
         guard url.scheme == "http" || url.scheme == "https" else { return false }
@@ -98,7 +98,14 @@ class NavigationStore: NavigationStoreProtocol {
             let settings = DependencyContainer.shared.getSettingsUseCase()
             let mode = settings.linkBrowserMode
             guard mode != .systemBrowser else { return false }
-            guard !(LinkOpener.supportsSafariReader(in: mode) && settings.safariReaderMode) else { return false }
+            if LinkOpener.supportsSafariReader(in: mode) {
+                if settings.safariReaderMode { return false }
+                // Safari owns Adaptive Dark Mode. Keep the detail column on wide
+                // windows, where presenting Safari would cover the feed.
+                if #available(iOS 27.3, *), !DeviceLayout.usesRegularWidthLayout {
+                    return false
+                }
+            }
             destination = .web(url)
         }
 

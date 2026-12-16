@@ -23,14 +23,14 @@ class HackersUITestCase: XCTestCase {
         launchApp(configuration: UITestLaunchConfiguration(browserMode: linkBrowserMode))
     }
 
-    func launchApp(configuration: UITestLaunchConfiguration, safariPort: UInt16? = nil) {
+    func launchApp(configuration: UITestLaunchConfiguration, safariPort: UInt16? = nil, longThread: Bool = false) {
         app = XCUIApplication(bundleIdentifier: "com.weiranzhang.Hackers")
         app.terminate()
         for (key, value) in configuration.environment {
             app.launchEnvironment[key] = value
         }
         if let safariPort {
-            app.launchEnvironment["UITEST_SAFARI_PORT"] = String(safariPort)
+            app.launchEnvironment[longThread ? "UITEST_THREAD_PORT" : "UITEST_SAFARI_PORT"] = String(safariPort)
         }
         app.launch()
     }
@@ -57,6 +57,14 @@ class HackersUITestCase: XCTestCase {
 
     var browserView: XCUIElement {
         app.otherElements.matching(identifier: AccessibilityIdentifier.Browser.view).firstMatch
+    }
+
+    func attachScreenshot(_ name: String) {
+        // App captures can be cropped after a Duo rotation. The inactive display cannot be captured.
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     func tapPost(_ post: XCUIElement) {
@@ -202,9 +210,14 @@ class HackersUITestCase: XCTestCase {
     /// Controlled half-viewport drags instead of `swipeUp()` flings: fling
     /// momentum outlives the settle window, so the visibility check runs
     /// mid-scroll and a repeat swipe pushes the target further away.
-    func scroll(_ container: XCUIElement, untilVisible element: XCUIElement, maxDrags: Int = 8) {
-        let start = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
-        let end = container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
+    func scroll(
+        _ container: XCUIElement,
+        untilVisible element: XCUIElement,
+        maxDrags: Int = 8,
+        horizontalOffset: CGFloat = 0.5
+    ) {
+        let start = container.coordinate(withNormalizedOffset: CGVector(dx: horizontalOffset, dy: 0.78))
+        let end = container.coordinate(withNormalizedOffset: CGVector(dx: horizontalOffset, dy: 0.28))
         for _ in 0 ..< maxDrags where !hasVisibleIntersection(element, in: container) {
             start.press(forDuration: 0.05, thenDragTo: end)
             waitForFrameToSettle(element, timeout: 1)
