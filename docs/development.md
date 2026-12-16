@@ -206,7 +206,13 @@ Dependabot is configured for:
 
 * GitHub Actions
 * Bundler/fastlane
-* Swift packages in each package directory
+* Swift dependencies grouped by name across the Xcode project and local packages
+
+Only Data declares SwiftSoup directly. Dependabot may skip transitive pins.
+After reviewing the version and revision in `Data/Package.resolved`, run
+`python3 scripts/ci/swiftsoup-pins.py --sync` to propagate them to the app,
+DesignSystem, Shared and Features. CI runs the same command without `--sync`
+to reject missing or mismatched pins before linting.
 
 Review dependency updates through PR checks. GitHub Actions updates must preserve SHA pinning. Bundler and fastlane updates deserve release-flow scrutiny because fastlane, Xcode, signing, and App Store Connect behavior are tightly coupled. Swift package updates should run the affected package tests, and parser/networking dependency updates should run the full test runner because Hacker News markup and HTTP behavior are high-risk integration points.
 

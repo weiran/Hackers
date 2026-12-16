@@ -1,4 +1,5 @@
 import Domain
+import Network
 import Shared
 import XCTest
 
@@ -43,7 +44,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         // The expanded comments cover the article. Check the real page once
         // it is revealed, rather than requiring hidden WebKit content in AX.
         collapseCommentsByTappingTitle()
-        assertFixtureArticleLoaded()
+        assertFixtureArticleLoaded(timeout: 30)
         let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
         assertHasVisibleIntersection(
             article.staticTexts["A focused read with the story, context, and conversation kept in one place."],
@@ -75,7 +76,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     }
 
     func testReaderArticlesUseSafariAndReturnToTheirOrigin() throws {
-        launchApp(linkBrowserMode: .inAppBrowser)
+        try launchSafariArticle()
 
         let (settings, _) = openBrowserSettings()
         let reader = app.switches[AccessibilityIdentifier.Settings.safariReaderMode]
@@ -119,16 +120,21 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let settings = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
         let picker = app.buttons[AccessibilityIdentifier.Settings.linkBrowserMode]
         // Start beside the text-size slider on shorter screens.
-        scroll(settings, untilVisible: picker, x: 0.08)
+        scroll(settings, untilVisible: picker, horizontalOffset: 0.08)
         return (settings, assertHittable(picker))
     }
 
     private func enableReader(_ reader: XCUIElement) {
         let toggle = assertHittable(reader)
         XCTAssertEqual(toggle.value as? String, "0")
-        // SwiftUI exposes the full label row as the switch. Tap the trailing control.
-        tapAbsolutePoint(x: toggle.frame.maxX - 22, y: toggle.frame.midY)
-        XCTAssertEqual(toggle.value as? String, "1")
+        // SwiftUI can expose either the switch itself or the whole inset Form row.
+        // Target the centre of the trailing switch after the scroll has settled.
+        waitForFrameToSettle(toggle, timeout: 5)
+        let width = toggle.frame.width
+        let offset = width > 100 ? 1 - 42 / width : 0.5
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).tap()
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
+        wait(for: [enabled], timeout: 5)
     }
 
     private func selectBrowserMode(_ mode: String, using picker: XCUIElement) {
@@ -222,5 +228,64 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             evaluatedWith: accountButton
         )
         waitForExpectations(timeout: 5)
+    }
+}
+
+extension HackersUITestCase {
+    // Safari runs outside the app and cannot use its in-process WebKit fixtures.
+    func launchSafariArticle(route: UITestLaunchConfiguration.Route = .feed, longThread: Bool = false) throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let server = try NWListener(using: parameters)
+        let ready = expectation(description: "Safari fixture listening on loopback")
+        server.stateUpdateHandler = { state in
+            if case .ready = state { ready.fulfill() }
+        }
+        let paragraph = "<p>Swift brings improvements to concurrency, performance and everyday programming.</p>"
+        let html = "<article><h1>Swift 6.2 Released</h1>" + String(repeating: paragraph, count: 20) + "</article>"
+        let headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\n"
+        let response = Data((headers + "Cache-Control: no-store\r\nConnection: close\r\n\r\n" + html).utf8)
+        server.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { data, _, _, error in
+                guard data != nil, error == nil else { return connection.cancel() }
+                connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        server.start(queue: .global())
+        wait(for: [ready], timeout: 5)
+        addTeardownBlock { server.cancel() }
+        let port = try XCTUnwrap(server.port)
+        launchApp(configuration: UITestLaunchConfiguration(browserMode: .inAppBrowser, route: route),
+                  safariPort: port.rawValue, longThread: longThread)
+    }
+
+    func dismissSafariArticle(afterLoading: () -> Void = {}) throws {
+        // On Duo's vertical toolbar the same X is exposed as Cancel.
+        let close = app.buttons.matching(NSPredicate(
+            format: "identifier == 'CancelBarItemButton' OR label == 'Done' OR label == 'Close'"
+        )).firstMatch
+        // Wait for the remote Safari service before sampling the button's position.
+        // Its button may be visible before the host process considers it hittable.
+        guard close.waitForExistence(timeout: 60) else {
+            attachScreenshot("Safari close control missing")
+            XCTFail("Safari did not present a close control")
+            return
+        }
+        // Reader can replace the document and ignore taps during its transition.
+        // Wait for the served text, not just Safari's initial toolbar.
+        let article = app.webViews.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "Swift brings improvements to concurrency")
+        ).firstMatch
+        XCTAssertTrue(article.waitForExistence(timeout: 30), "Safari did not load the local article")
+        afterLoading()
+        let viewport = app.frame
+        let frame = try XCTUnwrap(waitForStableFrame(of: close, timeout: 20) {
+            isMeaningfullyVisible($0, in: viewport)
+        }, "Expected Safari's close control to be visible")
+        attachScreenshot("Safari article presentation")
+        assertAbsent(app.webViews[AccessibilityIdentifier.Browser.fixtureArticle], timeout: 1)
+        tapAbsolutePoint(x: frame.midX, y: frame.midY)
+        assertAbsent(close, timeout: 8)
     }
 }

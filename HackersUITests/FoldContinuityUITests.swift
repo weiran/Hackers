@@ -191,16 +191,14 @@ final class FoldContinuityUITests: HackersUITestCase {
         guard #available(iOS 27.3, *), isIPhoneDuoSimulator else {
             throw XCTSkip("Requires an iPhone Duo on iOS 27.3 or later")
         }
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .inAppBrowser, route: .comments(postID: screenshotPostID)
-        ))
+        try launchSafariArticle(route: .comments(postID: screenshotPostID))
         setHorizontalSizeClass(regular: false)
         let title = assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
         tapAbsolutePoint(x: title.frame.midX, y: title.frame.midY)
-        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 15))
-        // Safari obscures the underlying columns until it is dismissed.
-        requestHorizontalSizeClass(regular: true)
-        try dismissSafariArticle()
+        try dismissSafariArticle {
+            // Safari obscures the underlying columns until it is dismissed.
+            requestHorizontalSizeClass(regular: true)
+        }
         assertHasVisibleIntersection(commentsList, in: app)
         let feed = app.descendants(matching: .any).matching(identifier: AccessibilityIdentifier.Feed.list).firstMatch
         assertHasVisibleIntersection(feed, in: app)
@@ -455,6 +453,4 @@ final class FoldContinuityUITests: HackersUITestCase {
             .min { $0.1.minY < $1.1.minY }
             .map { ($0.0, $0.1.minY) }
     }
-
-    /// iPhone Duo has two displays and only one is lit, so capture each screen.
 }

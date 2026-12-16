@@ -50,7 +50,7 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
     func testFeedArticleBackReturnsToTopAfterViewingAnotherThread() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Requires compact iPhone navigation") }
         XCUIDevice.shared.orientation = .portrait
-        launchApp(linkBrowserMode: .inAppBrowser)
+        try launchInAppThread()
 
         let top = app.navigationBars.buttons["Top"]
         let storyA = app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
@@ -68,7 +68,7 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         // The leading thumbnail opens the article. The rest of the row opens comments.
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
         if #available(iOS 27.3, *) {
-            try dismissLinkedArticle()
+            try dismissSafariArticle()
         } else {
             let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
             assertHasVisibleIntersection(article.staticTexts["Cloudflare Turnstile requiring fingerprintable WebGL"], in: article)
@@ -83,7 +83,7 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
     func testArticleBackRestoresScrolledComments() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Requires compact iPhone navigation") }
         XCUIDevice.shared.orientation = .portrait
-        launchApp(linkBrowserMode: .inAppBrowser)
+        try launchInAppThread()
         tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)]))
 
         let anchor = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleRootCommentID)]
@@ -94,7 +94,7 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         let before = try XCTUnwrap(waitForStableFrame(of: anchor, timeout: 5) { _ in true })
         titleButton.tap()
         if #available(iOS 27.3, *) {
-            try dismissLinkedArticle()
+            try dismissSafariArticle()
         } else {
             let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
             assertHasVisibleIntersection(article.staticTexts[title], in: article)
@@ -105,10 +105,12 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         XCTAssertNotNil(waitForStableFrame(of: anchor, timeout: 5) { abs($0.minY - before.minY) <= 4 })
     }
 
-    private func dismissLinkedArticle() throws {
-        let address = app.buttons.matching(NSPredicate(format: "identifier == 'URL' AND value CONTAINS 'hacktivis.me'"))
-        XCTAssertTrue(address.firstMatch.waitForExistence(timeout: 12))
-        try dismissSafariArticle()
+    private func launchInAppThread() throws {
+        if #available(iOS 27.3, *) {
+            try launchSafariArticle(longThread: true)
+        } else {
+            launchApp(linkBrowserMode: .inAppBrowser)
+        }
     }
 
     private func tapNativeBack() {
