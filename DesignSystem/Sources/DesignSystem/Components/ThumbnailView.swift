@@ -8,6 +8,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import Shared
 import SwiftUI
 
 public struct ThumbnailView: View {
@@ -49,7 +50,13 @@ public struct ThumbnailView: View {
     }
 
     public var body: some View {
-        if isEnabled, let url, let thumbnailURL = thumbnailURL(for: url) {
+        if let url, HackerNewsConstants.isItemURL(url) {
+            if isEnabled || showsPlaceholder {
+                placeholderImage("text.document")
+                    .frame(width: thumbnailSize?.width, height: thumbnailSize?.height)
+                    .accessibilityHidden(true)
+            }
+        } else if isEnabled, let url, let thumbnailURL = thumbnailURL(for: url) {
             Group {
                 if let image {
                     image
@@ -57,7 +64,7 @@ public struct ThumbnailView: View {
                         .aspectRatio(contentMode: .fill)
                         .frame(width: thumbnailSize?.width, height: thumbnailSize?.height)
                 } else if showsPlaceholder {
-                    placeholderImage
+                    placeholderImage("safari")
                         .frame(width: thumbnailSize?.width, height: thumbnailSize?.height)
                 } else if !loadCompleted {
                     Color.clear
@@ -71,14 +78,14 @@ public struct ThumbnailView: View {
             }
             .accessibilityHidden(true)
         } else if showsPlaceholder {
-            placeholderImage
+            placeholderImage("safari")
                 .frame(width: thumbnailSize?.width, height: thumbnailSize?.height)
                 .accessibilityHidden(true)
         }
     }
 
-    private var placeholderImage: some View {
-        Image(systemName: "safari")
+    private func placeholderImage(_ symbol: String) -> some View {
+        Image(systemName: symbol)
             .font(placeholderIconFont)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
