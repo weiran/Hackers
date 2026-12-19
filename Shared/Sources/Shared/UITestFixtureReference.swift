@@ -20,7 +20,6 @@ public enum UITestFixtureReference {
     public static let firstLargeCommentID = 49_000_000
     public static let largeCollapsibleRootCommentID = 49_000_003
     public static let largeCollapsibleChildCommentID = 49_000_004
-    public static let largeDeepReplyID = 49_000_009
 }
 
 /// Darwin notifications a UI test posts to simulate the window's horizontal size class

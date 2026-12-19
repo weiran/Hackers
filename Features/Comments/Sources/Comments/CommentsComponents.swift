@@ -75,8 +75,6 @@ struct CommentsContentView: View {
     let onTopCommentChange: (Int?) -> Void
     @State private var visibleCommentTarget = VisibleCommentTarget()
     @State private var bottomControlsHeight: CGFloat = 0
-    @State private var viewportHeight: CGFloat = 0
-    @State private var threadBottomPadding: CGFloat = 0
     @State private var collapsedThreadScrollTarget: Int?
     @State private var needsScrollRestoration = true
     @State private var resizeAnchorID: Int?
@@ -94,34 +92,17 @@ struct CommentsContentView: View {
         presentationState.commentScrollTopInset
     }
 
-    private func commentStack(for post: Post) -> some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            postHeaderSection(for: post)
-            commentsSection(for: post)
-        }
-        .scrollTargetLayout()
-        .padding(.bottom, threadBottomPadding)
-    }
-
-    // Keep only the space visible below the final comment when scrolling settles
-    // or when the reader takes over an in-flight scroll.
-    private func trimThreadPadding(from _: ScrollPhase, to phase: ScrollPhase, context: ScrollPhaseChangeContext) {
-        guard threadBottomPadding > 0, phase == .idle || phase == .tracking else { return }
-        let geometry = context.geometry
-        let bottom = geometry.contentOffset.y + geometry.contentInsets.top + geometry.containerSize.height
-        let unused = max(0, geometry.contentSize.height - bottom)
-        threadBottomPadding = max(0, threadBottomPadding - unused)
-    }
-
     private func content(for post: Post) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollViewReader { proxy in
                 ZStack(alignment: .bottom) {
-                    ScrollView { commentStack(for: post) }
-                    .onScrollGeometryChange(for: CGFloat.self, of: { $0.containerSize.height }, action: { _, height in
-                        viewportHeight = height
-                    })
-                    .onScrollPhaseChange(trimThreadPadding)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            postHeaderSection(for: post)
+                            commentsSection(for: post)
+                        }
+                        .scrollTargetLayout()
+                    }
                     .onScrollTargetVisibilityChange(
                         idType: CommentsScrollTarget.self,
                         threshold: 0.1
@@ -373,7 +354,6 @@ private extension CommentsContentView {
 
     private func toggleCommentVisibilityWithNativeAnimation(commentID: Int) {
         withAnimation(Self.commentCollapseAnimation) {
-            threadBottomPadding = 0
             _ = toggleCommentVisibility(commentID)
         }
     }
@@ -411,8 +391,6 @@ private extension CommentsContentView {
         guard let comment = viewModel.comment(withID: state.id) else { return }
         withAnimation(Self.commentCollapseAnimation) {
             guard let rootComment = viewModel.hideCommentBranch(comment) else { return }
-            // Reserve enough scroll range even if collapsing removes the entire tail.
-            threadBottomPadding = viewModel.isCommentCollapsed(withID: rootComment.id) ? viewportHeight : 0
             collapsedThreadScrollTarget = rootComment.id
         }
     }
