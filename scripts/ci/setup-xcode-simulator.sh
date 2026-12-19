@@ -93,7 +93,8 @@ has_available_ios_runtime() {
     exit(runtimes.any? { |runtime|
       runtime["platform"] == "iOS" &&
         runtime["isAvailable"] != false &&
-        (Gem::Version.new(runtime.fetch("version")).segments.first(2) <=> sdk_release) == 0
+        Gem::Version.new(runtime.fetch("version")).segments.first(2) == sdk_release &&
+        runtime.fetch("supportedDeviceTypes", []).any? { |type| type["name"] == device }
     } ? 0 : 1)
   '
 }
@@ -189,17 +190,20 @@ else
   fi
 fi
 
+# Standard and Duo-only runtimes can report the same OS version.
 RUNTIME_ID="$(
   xcrun simctl list runtimes -j | ruby -rjson -e '
     sdk_version = Gem::Version.new(ENV.fetch("IOS_SIMULATOR_RUNTIME_VERSION"))
     sdk_release = sdk_version.segments.first(2)
     runtimes = JSON.parse(STDIN.read).fetch("runtimes", [])
+    device = ENV.fetch("DEVICE_NAME")
     ios = runtimes.select { |runtime|
       runtime["platform"] == "iOS" &&
         runtime["isAvailable"] != false &&
-        (Gem::Version.new(runtime.fetch("version")).segments.first(2) <=> sdk_release) == 0
+        Gem::Version.new(runtime.fetch("version")).segments.first(2) == sdk_release &&
+        runtime.fetch("supportedDeviceTypes", []).any? { |type| type["name"] == device }
     }
-    abort("No iOS #{sdk_version} simulator runtime found") if ios.empty?
+    abort("No iOS #{sdk_version} simulator runtime supports #{device}") if ios.empty?
     puts ios.sort_by { |runtime| Gem::Version.new(runtime.fetch("version")) }.last.fetch("identifier")
   '
 )"
