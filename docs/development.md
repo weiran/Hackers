@@ -10,7 +10,7 @@ This guide covers local setup, build/test commands, coding standards, CI expecta
 * Swift 6.4 toolchain.
 * Homebrew for optional tools such as SwiftLint and actionlint.
 
-The CI simulator device is `iPhone 17 Pro`.
+CI runs functional UI tests on iPhone 15 and module tests on iPhone 17 Pro.
 
 ## Setup
 
@@ -27,7 +27,7 @@ If the simulator is missing or stale, compare your environment with the CI setup
 scripts/ci/setup-xcode-simulator.sh
 ```
 
-That script selects/prints Xcode, runs first launch setup, and creates/boots the expected simulator when needed. It uses `.github/xcode-version` unless `CI_XCODE_VERSION` explicitly overrides it. The runtime defaults to the chosen Xcode simulator SDK version; `CI_IOS_RUNTIME_VERSION` selects a different installed runtime explicitly. PR and nightly checks use Xcode 27.2 and iOS 27.2 on iPhone 17 Pro. Release builds use the separate 27.1 pin. CI build and test commands use the selected simulator's UDID so another installed runtime with the same device name cannot be selected accidentally.
+That script selects/prints Xcode, runs first launch setup, and creates/boots the expected simulator when needed. It uses `.github/xcode-version` unless `CI_XCODE_VERSION` explicitly overrides it. The runtime defaults to the chosen Xcode simulator SDK version; `CI_IOS_RUNTIME_VERSION` selects a different installed runtime explicitly. PR and nightly checks use Xcode 27.2 and iOS 27.2. Release builds use the separate 27.1 pin. CI build and test commands use the selected simulator's UDID so another installed runtime with the same device name cannot be selected accidentally.
 
 When multiple Xcode versions are installed locally, run the setup script (or set `DEVELOPER_DIR` to the selected Xcode's Developer directory) before invoking the bare `xcodebuild` commands below.
 
