@@ -237,16 +237,28 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
 {
   sysctl hw.ncpu hw.memsize
   df -h .
-  if [[ "$MODE" == "prepare-ui-tests" && "${GITHUB_ACTIONS:-}" == "true" ]]; then
-    # Keep wallpaper prewarming, push reconnects and Intelligence maintenance
-    # off the hosted UI simulator. These switches last only for this boot.
-    run_with_timeout 120 xcrun simctl boot "$DEVICE_UDID" \
-      --disabledJob=com.apple.PosterBoard \
-      --disabledJob=com.apple.apsd \
-      --disabledJob=com.apple.intelligencetasksd || exit $?
-    run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" || exit $?
-  else
-    run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
+  run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
+
+  # On fresh hosted iOS 27.2 devices, wallpaper generation starts several
+  # minutes after SpringBoard is ready. During that burst even app launch
+  # notifications can miss XCTest's deadline. Observe it before running tests.
+  if [[ "$MODE" == "prepare-ui-tests" && "${GITHUB_ACTIONS:-}" == "true" && "$RUNTIME_ID" == *iOS-27-2 ]]; then
+    echo "Waiting for first-boot wallpaper generation"
+    predicate='process == "PosterBoard" AND category == "Prewarm" AND eventMessage CONTAINS "Prewarm is complete"'
+    deadline=$((SECONDS + 840))
+    while true; do
+      if run_with_timeout 45 xcrun simctl spawn "$DEVICE_UDID" log show --last 20m \
+          --style compact --predicate "$predicate" | grep 'Prewarm is complete'; then
+        break
+      fi
+      if (( SECONDS >= deadline )); then
+        # A cached simulator may have nothing to generate. A private log
+        # message must never be required for the test suite to execute.
+        echo "::warning::No wallpaper completion event observed, proceeding with booted simulator"
+        break
+      fi
+      sleep 20
+    done
   fi
 } 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
 

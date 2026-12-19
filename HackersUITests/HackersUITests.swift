@@ -61,7 +61,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         attachScreenshot("In-App Browser with Reader enabled")
 
         for mode in ["Embedded Browser", "System Browser"] {
-            selectBrowserMode(mode, using: picker)
+            try selectBrowserMode(mode, using: picker)
             let nextRow = app.switches[AccessibilityIdentifier.Settings.dimReadPosts]
             scroll(settings, untilVisible: nextRow)
             assertHittable(nextRow)
@@ -69,7 +69,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             assertAbsent(reader)
         }
 
-        selectBrowserMode("In-App Browser", using: picker)
+        try selectBrowserMode("In-App Browser", using: picker)
         scroll(settings, untilVisible: reader)
         XCTAssertEqual(assertHittable(reader).value as? String, "1")
     }
@@ -114,7 +114,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let picker = app.buttons[AccessibilityIdentifier.Settings.linkBrowserMode]
         // Start beside the text-size slider on shorter screens.
         scroll(settings, untilVisible: picker, horizontalOffset: 0.08)
-        return (settings, assertHittable(picker))
+        return (settings, picker)
     }
 
     private func enableReader(_ reader: XCUIElement) throws {
@@ -133,8 +133,12 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertTrue(enabled.waitForExistence(timeout: 20), "Reader should be enabled after one press")
     }
 
-    private func selectBrowserMode(_ mode: String, using picker: XCUIElement) {
-        assertHittable(picker).tap()
+    private func selectBrowserMode(_ mode: String, using picker: XCUIElement) throws {
+        // Removing the Reader row relayouts the Form. Use its settled picker
+        // frame and verify the selection after one interaction.
+        let viewport = app.frame
+        _ = try XCTUnwrap(waitForStableFrame(of: picker, timeout: 10) { viewport.contains($0) })
+        picker.press(forDuration: 0.2)
         assertHittable(app.buttons[mode]).tap()
         let selection = NSPredicate(format: "value == %@ OR label CONTAINS %@", mode, mode)
         let selected = app.buttons.matching(identifier: AccessibilityIdentifier.Settings.linkBrowserMode)
@@ -275,7 +279,7 @@ extension HackersUITestCase {
         let response = Data((headers + "Cache-Control: no-store\r\nConnection: close\r\n\r\n" + html).utf8)
         server.newConnectionHandler = { [safariArticleSent] connection in
             connection.start(queue: .global())
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { data, _, _, error in
+            connection.receive(minimumIncompleteLength: "GET /article ".utf8.count, maximumLength: 16384) { data, _, _, error in
                 guard let data, error == nil else { return connection.cancel() }
                 let isArticle = data.starts(with: "GET /article ".utf8)
                 connection.send(content: response, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { error in

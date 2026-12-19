@@ -9,29 +9,21 @@ case "${1:-}" in
       CommentingUITests/testReplyShowsTargetUsernameAndFocusedEditor
       CommentingUITests/testDraftPersistsAcrossCollapseAndReopen
       FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
-    ) ;;
-  posting)
-    cases=(
       CommentingUITests/testCustomBrowserComposerRemainsAboveKeyboard
       CommentingUITests/testDelayedPostingLocksControlsThenDismissesKeyboard
-      CommentingUITests/testPostingFlowWithSuccessFixture
     ) ;;
   swipes)
     cases=(
       NavigationAndCommentsUITests/testSwipingCommentRowCollapsesThread
       NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
       NavigationAndCommentsUITests/testSwipingNearEndAlignsCollapsedThread
+      BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
     ) ;;
   navigation)
     cases=(
       NavigationAndCommentsUITests/testArticleBackRestoresScrolledComments
       NavigationAndCommentsUITests/testFeedArticleBackReturnsToTopAfterViewingAnotherThread
       NavigationAndCommentsUITests/testLaunchesDirectCollapsedStoryRoute
-    ) ;;
-  media)
-    cases=(
-      BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
-      BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
       BrowserCommentsUITests/testCustomBrowserExpandedCommentPreservesScrollPosition
     ) ;;
   browser)
@@ -39,12 +31,14 @@ case "${1:-}" in
       BrowserCommentsUITests/testCustomBrowserCommentsSheetCollapsedPreview
       BrowserCommentsUITests/testCustomBrowserTitlePillTapCollapsesExpandedComments
       BrowserCommentsUITests/testBrowserControlsAdaptToVerticalBar
+      BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
     ) ;;
   feed)
     cases=(
       FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
       FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
       FeedAndSettingsUITests/testLoginFailureAndSuccessUseMockedAuthentication
+      CommentingUITests/testPostingFlowWithSuccessFixture
     ) ;;
   *) echo "Unknown focused UI group: ${1:-}" >&2; exit 2 ;;
 esac
