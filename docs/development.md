@@ -104,7 +104,7 @@ To diagnose one case, use its exact identifier from the full manifest.
 ./run_ui_tests.sh single CommentingUITests/testReplyShowsTargetUsernameAndFocusedEditor
 ```
 
-**Focused UI checks** runs each case in its own Xcode invocation with its own log metadata and result bundle. CI restarts the same simulator after initial setup, before any UI tests run. Each runner builds once and uses the generated `.xctestrun` file for up to three separate launches on its simulator. Use the optional workflow input for one case, or leave it blank for the regression groups in `scripts/ci/check-ui.sh`. A push to `ci/ui-check/**` runs those groups on that commit, including before the workflow is merged. A failed case fails its group. No case is retried.
+**Focused UI checks** runs each case in its own Xcode invocation with its own log metadata and result bundle. GitHub UI jobs boot the simulator without wallpaper previews, push notifications or Intelligence maintenance. These services are outside fixture coverage and can stall accessibility queries on the hosted runners. Local and module tests use normal simulator services. Each runner builds once and uses the generated `.xctestrun` file for up to three separate launches on its simulator. Use the optional workflow input for one case, or leave it blank for the regression groups in `scripts/ci/check-ui.sh`. A push to `ci/ui-check/**` runs those groups on that commit, including before the workflow is merged. A failed case fails its group. No case is retried.
 
 Use native XCTest waits for interaction and disappearance. Use geometry checks for actual layout requirements. A polling deadline cannot interrupt an in-flight accessibility query, so the runner also enables Xcode’s five-minute per-test execution allowance.
 

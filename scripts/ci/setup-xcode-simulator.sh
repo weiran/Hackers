@@ -237,13 +237,16 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
 {
   sysctl hw.ncpu hw.memsize
   df -h .
-  run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
-  if [[ "$MODE" == "prepare-ui-tests" ]]; then
-    # First boot runs device migrations and starts background setup that
-    # outlives bootstatus. Run XCTest on a warm boot of the same device.
-    echo "Restarting initialized UI simulator before testing"
-    run_with_timeout 180 xcrun simctl shutdown "$DEVICE_UDID" || exit $?
-    run_with_timeout 300 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
+  if [[ "$MODE" == "prepare-ui-tests" && "${GITHUB_ACTIONS:-}" == "true" ]]; then
+    # Keep wallpaper prewarming, push reconnects and Intelligence maintenance
+    # off the hosted UI simulator. These switches last only for this boot.
+    run_with_timeout 120 xcrun simctl boot "$DEVICE_UDID" \
+      --disabledJob=com.apple.PosterBoard \
+      --disabledJob=com.apple.apsd \
+      --disabledJob=com.apple.intelligencetasksd || exit $?
+    run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" || exit $?
+  else
+    run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
   fi
 } 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
 
