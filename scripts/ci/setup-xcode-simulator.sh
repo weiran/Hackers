@@ -85,17 +85,21 @@ run_with_timeout() {
   return "$status"
 }
 
-has_available_ios_runtime() {
+# Standard and Duo-only runtimes can report the same OS version.
+select_ios_runtime() {
   xcrun simctl list runtimes -j | ruby -rjson -e '
     sdk_version = Gem::Version.new(ENV.fetch("IOS_SIMULATOR_RUNTIME_VERSION"))
     sdk_release = sdk_version.segments.first(2)
     runtimes = JSON.parse(STDIN.read).fetch("runtimes", [])
-    exit(runtimes.any? { |runtime|
+    device = ENV.fetch("DEVICE_NAME")
+    ios = runtimes.select { |runtime|
       runtime["platform"] == "iOS" &&
         runtime["isAvailable"] != false &&
         Gem::Version.new(runtime.fetch("version")).segments.first(2) == sdk_release &&
         runtime.fetch("supportedDeviceTypes", []).any? { |type| type["name"] == device }
-    } ? 0 : 1)
+    }
+    abort("No iOS #{sdk_version} simulator runtime supports #{device}") if ios.empty?
+    puts ios.sort_by { |runtime| Gem::Version.new(runtime.fetch("version")) }.last.fetch("identifier")
   '
 }
 
@@ -177,36 +181,20 @@ export IOS_SIMULATOR_SDK_VERSION
 IOS_SIMULATOR_RUNTIME_VERSION="${CI_IOS_RUNTIME_VERSION:-$IOS_SIMULATOR_SDK_VERSION}"
 export IOS_SIMULATOR_RUNTIME_VERSION
 
-if has_available_ios_runtime; then
+if RUNTIME_ID="$(select_ios_runtime)"; then
   echo "An iOS $IOS_SIMULATOR_RUNTIME_VERSION simulator runtime is already installed (SDK $IOS_SIMULATOR_SDK_VERSION)."
 else
   if [[ "$DOWNLOAD_IOS_PLATFORM" == "1" ]]; then
     echo "No iOS $IOS_SIMULATOR_RUNTIME_VERSION simulator runtime found; downloading iOS platform."
     run_with_timeout 900 xcodebuild -downloadPlatform iOS
+    RUNTIME_ID="$(select_ios_runtime)"
   else
-    echo "No iOS $IOS_SIMULATOR_RUNTIME_VERSION simulator runtime found on this runner image." >&2
+    echo "No compatible iOS $IOS_SIMULATOR_RUNTIME_VERSION runtime for $DEVICE_NAME on this runner image." >&2
     echo "Set CI_DOWNLOAD_IOS_PLATFORM=1 or pass --download-ios-platform to allow an on-runner download." >&2
     exit 1
   fi
 fi
 
-# Standard and Duo-only runtimes can report the same OS version.
-RUNTIME_ID="$(
-  xcrun simctl list runtimes -j | ruby -rjson -e '
-    sdk_version = Gem::Version.new(ENV.fetch("IOS_SIMULATOR_RUNTIME_VERSION"))
-    sdk_release = sdk_version.segments.first(2)
-    runtimes = JSON.parse(STDIN.read).fetch("runtimes", [])
-    device = ENV.fetch("DEVICE_NAME")
-    ios = runtimes.select { |runtime|
-      runtime["platform"] == "iOS" &&
-        runtime["isAvailable"] != false &&
-        Gem::Version.new(runtime.fetch("version")).segments.first(2) == sdk_release &&
-        runtime.fetch("supportedDeviceTypes", []).any? { |type| type["name"] == device }
-    }
-    abort("No iOS #{sdk_version} simulator runtime supports #{device}") if ios.empty?
-    puts ios.sort_by { |runtime| Gem::Version.new(runtime.fetch("version")) }.last.fetch("identifier")
-  '
-)"
 export RUNTIME_ID
 
 DEVICE_TYPE_ID="$(
