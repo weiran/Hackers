@@ -10,9 +10,10 @@ export DEVICE_NAME
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/ci/setup-xcode-simulator.sh [--boot-simulator|--xcode-only] [--download-ios-platform]
+Usage: scripts/ci/setup-xcode-simulator.sh [--boot-simulator|--prepare-ui-tests|--xcode-only] [--download-ios-platform]
 
   --boot-simulator        Select Xcode, verify an iOS runtime, and boot CI_DEVICE_NAME.
+  --prepare-ui-tests      Build UI tests before starting the simulator.
   --xcode-only            Select Xcode and run first launch setup only.
   --download-ios-platform Download the iOS platform if no runtime is installed.
 USAGE
@@ -22,6 +23,9 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --boot-simulator)
       MODE="boot-simulator"
+      ;;
+    --prepare-ui-tests)
+      MODE="prepare-ui-tests"
       ;;
     --xcode-only)
       MODE="xcode-only"
@@ -224,6 +228,14 @@ if [[ -z "$DEVICE_UDID" ]]; then
   DEVICE_UDID="$(xcrun simctl create "$DEVICE_NAME" "$DEVICE_TYPE_ID" "$RUNTIME_ID")"
 fi
 
+# Keep the compiler and a cold simulator from competing for runner memory.
+if [[ "$MODE" == "prepare-ui-tests" ]]; then
+  mkdir -p artifacts/logs
+  xcodebuild build-for-testing -project Hackers.xcodeproj -scheme Hackers \
+    -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+    -only-testing:HackersUITests 2>&1 | tee artifacts/logs/build-ui-tests.log
+fi
+
 # bootstatus -b starts a stopped device and waits for the system UI. A
 # simulator that missed this deadline must fail setup, not the first UI test.
 echo "Preparing $DEVICE_NAME ($DEVICE_UDID), $RUNTIME_ID"
@@ -232,14 +244,12 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
   sysctl hw.ncpu hw.memsize
   df -h .
   run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
-  # Display capture can lag a completed boot on cold hosted machines.
-  # It is evidence only. The actual UI tests still have to launch and interact.
-  if ! run_with_timeout 120 xcrun simctl io "$DEVICE_UDID" screenshot --type=png "${DIAGNOSTICS_PATH%.txt}-boot.png"; then
-    echo "::warning::Simulator boot completed but its startup screenshot is unavailable."
-  fi
 } 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
 
 if [[ -n "${GITHUB_ENV:-}" ]]; then
+  if [[ "$MODE" == "prepare-ui-tests" ]]; then
+    echo "CI_UI_TESTS_BUILT=1" >> "$GITHUB_ENV"
+  fi
   echo "CI_DEVICE_UDID=$DEVICE_UDID" >> "$GITHUB_ENV"
   echo "CI_DESTINATION=platform=iOS Simulator,id=$DEVICE_UDID" >> "$GITHUB_ENV"
 fi

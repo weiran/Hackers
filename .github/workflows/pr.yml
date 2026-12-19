@@ -17,8 +17,8 @@ concurrency:
 
 env:
   CI_DEVICE_NAME: iPhone 17 Pro
-  CI_IOS_RUNTIME_VERSION: "27.0"
-  XCODE_VERSION_FILE: .github/xcode-version
+  CI_IOS_RUNTIME_VERSION: "27.2"
+  CI_XCODE_VERSION: "27.2"
 
 jobs:
   lint:
@@ -106,8 +106,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Prepare Xcode and simulator
-        run: scripts/ci/setup-xcode-simulator.sh
+      - name: Build UI tests and boot simulator
+        run: scripts/ci/setup-xcode-simulator.sh --prepare-ui-tests
 
       - name: Run UI smoke tests
         timeout-minutes: 32

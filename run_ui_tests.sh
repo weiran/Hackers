@@ -152,8 +152,12 @@ RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/Hackers-UITests.xc
 rm -rf "$RESULT_BUNDLE_PATH"
 mkdir -p "$(dirname "$RESULT_BUNDLE_PATH")"
 
+ACTION=test
+if [[ "${CI_UI_TESTS_BUILT:-0}" == "1" ]]; then
+  ACTION=test-without-building
+fi
 COMMAND=(
-  xcodebuild test
+  xcodebuild "$ACTION"
   -project Hackers.xcodeproj
   -scheme Hackers
   -destination "$TEST_DESTINATION"

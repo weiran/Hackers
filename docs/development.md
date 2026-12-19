@@ -27,7 +27,7 @@ If the simulator is missing or stale, compare your environment with the CI setup
 scripts/ci/setup-xcode-simulator.sh
 ```
 
-That script selects/prints Xcode, runs first launch setup, and creates/boots the expected simulator when needed. It uses `.github/xcode-version` unless `CI_XCODE_VERSION` explicitly overrides it. The runtime defaults to the chosen Xcode simulator SDK version; `CI_IOS_RUNTIME_VERSION` selects a different installed runtime explicitly. CI builds with Xcode 27.1 and tests iPhone 17 Pro on iOS 27.0 because the current iOS 27.1 runtime supports only iPhone Duo. CI build and test commands use the selected simulator's UDID so another installed runtime with the same device name cannot be selected accidentally.
+That script selects/prints Xcode, runs first launch setup, and creates/boots the expected simulator when needed. It uses `.github/xcode-version` unless `CI_XCODE_VERSION` explicitly overrides it. The runtime defaults to the chosen Xcode simulator SDK version; `CI_IOS_RUNTIME_VERSION` selects a different installed runtime explicitly. PR and nightly checks use Xcode 27.2 and iOS 27.2 on iPhone 17 Pro. Release builds use the separate 27.1 pin. CI build and test commands use the selected simulator's UDID so another installed runtime with the same device name cannot be selected accidentally.
 
 When multiple Xcode versions are installed locally, run the setup script (or set `DEVELOPER_DIR` to the selected Xcode's Developer directory) before invoking the bare `xcodebuild` commands below.
 
@@ -185,7 +185,7 @@ Some existing warnings are non-blocking; do not expand unrelated lint cleanup in
 
 ## CI
 
-Build, module, UI and release jobs use the arm64 `xcode-27` image with the Xcode version selected by `.github/xcode-version`. Lint uses `macos-26` independently. Simulator setup requires boot completion and attempts a diagnostic screenshot before testing. A failed boot fails setup. Check the boot log and screenshot in the job artifacts before diagnosing an app launch failure.
+Build, module, UI and release jobs use the arm64 `xcode-27` image. Lint uses `macos-26` independently. UI jobs build for testing before booting the simulator, then run the built tests on that same device. A failed boot fails setup. Check the boot log in the job artifacts before diagnosing an app launch failure.
 
 UI jobs run one simulator with no test retries. Smoke and full runs retain logs, the exact command, commit, destination and result bundle for 14 days. The UI step has its own deadline so the job can upload partial evidence after a timeout. To verify repeatability, dispatch Nightly on the branch more than once and compare separate first attempts at the same commit. Count jobs that never acquired a runner separately.
 
