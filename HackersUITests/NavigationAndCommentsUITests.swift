@@ -281,14 +281,83 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         XCTAssertTrue(rootComment.isHittable, "The comment must be hittable before swiping. row: \(swipeFrame)")
         XCTAssertTrue(childComment.exists)
 
+        swipeToCollapse(rootComment, id: UITestFixtureReference.collapsibleRootCommentID)
+        waitForNonExistence(childComment, timeout: 2)
+        assertHasVisibleIntersection(rootComment, in: list)
+        assertThreadAtTop(rootComment, in: list)
+        XCTAssertLessThan(rootComment.frame.minY, swipeFrame.minY)
+    }
+
+    func testSwipingDeepReplyReturnsToOffscreenThreadRoot() throws {
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .inAppBrowser,
+            route: .comments(postID: largeCommentsPostID),
+            fixtureProfile: .stress
+        ))
+        let list = assertHasVisibleIntersection(commentsList, in: app)
+        let root = app.buttons[
+            AccessibilityIdentifier.Comments.comment(UITestFixtureReference.largeCollapsibleRootCommentID)
+        ]
+        let reply = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.largeDeepReplyID)]
+        scroll(list, untilVisible: reply)
+        _ = try XCTUnwrap(positionCommentForSwipe(reply, in: list))
+        XCTAssertFalse(hasVisibleIntersection(root, in: list))
+        attachScreenshot("Deep reply before swipe")
+
+        swipeToCollapse(reply, id: UITestFixtureReference.largeDeepReplyID)
+        waitForNonExistence(reply, timeout: 3)
+        assertThreadAtTop(root, in: list)
+        attachScreenshot("Thread root after swipe")
+    }
+
+    func testSwipingNearEndAlignsCollapsedThread() throws {
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .inAppBrowser,
+            route: .comments(postID: screenshotPostID)
+        ))
+        let list = assertHasVisibleIntersection(commentsList, in: app)
+        let id = UITestFixtureReference.laterScreenshotCommentID
+        let root = app.buttons[AccessibilityIdentifier.Comments.comment(id)]
+        scroll(list, untilVisible: root)
+        let expanded = try XCTUnwrap(positionCommentForSwipe(root, in: list))
+        attachScreenshot("Near end before swipe")
+        swipeToCollapse(root, id: id)
+        assertThreadAtTop(root, in: list)
+        XCTAssertLessThan(root.frame.height, expanded.height)
+        attachScreenshot("Near end after swipe")
+
+        // No extra scroll range should remain below the aligned root.
+        list.swipeUp()
+        assertThreadAtTop(root, in: list)
+
+        // The last few comments should fill the available space again on expansion.
+        root.tap()
+        let restored = waitForStableFrame(of: root, timeout: 4) { abs($0.height - expanded.height) <= 2 }
+        XCTAssertNotNil(restored)
+        list.swipeUp()
+        assertHittable(root)
+        attachScreenshot("Near end after expansion")
+    }
+
+    private func assertThreadAtTop(_ root: XCUIElement, in list: XCUIElement) {
+        let bar = app.navigationBars.firstMatch
+        let contentTop = bar.exists ? max(list.frame.minY, bar.frame.maxY) : list.frame.minY
+        guard waitForStableFrame(of: root, timeout: 10, condition: { abs($0.minY - contentTop) <= 8 }) != nil else {
+            addVisibilityFailureDiagnostics(for: root, in: list)
+            return XCTFail("Expected the collapsed root at \(contentTop), got \(root.frame)")
+        }
+        assertHittable(root)
+    }
+
+    private func swipeToCollapse(_ comment: XCUIElement, id: Int) {
         // Reveal the trailing action with a deliberate partial swipe. Keeping
         // the drag short and slow avoids making the full-swipe action an alternate
         // outcome of this test.
         // Start inside the row, away from the system's edge-gesture region.
-        rootComment.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.5))
+        comment.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.5))
             .press(
                 forDuration: 0.1,
-                thenDragTo: rootComment.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.5)),
+                thenDragTo: comment.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.5)),
                 withVelocity: .slow,
                 thenHoldForDuration: 0.2
             )
@@ -296,27 +365,11 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         // The revealed action's label is duplicated by the system ("Collapse
         // Thread, Collapse Thread"), so query by identifier instead.
         let collapseButton = app.buttons[
-            AccessibilityIdentifier.Comments.collapseThreadAction(UITestFixtureReference.collapsibleRootCommentID)
+            AccessibilityIdentifier.Comments.collapseThreadAction(id)
         ]
         XCTAssertTrue(collapseButton.waitForExistence(timeout: 3), "Swipe should reveal the collapse action")
         XCTAssertTrue(collapseButton.isHittable, "The revealed collapse action should be hittable")
         collapseButton.tap()
-
-        waitForNonExistence(childComment, timeout: 2)
-        assertHasVisibleIntersection(rootComment, in: list)
-        // Measure the visible content edge once. A full accessibility query
-        // per row can take longer than the entire stability window on CI.
-        let bar = app.navigationBars.firstMatch
-        let contentTop = bar.exists ? max(list.frame.minY, bar.frame.maxY) : list.frame.minY
-        guard let rootFrame = waitForStableFrame(of: rootComment, timeout: 10, condition: { frame in
-            abs(frame.minY - contentTop) <= 8 || abs(frame.minY - list.frame.minY) <= 8
-        }) else {
-            addVisibilityFailureDiagnostics(for: rootComment, in: list)
-            XCTFail("Collapsed root at \(rootComment.frame) did not align with the list or content edge \(contentTop)")
-            return
-        }
-        XCTAssertLessThan(rootFrame.minY, swipeFrame.minY)
-        assertHittable(rootComment)
     }
 
     private func positionCommentForSwipe(_ comment: XCUIElement, in list: XCUIElement) -> CGRect? {
