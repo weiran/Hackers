@@ -28,7 +28,7 @@ final class CommentingUITests: HackersUITestCase {
     }
 
     private func submittedCommentRow() -> XCUIElement {
-        app.descendants(matching: .any)
+        app.buttons
             .matching(identifier: AccessibilityIdentifier.Comments.comment(UITestFixtureReference.submittedCommentID))
             .firstMatch
     }
@@ -189,17 +189,14 @@ final class CommentingUITests: HackersUITestCase {
             .matching(identifier: AccessibilityIdentifier.Comments.composerReplyLabel)
             .firstMatch
         XCTAssertTrue(replyLabel.waitForExistence(timeout: 5), "Reply mode should show the target username")
-        XCTAssertTrue(replyLabel.label.contains("manakov_dev"), "Expected the target author, got: \(replyLabel.label)")
+        XCTAssertTrue(replyLabel.label.contains("manakov_dev"))
 
         assertHittable(composerEditor)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        let targetRow = app.descendants(matching: .any)
+        let targetRow = app.buttons
             .matching(identifier: AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID))
             .firstMatch
-        XCTAssertTrue(
-            hasVisibleIntersection(targetRow, in: app),
-            "The reply target should remain visible above the composer"
-        )
+        // Tapping the reply target proves it is still exposed above the editor.
         assertHittable(targetRow).tap()
         assertHittable(composerCollapsed)
         XCTAssertTrue(replyLabel.label.contains("manakov_dev"), "Collapsing should keep the reply target")

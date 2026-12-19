@@ -278,7 +278,6 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
             """)
             return
         }
-        XCTAssertTrue(rootComment.isHittable, "The comment must be hittable before swiping. row: \(swipeFrame)")
         XCTAssertTrue(childComment.exists)
 
         swipeToCollapse(rootComment, id: UITestFixtureReference.collapsibleRootCommentID)
@@ -367,9 +366,7 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         let collapseButton = app.buttons[
             AccessibilityIdentifier.Comments.collapseThreadAction(id)
         ]
-        XCTAssertTrue(collapseButton.waitForExistence(timeout: 3), "Swipe should reveal the collapse action")
-        XCTAssertTrue(collapseButton.isHittable, "The revealed collapse action should be hittable")
-        collapseButton.tap()
+        assertHittable(collapseButton).tap()
     }
 
     private func positionCommentForSwipe(_ comment: XCUIElement, in list: XCUIElement) -> CGRect? {
@@ -394,10 +391,10 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
             let frame = comment.frame
             guard !frame.isEmpty, !frame.isNull else { return nil }
 
-            if swipeViewport.contains(frame), abs(frame.midY - targetY) <= 48, comment.isHittable {
+            if swipeViewport.contains(frame), abs(frame.midY - targetY) <= 48 {
                 if let stableFrame = waitForStableFrame(of: comment, timeout: 1, condition: { candidate in
-                    swipeViewport.contains(candidate) && abs(candidate.midY - targetY) <= 48 && comment.isHittable
-                }) {
+                    swipeViewport.contains(candidate) && abs(candidate.midY - targetY) <= 48
+                }), comment.isHittable {
                     return stableFrame
                 }
             }
