@@ -509,7 +509,10 @@ enum CommentTextCache {
             return cached
         }
 
-        let parsed = CommentHTMLParser.parseHTMLText(comment.text)
+        // PostRepository inserts the submission body as a row with the negated post ID.
+        let parsed = comment.id < 0
+            ? CommentHTMLParser.parseSubmissionText(comment.text)
+            : CommentHTMLParser.parseHTMLText(comment.text)
         baseCache[key] = parsed
         return parsed
     }

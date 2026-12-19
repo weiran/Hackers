@@ -39,6 +39,32 @@ struct CommentHTMLParserTests {
         #expect(result[second].link?.absoluteString == "https://two.example")
     }
 
+    @Test("Submission links use decoded ranges and keep formatting, punctuation and fragments")
+    func submissionLinks() throws {
+        let html = "🙂 <i>https:&#x2F;&#x2F;example.com/a?x=1&amp;y=2#part</i>."
+            + "<p>http://www.php.net/ChangeLog-8.php#PHP_8_6"
+        let result = CommentHTMLParser.parseSubmissionText(html)
+        #expect(result.characters.elementsEqual(CommentHTMLParser.parseHTMLText(html).characters))
+        let first = try #require(result.range(of: "https://example.com/a?x=1&y=2#part"))
+        #expect(result[first].link?.absoluteString == "https://example.com/a?x=1&y=2#part")
+        #expect(result[first].inlinePresentationIntent == .emphasized)
+        #expect(result[first.upperBound ..< result.characters.index(after: first.upperBound)].link == nil)
+        let second = try #require(result.range(of: "http://www.php.net/ChangeLog-8.php#PHP_8_6"))
+        #expect(result[second].link?.absoluteString == "http://www.php.net/ChangeLog-8.php#PHP_8_6")
+        #expect(CommentHTMLParser.parseHTMLText(html).runs.allSatisfy { $0.link == nil })
+    }
+
+    @Test("Submission detection respects anchors, code and non-web text")
+    func submissionLinkExclusions() throws {
+        let html = "<a href='item?id=42'>https://example.com/label</a> <code>https://example.com/inline</code>"
+            + "<pre><code>https://example.com/block</code></pre>user@example.com ftp://example.com/file"
+        let result = CommentHTMLParser.parseSubmissionText(html)
+        let anchor = try #require(result.range(of: "https://example.com/label"))
+        #expect(result[anchor].link?.absoluteString == "https://news.ycombinator.com/item?id=42")
+        #expect(result.runs.compactMap(\.link).count == 1)
+        #expect(CommentHTMLParser.parseSubmissionText("").characters.isEmpty)
+    }
+
     @Test("Applies emphasis to bold and italic text")
     func emphasisAttributes() throws {
         let result = CommentHTMLParser.parseHTMLText("<b>strong</b> and <i>emphasis</i>")
