@@ -197,6 +197,31 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
     }
 
+    func testBookmarkedTextPostThumbnailOpensDiscussion() throws {
+        launchApp(linkBrowserMode: .inAppBrowser)
+        let story = app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
+        let discussion = app.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.askPostID)]
+        assertHittable(story).press(forDuration: 0.8)
+        assertHittable(app.buttons["Save Bookmark"].firstMatch).tap()
+        assertHittable(app.navigationBars.buttons["Top"]).tap()
+        assertHittable(app.buttons["Ask"]).tap()
+        assertHittable(discussion).press(forDuration: 0.8)
+        assertHittable(app.buttons["Save Bookmark"].firstMatch).tap()
+        assertHittable(app.navigationBars.buttons["Ask"]).tap()
+        assertHittable(app.buttons["Bookmarks"]).tap()
+
+        assertHittable(app.navigationBars.buttons["Bookmarks"])
+        assertHittable(story)
+        assertHittable(discussion)
+        attachScreenshot("Bookmarked text and link posts")
+        discussion.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        assertHasVisibleIntersection(
+            commentsList.staticTexts["Ask HN: What are you using for iOS UI testing in 2026?"],
+            in: commentsList
+        )
+        attachScreenshot("Text post header")
+    }
+
     func testLoginFailureAndSuccessUseMockedAuthentication() throws {
         launchApp()
 

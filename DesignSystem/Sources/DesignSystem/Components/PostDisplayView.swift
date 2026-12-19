@@ -91,7 +91,8 @@ public struct PostDisplayView: View {
                 })
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(.isButton)
-                .accessibilityLabel("Open link")
+                .accessibilityLabel(HackerNewsConstants.isItemURL(post.url) ? Text("Open comments") : Text("Open link"))
+                .accessibilityHidden(HackerNewsConstants.isItemURL(post.url) && onCommentsTap == nil)
 
                 VStack(alignment: .leading, spacing: 6) {
                     if compactMode {
