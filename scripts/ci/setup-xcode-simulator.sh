@@ -231,8 +231,12 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
 {
   sysctl hw.ncpu hw.memsize
   df -h .
-  run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b
-  run_with_timeout 30 xcrun simctl io "$DEVICE_UDID" screenshot --type=png "${DIAGNOSTICS_PATH%.txt}-boot.png"
+  run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
+  # Display capture can lag a completed boot on cold hosted machines.
+  # It is evidence only. The actual UI tests still have to launch and interact.
+  if ! run_with_timeout 120 xcrun simctl io "$DEVICE_UDID" screenshot --type=png "${DIAGNOSTICS_PATH%.txt}-boot.png"; then
+    echo "::warning::Simulator boot completed but its startup screenshot is unavailable."
+  fi
 } 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
 
 if [[ -n "${GITHUB_ENV:-}" ]]; then

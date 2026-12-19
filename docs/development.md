@@ -185,7 +185,7 @@ Some existing warnings are non-blocking; do not expand unrelated lint cleanup in
 
 ## CI
 
-Build, module, UI and release jobs use the arm64 `xcode-27` image with the Xcode version selected by `.github/xcode-version`. Lint uses `macos-26` independently. Simulator setup waits for boot completion and captures the display before testing. A failed boot fails setup. Check the boot log and screenshot in the job artifacts before diagnosing an app launch failure.
+Build, module, UI and release jobs use the arm64 `xcode-27` image with the Xcode version selected by `.github/xcode-version`. Lint uses `macos-26` independently. Simulator setup requires boot completion and attempts a diagnostic screenshot before testing. A failed boot fails setup. Check the boot log and screenshot in the job artifacts before diagnosing an app launch failure.
 
 UI jobs run one simulator with no test retries. Smoke and full runs retain logs, the exact command, commit, destination and result bundle for 14 days. The UI step has its own deadline so the job can upload partial evidence after a timeout. To verify repeatability, dispatch Nightly on the branch more than once and compare separate first attempts at the same commit. Count jobs that never acquired a runner separately.
 
