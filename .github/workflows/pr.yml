@@ -100,8 +100,6 @@ jobs:
           retention-days: 14
 
   ui-smoke:
-    env:
-      CI_DEVICE_NAME: iPhone 15
     name: ui smoke
     runs-on: xcode-27
     timeout-minutes: 45

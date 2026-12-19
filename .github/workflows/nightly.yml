@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CI_DEVICE_NAME: iPhone 15
+  CI_DEVICE_NAME: iPhone 17 Pro
   CI_IOS_RUNTIME_VERSION: "27.2"
   CI_XCODE_VERSION: "27.2"
 

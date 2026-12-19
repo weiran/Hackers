@@ -10,7 +10,7 @@ This guide covers local setup, build/test commands, coding standards, CI expecta
 * Swift 6.4 toolchain.
 * Homebrew for optional tools such as SwiftLint and actionlint.
 
-CI runs functional UI tests on iPhone 15 and module tests on iPhone 17 Pro.
+The CI simulator device is `iPhone 17 Pro`.
 
 ## Setup
 
@@ -27,7 +27,7 @@ If the simulator is missing or stale, compare your environment with the CI setup
 scripts/ci/setup-xcode-simulator.sh
 ```
 
-That script selects/prints Xcode, runs first launch setup, and creates/boots the expected simulator when needed. It uses `.github/xcode-version` unless `CI_XCODE_VERSION` explicitly overrides it. The runtime defaults to the chosen Xcode simulator SDK version; `CI_IOS_RUNTIME_VERSION` selects a different installed runtime explicitly. PR and nightly checks use Xcode 27.2 and iOS 27.2. Release builds use the separate 27.1 pin. CI build and test commands use the selected simulator's UDID so another installed runtime with the same device name cannot be selected accidentally.
+That script selects/prints Xcode, runs first launch setup, and creates/boots the expected simulator when needed. It uses `.github/xcode-version` unless `CI_XCODE_VERSION` explicitly overrides it. The runtime defaults to the chosen Xcode simulator SDK version; `CI_IOS_RUNTIME_VERSION` selects a different installed runtime explicitly. PR and nightly checks use Xcode 27.2 and iOS 27.2 on iPhone 17 Pro. Release builds use the separate 27.1 pin. CI build and test commands use the selected simulator's UDID so another installed runtime with the same device name cannot be selected accidentally.
 
 When multiple Xcode versions are installed locally, run the setup script (or set `DEVELOPER_DIR` to the selected Xcode's Developer directory) before invoking the bare `xcodebuild` commands below.
 
@@ -104,7 +104,7 @@ To diagnose one case, use its exact identifier from the full manifest.
 ./run_ui_tests.sh single CommentingUITests/testReplyShowsTargetUsernameAndFocusedEditor
 ```
 
-**Focused UI checks** runs each case in its own Xcode invocation with its own log metadata and result bundle. Each runner builds once and uses the generated `.xctestrun` file for up to three separate launches on its simulator. Use the optional workflow input for one case, or leave it blank for the regression groups in `scripts/ci/check-ui.sh`. A push to `ci/ui-check/**` runs those groups on that commit, including before the workflow is merged. A failed case fails its group. No case is retried.
+**Focused UI checks** runs each case in its own Xcode invocation with its own log metadata and result bundle. CI restarts the same simulator after initial setup, before any UI tests run. Each runner builds once and uses the generated `.xctestrun` file for up to three separate launches on its simulator. Use the optional workflow input for one case, or leave it blank for the regression groups in `scripts/ci/check-ui.sh`. A push to `ci/ui-check/**` runs those groups on that commit, including before the workflow is merged. A failed case fails its group. No case is retried.
 
 Use native XCTest waits for interaction and disappearance. Use geometry checks for actual layout requirements. A polling deadline cannot interrupt an in-flight accessibility query, so the runner also enables Xcode’s five-minute per-test execution allowance.
 

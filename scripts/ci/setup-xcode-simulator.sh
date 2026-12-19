@@ -238,6 +238,13 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
   sysctl hw.ncpu hw.memsize
   df -h .
   run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
+  if [[ "$MODE" == "prepare-ui-tests" ]]; then
+    # First boot runs device migrations and starts background setup that
+    # outlives bootstatus. Run XCTest on a warm boot of the same device.
+    echo "Restarting initialized UI simulator before testing"
+    run_with_timeout 180 xcrun simctl shutdown "$DEVICE_UDID" || exit $?
+    run_with_timeout 300 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
+  fi
 } 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
 
 if [[ -n "${GITHUB_ENV:-}" ]]; then
