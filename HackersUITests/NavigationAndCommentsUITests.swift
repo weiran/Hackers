@@ -430,3 +430,22 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         return nil
     }
 }
+
+extension NavigationAndCommentsUITests {
+    func testPlainURLInSubmissionOpensLinkedDiscussion() throws {
+        let postID = UITestFixtureReference.askPostID
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .inAppBrowser,
+            route: .comments(postID: postID)
+        ))
+        let body = assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(-postID)])
+        attachScreenshot("Submission with plain URLs")
+        // The row combines accessibility children. Tap the first line below the byline.
+        tapAbsolutePoint(x: body.frame.minX + 80, y: body.frame.minY + 54)
+        let linked = app.buttons[
+            AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)
+        ]
+        assertHasVisibleIntersection(linked, in: commentsList, timeout: 8)
+        attachScreenshot("Linked discussion")
+    }
+}

@@ -369,6 +369,16 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
     // swiftlint:disable:next function_body_length
     private static func makeCommentsByPostID() -> [Int: [Comment]] {
         [
+            UITestFixtureReference.askPostID: [
+                makeComment(
+                    id: -UITestFixtureReference.askPostID,
+                    by: "fixture_ask",
+                    age: "14 minutes ago",
+                    text: "https:&#x2F;&#x2F;news.ycombinator.com/item?id=\(UITestFixtureReference.screenshotPostID)"
+                        + "<p>Does anyone use Swift Testing alongside XCUITest?"
+                        + "<p>https://developer.apple.com/xcode/swift-testing/"
+                )
+            ],
             largeCommentsPostID: makeLargeCommentThread(count: 720),
             48_345_248: [
                 makeComment(
