@@ -77,6 +77,7 @@ struct CommentsContentView: View {
     @State private var bottomControlsHeight: CGFloat = 0
     @State private var viewportHeight: CGFloat = 0
     @State private var threadBottomPadding: CGFloat = 0
+    @State private var pendingThreadRevision: Int?
     @State private var collapsedThreadScrollTarget: Int?
     @State private var needsScrollRestoration = true
     @State private var resizeAnchorID: Int?
@@ -106,7 +107,8 @@ struct CommentsContentView: View {
     // Keep only the space visible below the final comment when scrolling settles
     // or when the reader takes over an in-flight scroll.
     private func trimThreadPadding(from _: ScrollPhase, to phase: ScrollPhase, context: ScrollPhaseChangeContext) {
-        guard threadBottomPadding > 0, phase == .idle || phase == .tracking else { return }
+        guard pendingThreadRevision == nil, threadBottomPadding > 0,
+              phase == .idle || phase == .tracking else { return }
         let geometry = context.geometry
         let bottom = geometry.contentOffset.y + geometry.contentInsets.top + geometry.containerSize.height
         let unused = max(0, geometry.contentSize.height - bottom)
@@ -196,6 +198,8 @@ struct CommentsContentView: View {
                     restoreScrollAnchor(using: proxy)
                     scrollToPendingComment(using: proxy)
                     scrollToReplyTarget(using: proxy)
+                }
+                .onChange(of: collapsedThreadScrollTarget) { _, _ in
                     scrollToCollapsedThread(using: proxy)
                 }
                 .onChange(of: replyScrollTarget) { _, _ in
@@ -373,6 +377,7 @@ private extension CommentsContentView {
 
     private func toggleCommentVisibilityWithNativeAnimation(commentID: Int) {
         withAnimation(Self.commentCollapseAnimation) {
+            pendingThreadRevision = nil
             threadBottomPadding = 0
             _ = toggleCommentVisibility(commentID)
         }
@@ -409,11 +414,25 @@ private extension CommentsContentView {
     /// row hides its whole thread from the level-0 root, not just that row's subtree.
     private func collapseThread(for state: CommentRowState) {
         guard let comment = viewModel.comment(withID: state.id) else { return }
-        withAnimation(Self.commentCollapseAnimation) {
+        // The old content height clamps scrollTo near the end of a thread.
+        // Let the row removal and extra scroll range settle before positioning it.
+        var target: Int?
+        var revision = viewModel.visibleRevision
+        withAnimation(Self.commentCollapseAnimation, completionCriteria: .removed) {
             guard let rootComment = viewModel.hideCommentBranch(comment) else { return }
+            target = rootComment.id
+            revision = viewModel.visibleRevision
+            pendingThreadRevision = revision
             // Reserve enough scroll range even if collapsing removes the entire tail.
             threadBottomPadding = viewModel.isCommentCollapsed(withID: rootComment.id) ? viewportHeight : 0
-            collapsedThreadScrollTarget = rootComment.id
+        } completion: {
+            guard pendingThreadRevision == revision else { return }
+            pendingThreadRevision = nil
+            guard viewModel.visibleRevision == revision else {
+                threadBottomPadding = 0
+                return
+            }
+            collapsedThreadScrollTarget = target
         }
     }
 
