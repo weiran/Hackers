@@ -161,14 +161,12 @@ fi
 rm -rf "$RESULT_BUNDLE_PATH"
 mkdir -p "$(dirname "$RESULT_BUNDLE_PATH")"
 
-ACTION="test"
-if [[ "${CI_UI_TESTS_BUILT:-0}" == "1" ]]; then
-  ACTION=test-without-building
+if [[ -n "${CI_UI_TEST_PLAN:-}" ]]; then
+  COMMAND=(xcodebuild test-without-building -xctestrun "$CI_UI_TEST_PLAN")
+else
+  COMMAND=(xcodebuild test -project Hackers.xcodeproj -scheme Hackers)
 fi
-COMMAND=(
-  xcodebuild "$ACTION"
-  -project Hackers.xcodeproj
-  -scheme Hackers
+COMMAND+=(
   -destination "$TEST_DESTINATION"
   -parallel-testing-enabled NO
   -test-timeouts-enabled YES
