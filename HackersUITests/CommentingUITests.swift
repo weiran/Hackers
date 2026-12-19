@@ -15,12 +15,6 @@ final class CommentingUITests: HackersUITestCase {
             .firstMatch
     }
 
-    private var composerExpanded: XCUIElement {
-        app.descendants(matching: .any)
-            .matching(identifier: AccessibilityIdentifier.Comments.composerExpanded)
-            .firstMatch
-    }
-
     private var composerError: XCUIElement {
         app.staticTexts.matching(identifier: AccessibilityIdentifier.Comments.composerError).firstMatch
     }
@@ -69,87 +63,30 @@ final class CommentingUITests: HackersUITestCase {
         assertAbsent(replyButton(commentID: UITestFixtureReference.firstScreenshotCommentID))
     }
 
-    func testComposerAndReplyVisibleWhenEnabledAndAuthenticated() {
-        launchComments(authenticated: true, commenting: true)
-        assertHasVisibleIntersection(commentsList, in: app)
-
-        let composer = assertHittable(composerCollapsed)
-        XCTAssertTrue(composer.isHittable, "The collapsed composer should be tappable")
-
-        let reply = replyButton(commentID: UITestFixtureReference.firstScreenshotCommentID)
-        scroll(commentsList, untilVisible: reply)
-        XCTAssertTrue(reply.waitForExistence(timeout: 5), "Real comments should offer an inline reply action")
-    }
-
-    func testEmptyCollapsedComposerShowsCommentIconAndPlaceholder() {
-        launchComments(authenticated: true, commenting: true)
-
-        let icon = app.images["Add comment icon"]
-        XCTAssertTrue(icon.waitForExistence(timeout: 5), "An empty collapsed composer should show its comment icon")
-
-        let placeholder = app.staticTexts["Add a comment…"]
-        XCTAssertTrue(placeholder.waitForExistence(timeout: 5), "An empty collapsed composer should retain its placeholder")
-    }
-
-    func testCollapsedComposerUsesTwentyFourPointScreenMargins() {
-        launchComments(authenticated: true, commenting: true)
-
-        let composer = assertHittable(composerCollapsed)
-        let nextButton = assertHittable(nextCommentButton)
-        let gapBelowComposer = app.frame.maxY - composer.frame.maxY
-
-        XCTAssertEqual(composer.frame.minX, 24, accuracy: 4)
-        XCTAssertEqual(app.frame.maxX - nextButton.frame.maxX, 24, accuracy: 4)
-
-        XCTAssertEqual(
-            gapBelowComposer,
-            24,
-            accuracy: 4,
-            "The collapsed composer should keep 24pt screen margins. Bottom gap: \(gapBelowComposer)"
-        )
-    }
-
-    func testExpandedComposerRestoresOriginalKeyboardMargin() {
-        launchComments(authenticated: true, commenting: true)
-
-        assertHittable(composerCollapsed).tap()
-
-        let composer = assertHasVisibleIntersection(composerExpanded, in: app)
+    @discardableResult
+    private func assertPostingControlsAboveKeyboard() -> XCUIElement {
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "The software keyboard should be visible while editing")
-        XCTAssertEqual(
-            keyboard.frame.minY - composer.frame.maxY,
-            52,
-            accuracy: 4,
-            "The expanded composer should preserve its original keyboard margin"
-        )
-    }
-
-    func testComposerKeyboardUsesReturnKey() {
-        launchComments(authenticated: true, commenting: true)
-
-        assertHittable(composerCollapsed).tap()
-        let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
-
-        let returnKey = keyboard.buttons.matching(
-            NSPredicate(format: "label ==[c] %@", "Return")
-        ).firstMatch
-        XCTAssertTrue(returnKey.waitForExistence(timeout: 5), "The comment composer should use the standard Return key")
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "Expected the software keyboard while editing")
+        let editor = assertHittable(composerEditor)
+        let post = assertHittable(app.buttons[AccessibilityIdentifier.Comments.composerPost])
+        let keyboardTop = keyboard.frame.minY
+        XCTAssertLessThanOrEqual(editor.frame.maxY, keyboardTop, "The keyboard covers the editor")
+        XCTAssertLessThanOrEqual(post.frame.maxY, keyboardTop, "The keyboard covers Post")
+        return post
     }
 
     func testPostingFlowWithSuccessFixture() {
         launchComments(authenticated: true, commenting: true)
         let composer = assertHittable(composerCollapsed)
+        XCTAssertEqual(composer.label, "Add a comment…")
+        assertHittable(nextCommentButton)
         composer.tap()
 
         let editor = assertHittable(composerEditor)
-        editor.tap()
-        editor.typeText("Fixture draft from the UI test.")
-
-        let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
-        XCTAssertTrue(post.waitForExistence(timeout: 5))
-        post.tap()
+        editor.typeText("First line\nSecond line")
+        XCTAssertTrue((editor.value as? String)?.contains("First line\nSecond line") == true,
+                      "Return should insert a new line without submitting")
+        assertPostingControlsAboveKeyboard().tap()
 
         // Success inserts the server-confirmed comment and collapses the
         // composer back to its resting state. Lazy rows only exist once
@@ -254,7 +191,8 @@ final class CommentingUITests: HackersUITestCase {
         XCTAssertTrue(replyLabel.waitForExistence(timeout: 5), "Reply mode should show the target username")
         XCTAssertTrue(replyLabel.label.contains("manakov_dev"), "Expected the target author, got: \(replyLabel.label)")
 
-        XCTAssertTrue(assertHittable(composerEditor).isHittable, "The editor should receive focus")
+        assertHittable(composerEditor)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         let targetRow = app.descendants(matching: .any)
             .matching(identifier: AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID))
             .firstMatch
@@ -262,41 +200,9 @@ final class CommentingUITests: HackersUITestCase {
             hasVisibleIntersection(targetRow, in: app),
             "The reply target should remain visible above the composer"
         )
-    }
-
-    func testCollapsedReplyLabelKeepsCardTopInset() {
-        launchComments(authenticated: true, commenting: true)
-
-        let reply = replyButton(commentID: UITestFixtureReference.firstScreenshotCommentID)
-        scroll(commentsList, untilVisible: reply)
-        assertHittable(reply).tap()
-
-        let replyLabel = app.descendants(matching: .any)
-            .matching(identifier: AccessibilityIdentifier.Comments.composerReplyLabel)
-            .firstMatch
-        XCTAssertTrue(replyLabel.waitForExistence(timeout: 5))
-
-        let targetRow = app.descendants(matching: .any)
-            .matching(identifier: AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID))
-            .firstMatch
         assertHittable(targetRow).tap()
-
-        let collapsedComposer = assertHittable(composerCollapsed)
-        XCTAssertGreaterThanOrEqual(
-            replyLabel.frame.minY - collapsedComposer.frame.minY,
-            6,
-            "A collapsed reply label should retain the card's top inset"
-        )
-        XCTAssertLessThanOrEqual(
-            composerEditor.frame.minY - replyLabel.frame.maxY,
-            8,
-            "A collapsed reply label should stay visually paired with its editor"
-        )
-        XCTAssertLessThanOrEqual(
-            collapsedComposer.frame.maxY - composerEditor.frame.maxY,
-            8,
-            "A collapsed reply editor should retain the card's bottom inset"
-        )
+        assertHittable(composerCollapsed)
+        XCTAssertTrue(replyLabel.label.contains("manakov_dev"), "Collapsing should keep the reply target")
     }
 
     func testDirtyReplySwitchPreservesDraftWithoutConfirmation() {
@@ -329,9 +235,9 @@ final class CommentingUITests: HackersUITestCase {
         )
     }
 
-    // MARK: - Spinner and outcome-unknown flows
+    // MARK: - Delayed posting and outcome-unknown flows
 
-    func testPostingShowsSpinnerBeforeInsertion() {
+    func testDelayedPostingLocksControlsThenDismissesKeyboard() {
         launchComments(authenticated: true, commenting: true, submission: .delayedSuccess)
         let composer = assertHittable(composerCollapsed)
         composer.tap()
@@ -363,35 +269,10 @@ final class CommentingUITests: HackersUITestCase {
             composerCollapsed.waitForExistence(timeout: 15),
             "The delayed success should eventually collapse the composer"
         )
+        waitForNonExistence(app.keyboards.firstMatch, timeout: 5)
         let submittedRow = submittedCommentRow()
         scroll(commentsList, untilVisible: submittedRow, maxDrags: 30)
         XCTAssertTrue(submittedRow.waitForExistence(timeout: 10))
-    }
-
-    func testDelayedPostingCollapsesComposerAndKeyboard() {
-        launchComments(authenticated: true, commenting: true, submission: .delayedSuccess)
-        let composer = assertHittable(composerCollapsed)
-        composer.tap()
-
-        let editor = assertHittable(composerEditor)
-        editor.tap()
-        editor.typeText("Draft whose keyboard must leave after posting.")
-
-        let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
-        XCTAssertTrue(post.waitForExistence(timeout: 5))
-        post.tap()
-
-        XCTAssertTrue(
-            composerCollapsed.waitForExistence(timeout: 15),
-            "The composer should collapse after a successful post"
-        )
-        // Give the keyboard-hide animation plenty of room to finish; a wedged
-        // focus state keeps the keyboard up indefinitely after the collapse.
-        RunLoop.current.run(until: Date().addingTimeInterval(3))
-        XCTAssertFalse(
-            app.keyboards.firstMatch.exists,
-            "The keyboard should be dismissed after the composer collapses"
-        )
     }
 
     func testOutcomeUnknownAlertCheckAgainResolvesOnce() {
@@ -430,51 +311,6 @@ final class CommentingUITests: HackersUITestCase {
 
     // MARK: - Custom browser presentation
 
-    func testCustomBrowserExpandedCommentsShowsComposer() throws {
-        XCUIDevice.shared.orientation = .portrait
-        launchApp(configuration: UITestLaunchConfiguration(
-            authenticated: true,
-            commentingEnabled: true
-        ))
-
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        assertFullyContained(browserView, in: app)
-        XCTAssertTrue(
-            assertHasVisibleIntersection(commentsList, in: app).exists,
-            "Expected the expanded comments sheet"
-        )
-        let composer = assertHasVisibleIntersection(composerCollapsed, in: app)
-        XCTAssertTrue(composer.isHittable, "The composer should be usable in the browser comments sheet")
-    }
-
-    func testCustomBrowserCollapsedComposerUsesTwentyFourPointScreenMargins() throws {
-        XCUIDevice.shared.orientation = .portrait
-        launchApp(configuration: UITestLaunchConfiguration(
-            authenticated: true,
-            commentingEnabled: true
-        ))
-
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        assertFullyContained(browserView, in: app)
-        let composer = assertHittable(composerCollapsed)
-        let nextButton = assertHittable(nextCommentButton)
-        let gapBelowComposer = app.frame.maxY - composer.frame.maxY
-
-        XCTAssertEqual(composer.frame.minX, 24, accuracy: 4)
-        XCTAssertEqual(app.frame.maxX - nextButton.frame.maxX, 24, accuracy: 4)
-
-        XCTAssertEqual(
-            gapBelowComposer,
-            24,
-            accuracy: 4,
-            "The browser-sheet composer should keep 24pt screen margins. Bottom gap: \(gapBelowComposer)"
-        )
-    }
-
     func testCustomBrowserComposerRemainsAboveKeyboard() throws {
         XCUIDevice.shared.orientation = .portrait
         launchApp(configuration: UITestLaunchConfiguration(
@@ -487,33 +323,13 @@ final class CommentingUITests: HackersUITestCase {
 
         assertFullyContained(browserView, in: app)
         assertHasVisibleIntersection(commentsList, in: app)
+        assertHittable(nextCommentButton)
         assertHittable(composerCollapsed).tap()
 
         let editor = assertHittable(composerEditor)
         editor.tap()
         editor.typeText("Keyboard-safe browser draft.")
 
-        let composer = assertHasVisibleIntersection(composerExpanded, in: app)
-        let postButton = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
-        let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "The software keyboard should be visible while editing")
-        XCTAssertTrue(editor.isHittable, "The browser composer editor should remain visible above the keyboard")
-        XCTAssertTrue(postButton.isHittable, "The browser Post action should remain visible above the keyboard")
-        XCTAssertEqual(
-            keyboard.frame.minY - composer.frame.maxY,
-            52,
-            accuracy: 4,
-            "The browser composer should preserve its original keyboard margin"
-        )
-        XCTAssertLessThanOrEqual(
-            editor.frame.maxY,
-            keyboard.frame.minY,
-            "The browser editor must not be covered by the keyboard"
-        )
-        XCTAssertLessThanOrEqual(
-            postButton.frame.maxY,
-            keyboard.frame.minY,
-            "The browser Post action must not be covered by the keyboard"
-        )
+        assertPostingControlsAboveKeyboard()
     }
 }

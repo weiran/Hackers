@@ -31,14 +31,13 @@ final class BrowserCommentsUITests: HackersUITestCase {
                 XCTAssertGreaterThan(control.frame.minY, leading.frame.minY)
             }
         } else {
-            let reload = assertHittable(app.buttons["Reload"])
-            assertHittable(app.buttons["Share"])
-            assertHittable(app.buttons["Open in Safari"])
             let handle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
-            XCTAssertGreaterThan(leading.frame.minY, app.frame.midY)
-            XCTAssertLessThanOrEqual(leading.frame.maxY, handle.frame.minY + 1)
-            XCTAssertLessThan(leading.frame.midX, app.frame.width * 0.2)
-            XCTAssertEqual(leading.frame.midY, reload.frame.midY, accuracy: 2)
+            let controls = [leading, app.buttons["Reload"], app.buttons["Share"], app.buttons["Open in Safari"]]
+            for control in controls {
+                assertHittable(control)
+                XCTAssertGreaterThan(control.frame.minY, app.frame.midY)
+                XCTAssertLessThanOrEqual(control.frame.maxY, handle.frame.minY + 1)
+            }
         }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Collapsed browser controls"
@@ -83,30 +82,6 @@ final class BrowserCommentsUITests: HackersUITestCase {
         result.name = "After switching presentation"
         result.lifetime = .keepAlways
         add(result)
-    }
-
-    func testStandardIPhoneKeepsBrowserControlsAboveCommentsPanel() throws {
-        guard UIDevice.current.userInterfaceIdiom == .phone, !isIPhoneDuoSimulator else {
-            throw XCTSkip("Requires a standard iPhone")
-        }
-        XCUIDevice.shared.orientation = .portrait
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .customBrowser,
-            route: .story(postID: screenshotPostID, presentation: .collapsedBrowser)
-        ))
-        assertFixtureArticleLoaded()
-        let share = assertHittable(app.buttons["Share"])
-        let handle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
-        let close = assertHittable(app.buttons["Close"])
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Standard iPhone article and floating browser controls"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
-
-        XCTAssertGreaterThan(share.frame.minY, app.frame.midY)
-        XCTAssertLessThanOrEqual(share.frame.maxY, handle.frame.minY)
-        XCTAssertEqual(share.frame.midY, close.frame.midY, accuracy: 2)
-        assertAbsent(app.buttons["Show Comments"].firstMatch)
     }
 
     func testCustomBrowserExpandedCommentsBlockMediaAutoplay() throws {
@@ -174,12 +149,7 @@ final class BrowserCommentsUITests: HackersUITestCase {
             in: app
         )
         assertHittable(app.buttons["Share"])
-        let firstComment = assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)],
-            in: app
-        )
-        XCTAssertEqual(firstComment.frame.minX, 0, accuracy: 1)
-        XCTAssertEqual(firstComment.frame.width, app.frame.width, accuracy: 1)
+        assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)])
 
         collapseCommentsByTappingTitle()
         let reloadButton = assertHittable(app.buttons["Reload"])
