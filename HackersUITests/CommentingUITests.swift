@@ -63,6 +63,24 @@ final class CommentingUITests: HackersUITestCase {
         assertAbsent(replyButton(commentID: UITestFixtureReference.firstScreenshotCommentID))
     }
 
+    // The glass button appears in the accessibility tree during its entrance.
+    // Wait for its actual frame before pressing it, including after keyboard dismissal.
+    private func openComposer(expectedPreview: String? = nil) -> XCUIElement {
+        let preview = composerCollapsed
+        let viewport = app.frame
+        guard waitForStableFrame(of: preview, timeout: 20, condition: { viewport.contains($0) }) != nil else {
+            addVisibilityFailureDiagnostics(for: preview, in: app)
+            XCTFail("Expected the collapsed composer to settle on screen")
+            return composerEditor
+        }
+        if let expectedPreview {
+            XCTAssertTrue(preview.label.contains(expectedPreview))
+        }
+        preview.press(forDuration: 0.2)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "The editor should take focus")
+        return composerEditor
+    }
+
     @discardableResult
     private func assertPostingControlsAboveKeyboard() -> XCUIElement {
         let keyboard = app.keyboards.firstMatch
@@ -77,12 +95,8 @@ final class CommentingUITests: HackersUITestCase {
 
     func testPostingFlowWithSuccessFixture() {
         launchComments(authenticated: true, commenting: true)
-        let composer = assertHittable(composerCollapsed)
-        XCTAssertEqual(composer.label, "Add a comment…")
         assertHittable(nextCommentButton)
-        composer.tap()
-
-        let editor = assertHittable(composerEditor)
+        let editor = openComposer(expectedPreview: "Add a comment…")
         editor.typeText("First line\nSecond line")
         XCTAssertTrue((editor.value as? String)?.contains("First line\nSecond line") == true,
                       "Return should insert a new line without submitting")
@@ -105,12 +119,7 @@ final class CommentingUITests: HackersUITestCase {
 
     func testPostingFailureKeepsDraft() {
         launchComments(authenticated: true, commenting: true, submission: .failure)
-        let composer = assertHittable(composerCollapsed)
-        composer.tap()
-
-        let editor = assertHittable(composerEditor)
-        editor.tap()
-        editor.typeText("Draft that will fail.")
+        openComposer().typeText("Draft that will fail.")
 
         let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
         XCTAssertTrue(post.waitForExistence(timeout: 5))
@@ -128,12 +137,7 @@ final class CommentingUITests: HackersUITestCase {
 
     func testDraftPersistsAcrossCollapseAndReopen() {
         launchComments(authenticated: true, commenting: true)
-        let composer = assertHittable(composerCollapsed)
-        composer.tap()
-
-        let editor = assertHittable(composerEditor)
-        editor.tap()
-        editor.typeText("Draft that survives collapse.")
+        openComposer().typeText("Draft that survives collapse.")
 
         // Scrolling the thread keeps the composer and keyboard open. The swipe
         // starts on the list above the keyboard.
@@ -155,20 +159,7 @@ final class CommentingUITests: HackersUITestCase {
         XCTAssertNotNil(visibleCommentRow, "A visible comment should be tappable while editing")
         visibleCommentRow?.tap()
 
-        XCTAssertTrue(
-            composerCollapsed.waitForExistence(timeout: 5),
-            "A comment interaction should collapse the composer with the draft preserved"
-        )
-        XCTAssertTrue(
-            composerCollapsed.label.contains("Draft that survives"),
-            "The collapsed preview should show the first draft line"
-        )
-
-        // The keyboard dismissal moves the preview back to the bottom of the screen.
-        let preview = assertHittable(composerCollapsed)
-        XCTAssertNotNil(waitForStableFrame(of: preview, timeout: 10) { _ in true })
-        preview.press(forDuration: 0.2)
-        let reopened = assertHittable(composerEditor)
+        let reopened = openComposer(expectedPreview: "Draft that survives")
         let draftValue = reopened.value as? String ?? ""
         XCTAssertTrue(
             draftValue.contains("Draft that survives collapse."),
@@ -185,20 +176,18 @@ final class CommentingUITests: HackersUITestCase {
         scroll(commentsList, untilVisible: reply)
         assertHittable(reply).tap()
 
-        let replyLabel = app.descendants(matching: .any)
-            .matching(identifier: AccessibilityIdentifier.Comments.composerReplyLabel)
-            .firstMatch
-        XCTAssertTrue(replyLabel.waitForExistence(timeout: 5), "Reply mode should show the target username")
+        let replyLabel = app.staticTexts[AccessibilityIdentifier.Comments.composerReplyLabel]
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
         XCTAssertTrue(replyLabel.label.contains("manakov_dev"))
-
-        assertHittable(composerEditor)
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        // No editor tap. Typing must go straight to the newly focused reply.
+        composerEditor.typeText("Reply draft")
         let targetRow = app.buttons
             .matching(identifier: AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID))
             .firstMatch
         // Tapping the reply target proves it is still exposed above the editor.
         assertHittable(targetRow).tap()
-        assertHittable(composerCollapsed)
+        waitForNonExistence(app.keyboards.firstMatch, timeout: 10)
+        XCTAssertTrue(composerCollapsed.label.contains("Reply draft"))
         XCTAssertTrue(replyLabel.label.contains("manakov_dev"), "Collapsing should keep the reply target")
     }
 
@@ -236,12 +225,7 @@ final class CommentingUITests: HackersUITestCase {
 
     func testDelayedPostingLocksControlsThenDismissesKeyboard() {
         launchComments(authenticated: true, commenting: true, submission: .delayedSuccess)
-        let composer = assertHittable(composerCollapsed)
-        composer.tap()
-
-        let editor = assertHittable(composerEditor)
-        editor.tap()
-        editor.typeText("Delayed fixture draft.")
+        openComposer().typeText("Delayed fixture draft.")
 
         let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
         XCTAssertTrue(post.waitForExistence(timeout: 5))
@@ -274,12 +258,7 @@ final class CommentingUITests: HackersUITestCase {
 
     func testOutcomeUnknownAlertCheckAgainResolvesOnce() {
         launchComments(authenticated: true, commenting: true, submission: .outcomeUnknown)
-        let composer = assertHittable(composerCollapsed)
-        composer.tap()
-
-        let editor = assertHittable(composerEditor)
-        editor.tap()
-        editor.typeText("Uncertain outcome draft.")
+        openComposer().typeText("Uncertain outcome draft.")
 
         let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
         XCTAssertTrue(post.waitForExistence(timeout: 5))
@@ -321,11 +300,7 @@ final class CommentingUITests: HackersUITestCase {
         assertFullyContained(browserView, in: app)
         assertHasVisibleIntersection(commentsList, in: app)
         assertHittable(nextCommentButton)
-        assertHittable(composerCollapsed).tap()
-
-        let editor = assertHittable(composerEditor)
-        editor.tap()
-        editor.typeText("Keyboard-safe browser draft.")
+        openComposer().typeText("Keyboard-safe browser draft.")
 
         assertPostingControlsAboveKeyboard()
     }

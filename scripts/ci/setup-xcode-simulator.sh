@@ -224,7 +224,8 @@ fi
 if [[ "$MODE" == "prepare-ui-tests" ]]; then
   mkdir -p artifacts/logs
   build_dir="${RUNNER_TEMP:-$PWD/artifacts}/HackersUITests"
-  xcodebuild build-for-testing -derivedDataPath "$build_dir" -project Hackers.xcodeproj -scheme Hackers \
+  # Only functional UI results are consumed here. Leave module coverage unchanged.
+  xcodebuild build-for-testing -enableCodeCoverage NO -derivedDataPath "$build_dir" -project Hackers.xcodeproj -scheme Hackers \
     -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
     -only-testing:HackersUITests 2>&1 | tee artifacts/logs/build-ui-tests.log
 fi
