@@ -10,6 +10,7 @@ class HackersUITestCase: XCTestCase {
     let largeCommentsPostID = UITestFixtureReference.largeCommentsPostID
     let searchOnlyPostID = UITestFixtureReference.searchOnlyPostID
     var app: XCUIApplication!
+    let safariArticleSent = DispatchSemaphore(value: 0)
 
     var isIPhoneDuoSimulator: Bool {
         ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4"
