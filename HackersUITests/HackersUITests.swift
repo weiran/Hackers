@@ -44,7 +44,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         // The expanded comments cover the article. Check the real page once
         // it is revealed, rather than requiring hidden WebKit content in AX.
         collapseCommentsByTappingTitle()
-        assertFixtureArticleLoaded(timeout: 30)
+        assertFixtureArticleLoaded()
         let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
         assertHasVisibleIntersection(
             article.staticTexts["A focused read with the story, context, and conversation kept in one place."],
@@ -58,7 +58,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let (settings, picker) = openBrowserSettings()
         let reader = app.switches[AccessibilityIdentifier.Settings.safariReaderMode]
         scroll(settings, untilVisible: reader)
-        enableReader(reader)
+        try enableReader(reader)
         attachScreenshot("In-App Browser with Reader enabled")
 
         for mode in ["Embedded Browser", "System Browser"] {
@@ -76,17 +76,11 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     }
 
     func testReaderArticlesUseSafariAndReturnToTheirOrigin() throws {
-        try launchSafariArticle()
-
-        let (settings, _) = openBrowserSettings()
-        let reader = app.switches[AccessibilityIdentifier.Settings.safariReaderMode]
-        scroll(settings, untilVisible: reader)
-        enableReader(reader)
-        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
+        try launchSafariArticle(reader: true)
 
         let row = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)])
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
-        try dismissSafariArticle()
+        try dismissSafariArticle(reader: true)
         assertHittable(row)
 
         tapPost(row)
@@ -95,7 +89,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             in: commentsList
         )
         tapAbsolutePoint(x: title.frame.midX, y: title.frame.midY)
-        try dismissSafariArticle()
+        try dismissSafariArticle(reader: true)
         assertHasVisibleIntersection(
             app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)],
             in: commentsList
@@ -124,15 +118,16 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         return (settings, assertHittable(picker))
     }
 
-    private func enableReader(_ reader: XCUIElement) {
+    private func enableReader(_ reader: XCUIElement) throws {
         let toggle = assertHittable(reader)
         XCTAssertEqual(toggle.value as? String, "0")
-        // SwiftUI can expose either the switch itself or the whole inset Form row.
-        // Target the centre of the trailing switch after the scroll has settled.
-        waitForFrameToSettle(toggle, timeout: 5)
-        let width = toggle.frame.width
-        let offset = width > 100 ? 1 - 42 / width : 0.5
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).tap()
+        // The Form may expose the entire row. Hold the thumb briefly so a slow
+        // simulator observes both touch phases, then require a real state change.
+        let frame = try XCTUnwrap(waitForStableFrame(of: toggle, timeout: 8) {
+            self.app.frame.contains($0)
+        })
+        let x = frame.width > 100 ? 1 - 42 / frame.width : 0.5
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).press(forDuration: 0.2)
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
         wait(for: [enabled], timeout: 5)
     }
@@ -166,13 +161,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertAbsent(app.staticTexts["United Airlines 767 returns to Newark after Bluetooth name sparks alert"])
 
         tapPost(migrationResult)
-        let browser = assertFullyContained(browserView, in: app, timeout: 8)
-        XCTAssertTrue(
-            browser.staticTexts["Swift 6.2 Migration Guide"].waitForExistence(timeout: 8),
-            "Expected the exact article fixture for the search-only post to load"
-        )
+        assertFullyContained(browserView, in: app, timeout: 8)
         collapseCommentsByTappingTitle()
-        assertHasVisibleIntersection(app.staticTexts["Swift 6.2 Migration Guide"], in: browser)
+        assertFixtureArticleLoaded(text: "Swift 6.2 Migration Guide")
     }
 
     func testCategoryMenuUsesMockedFeeds() throws {
@@ -218,22 +209,26 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         let loginFailure = assertFullyContained(app.alerts["Login Failed"], in: app)
         assertHittable(loginFailure.buttons["OK"]).tap()
-        waitForFrameToSettle(password, timeout: 2)
+        waitForNonExistence(loginFailure, timeout: 8)
 
-        assertHittable(password).tap()
+        // Re-enter through the same Next action as the first attempt. The alert
+        // can restore focus before the secure field accepts direct taps.
+        XCTAssertEqual(assertHittable(username).value as? String, "ui-user")
+        username.tap()
+        username.typeText("\n")
         password.typeText("password\n")
         let accountButton = app.buttons[AccessibilityIdentifier.Settings.account]
         expectation(
             for: NSPredicate(format: "label == %@", "Logged in as ui-user"),
             evaluatedWith: accountButton
         )
-        waitForExpectations(timeout: 5)
+        waitForExpectations(timeout: 12)
     }
 }
 
 extension HackersUITestCase {
     // Safari runs outside the app and cannot use its in-process WebKit fixtures.
-    func launchSafariArticle(route: UITestLaunchConfiguration.Route = .feed, longThread: Bool = false) throws {
+    func launchSafariArticle(route: UITestLaunchConfiguration.Route = .feed, longThread: Bool = false, reader: Bool = false) throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let server = try NWListener(using: parameters)
@@ -242,25 +237,36 @@ extension HackersUITestCase {
             if case .ready = state { ready.fulfill() }
         }
         let paragraph = "<p>Swift brings improvements to concurrency, performance and everyday programming.</p>"
-        let html = "<article><h1>Swift 6.2 Released</h1>" + String(repeating: paragraph, count: 20) + "</article>"
+        let html = """
+        <!doctype html><html lang="en"><head><title>Swift 6.2 Released</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body><nav><button>Fixture site menu</button></nav><article><h1>Swift 6.2 Released</h1>
+        \(String(repeating: paragraph, count: 20))</article></body></html>
+        """
         let headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\n"
         let response = Data((headers + "Cache-Control: no-store\r\nConnection: close\r\n\r\n" + html).utf8)
         server.newConnectionHandler = { connection in
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { data, _, _, error in
                 guard data != nil, error == nil else { return connection.cancel() }
-                connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+                print("Safari fixture received request")
+                connection.send(content: response, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { error in
+                    if let error { print("Safari fixture send failed: \(error)") }
+                })
             }
         }
         server.start(queue: .global())
         wait(for: [ready], timeout: 5)
         addTeardownBlock { server.cancel() }
         let port = try XCTUnwrap(server.port)
-        launchApp(configuration: UITestLaunchConfiguration(browserMode: .inAppBrowser, route: route),
-                  safariPort: port.rawValue, longThread: longThread)
+        launchApp(
+            configuration: UITestLaunchConfiguration(browserMode: .inAppBrowser, route: route, safariReaderMode: reader),
+            safariPort: port.rawValue,
+            longThread: longThread
+        )
     }
 
-    func dismissSafariArticle(afterLoading: () -> Void = {}) throws {
+    func dismissSafariArticle(reader: Bool = false, afterLoading: () -> Void = {}) throws {
         // On Duo's vertical toolbar the same X is exposed as Cancel.
         let close = app.buttons.matching(NSPredicate(
             format: "identifier == 'CancelBarItemButton' OR label == 'Done' OR label == 'Close'"
@@ -277,7 +283,15 @@ extension HackersUITestCase {
         let article = app.webViews.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "Swift brings improvements to concurrency")
         ).firstMatch
-        XCTAssertTrue(article.waitForExistence(timeout: 30), "Safari did not load the local article")
+        XCTAssertTrue(article.waitForExistence(timeout: 45), "Safari did not load the local article")
+        let navigation = app.webViews.buttons["Fixture site menu"]
+        if reader {
+            // Reader strips interactive controls but can preserve plain navigation text.
+            XCTAssertTrue(navigation.waitForNonExistence(timeout: 30))
+        } else {
+            XCTAssertTrue(navigation.waitForExistence(timeout: 45))
+        }
+        assertHasVisibleIntersection(article, in: app)
         afterLoading()
         let viewport = app.frame
         let frame = try XCTUnwrap(waitForStableFrame(of: close, timeout: 20) {

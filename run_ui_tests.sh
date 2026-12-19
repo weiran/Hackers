@@ -153,10 +153,19 @@ COMMAND=(
   -project Hackers.xcodeproj
   -scheme Hackers
   -destination "$TEST_DESTINATION"
+  -parallel-testing-enabled NO
   -resultBundlePath "$RESULT_BUNDLE_PATH"
 )
 
 COMMAND+=("${TEST_SELECTION[@]}")
+
+{
+  xcodebuild -version
+  echo "Mode: $MODE. Functional fixtures with per-test overrides. Safari uses loopback."
+  git rev-parse HEAD
+  printf '%q ' "${COMMAND[@]}"
+  printf '\n'
+} | tee "${RESULT_BUNDLE_PATH%.xcresult}.txt"
 
 "${COMMAND[@]}"
 

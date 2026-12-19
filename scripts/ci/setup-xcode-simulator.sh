@@ -66,7 +66,7 @@ run_with_timeout() {
   (
     sleep "$seconds"
     kill -TERM "$pid" 2>/dev/null || true
-  ) &
+  ) >/dev/null 2>&1 &
   local watchdog=$!
 
   local status=0
@@ -224,10 +224,16 @@ if [[ -z "$DEVICE_UDID" ]]; then
   DEVICE_UDID="$(xcrun simctl create "$DEVICE_NAME" "$DEVICE_TYPE_ID" "$RUNTIME_ID")"
 fi
 
-xcrun simctl boot "$DEVICE_UDID" || true
-if ! run_with_timeout 180 xcrun simctl bootstatus "$DEVICE_UDID" -b; then
-  echo "Simulator did not report a completed boot within the timeout; continuing with xcodebuild-managed boot."
-fi
+# bootstatus -b starts a stopped device and waits for the system UI. A
+# simulator that missed this deadline must fail setup, not the first UI test.
+echo "Preparing $DEVICE_NAME ($DEVICE_UDID), $RUNTIME_ID"
+mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
+{
+  sysctl hw.ncpu hw.memsize
+  df -h .
+  run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b
+  run_with_timeout 30 xcrun simctl io "$DEVICE_UDID" screenshot --type=png "${DIAGNOSTICS_PATH%.txt}-boot.png"
+} 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
 
 if [[ -n "${GITHUB_ENV:-}" ]]; then
   echo "CI_DEVICE_UDID=$DEVICE_UDID" >> "$GITHUB_ENV"

@@ -14,6 +14,7 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
         case readPostIDs = "HACKERS_UI_READ_POST_IDS"
         case dimReadPosts = "HACKERS_UI_DIM_READ_POSTS"
         case showThumbnails = "HACKERS_UI_SHOW_THUMBNAILS"
+        case safariReaderMode = "HACKERS_UI_SAFARI_READER_MODE"
         case authenticated = "HACKERS_UI_AUTHENTICATED"
         case commentingEnabled = "HACKERS_UI_COMMENTING_ENABLED"
         case failFirstCommentLoad = "HACKERS_UI_FAIL_FIRST_COMMENT_LOAD"
@@ -83,6 +84,7 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
     public let readPostIDs: Set<Int>
     public let dimReadPosts: Bool
     public let showThumbnails: Bool
+    public let safariReaderMode: Bool
     public let authenticated: Bool
     public let commentingEnabled: Bool
     public let failFirstCommentLoad: Bool
@@ -97,6 +99,7 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
         readPostIDs: Set<Int> = [],
         dimReadPosts: Bool = true,
         showThumbnails: Bool = false,
+        safariReaderMode: Bool = false,
         authenticated: Bool = false,
         commentingEnabled: Bool = false,
         failFirstCommentLoad: Bool = false,
@@ -110,6 +113,7 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
         self.readPostIDs = readPostIDs
         self.dimReadPosts = dimReadPosts
         self.showThumbnails = showThumbnails
+        self.safariReaderMode = safariReaderMode
         self.authenticated = authenticated
         self.commentingEnabled = commentingEnabled
         self.failFirstCommentLoad = failFirstCommentLoad
@@ -127,6 +131,7 @@ extension UITestLaunchConfiguration {
             EnvironmentKey.mediaPlayback.rawValue: mediaPlayback.rawValue,
             EnvironmentKey.dimReadPosts.rawValue: dimReadPosts ? "1" : "0",
             EnvironmentKey.showThumbnails.rawValue: showThumbnails ? "1" : "0",
+            EnvironmentKey.safariReaderMode.rawValue: safariReaderMode ? "1" : "0",
             EnvironmentKey.authenticated.rawValue: authenticated ? "1" : "0",
             EnvironmentKey.commentingEnabled.rawValue: commentingEnabled ? "1" : "0",
             EnvironmentKey.failFirstCommentLoad.rawValue: failFirstCommentLoad ? "1" : "0",
@@ -188,11 +193,13 @@ extension UITestLaunchConfiguration {
         let readPostIDsKey = EnvironmentKey.readPostIDs.rawValue
         let dimReadPostsKey = EnvironmentKey.dimReadPosts.rawValue
         let showThumbnailsKey = EnvironmentKey.showThumbnails.rawValue
+        let safariReaderModeKey = EnvironmentKey.safariReaderMode.rawValue
         let authenticatedKey = EnvironmentKey.authenticated.rawValue
         let commentingEnabledKey = EnvironmentKey.commentingEnabled.rawValue
         let readPostIDs = try positiveIntegerSet(environment[readPostIDsKey], key: readPostIDsKey)
         let dimReadPosts = try boolean(environment[dimReadPostsKey], key: dimReadPostsKey) ?? true
         let showThumbnails = try boolean(environment[showThumbnailsKey], key: showThumbnailsKey) ?? false
+        let safariReaderMode = try boolean(environment[safariReaderModeKey], key: safariReaderModeKey) ?? false
         let authenticated = try boolean(environment[authenticatedKey], key: authenticatedKey) ?? false
         let commentingEnabled = try boolean(environment[commentingEnabledKey], key: commentingEnabledKey) ?? false
 
@@ -205,6 +212,7 @@ extension UITestLaunchConfiguration {
             readPostIDs: readPostIDs,
             dimReadPosts: dimReadPosts,
             showThumbnails: showThumbnails,
+            safariReaderMode: safariReaderMode,
             authenticated: authenticated,
             commentingEnabled: commentingEnabled,
             failFirstCommentLoad: try boolean(environment[failFirstKey], key: failFirstKey) ?? false,
