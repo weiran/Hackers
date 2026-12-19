@@ -128,11 +128,7 @@ struct CommentsContentView: View {
                     // Observe the requested ID in the new layout, not just its size.
                     .onScrollGeometryChange(for: Int?.self, of: { geometry in
                         geometry.contentSize.height > 0 ? pendingThreadID : nil
-                    }, action: { _, id in
-                        guard let id, id == pendingThreadID else { return }
-                        pendingThreadID = nil
-                        scrollToThread(id)
-                    })
+                    }, action: alignPendingThread)
                     .onScrollPhaseChange(trimThreadPadding)
                     .onScrollTargetVisibilityChange(
                         idType: CommentsScrollTarget.self,
@@ -424,7 +420,9 @@ private extension CommentsContentView {
         }
     }
 
-    private func scrollToThread(_ id: Int) {
+    private func alignPendingThread(from _: Int?, to id: Int?) {
+        guard let id, id == pendingThreadID else { return }
+        pendingThreadID = nil
         withAnimation(Self.commentCollapseAnimation) {
             threadPosition.scrollTo(id: CommentsScrollTarget.comment(id), anchor: .commentTop)
         }
