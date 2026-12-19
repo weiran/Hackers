@@ -90,23 +90,34 @@ case "$MODE" in
   smoke)
     SELECTED_TESTS=("${SMOKE_TESTS[@]}")
     ;;
+  single)
+    if [[ $# -ne 2 ]]; then
+      echo "Usage: $0 single ClassName/testMethod" >&2
+      exit 2
+    fi
+    SELECTED_TESTS=("$2")
+    ;;
   full|--full)
     MODE=full
     SELECTED_TESTS=("${FULL_TESTS[@]}")
     ;;
   *)
-    echo "Unknown UI test mode: $MODE (expected smoke or full)" >&2
+    echo "Unknown UI test mode: $MODE (expected smoke, full or single)" >&2
     exit 2
     ;;
 esac
 
-/usr/bin/python3 - "${FUNCTIONAL_TEST_SOURCES[@]}" -- "${FULL_TESTS[@]}" <<'PY'
+/usr/bin/python3 - "${FUNCTIONAL_TEST_SOURCES[@]}" -- "${FULL_TESTS[@]}" -- "${SELECTED_TESTS[@]}" <<'PY'
 import re
 import sys
 
 separator = sys.argv.index("--")
 source_paths = sys.argv[1:separator]
-manifest = sys.argv[separator + 1:]
+end = sys.argv.index("--", separator + 1)
+manifest = sys.argv[separator + 1:end]
+selected = sys.argv[end + 1:]
+if not selected or len(selected) != len(set(selected)) or not set(selected).issubset(manifest):
+    raise SystemExit(f"Invalid or duplicate functional UI test selection: {selected!r}")
 discovered = []
 
 for source_path in source_paths:
@@ -142,11 +153,15 @@ for test_identifier in "${SELECTED_TESTS[@]}"; do
   EXPECTED_IDENTIFIERS+=("$test_identifier()")
 done
 
-RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/Hackers-UITests.xcresult}"
+if [[ "$MODE" == "single" ]]; then
+  RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/${2//\//-}.xcresult}"
+else
+  RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/Hackers-UITests.xcresult}"
+fi
 rm -rf "$RESULT_BUNDLE_PATH"
 mkdir -p "$(dirname "$RESULT_BUNDLE_PATH")"
 
-ACTION=test
+ACTION="test"
 if [[ "${CI_UI_TESTS_BUILT:-0}" == "1" ]]; then
   ACTION=test-without-building
 fi
@@ -156,6 +171,9 @@ COMMAND=(
   -scheme Hackers
   -destination "$TEST_DESTINATION"
   -parallel-testing-enabled NO
+  -test-timeouts-enabled YES
+  -default-test-execution-time-allowance 300
+  -maximum-test-execution-time-allowance 300
   -resultBundlePath "$RESULT_BUNDLE_PATH"
 )
 
@@ -208,5 +226,8 @@ if sorted(identifiers) != sorted(expected):
         f"unexpected: {unexpected!r}; got: {identifiers!r}"
     )
 
-print(f"Verified {len(identifiers)} {mode} UI test case(s) in the result bundle.")
+if mode == "single":
+    print(f"Verified {identifiers[0]} passed exactly once.")
+else:
+    print(f"Verified {len(identifiers)} {mode} UI test case(s) in the result bundle.")
 ' "$MODE" "${EXPECTED_IDENTIFIERS[@]}"
