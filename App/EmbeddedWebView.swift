@@ -272,19 +272,19 @@ private final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        updateState()
+        updateState("started")
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        updateState()
+        updateState("committed")
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        updateState()
+        updateState("finished")
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        updateState()
+        updateState("failed: \(error)")
     }
 
     func webView(
@@ -292,10 +292,19 @@ private final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate {
         didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: Error
     ) {
-        updateState()
+        updateState("provisional failure: \(error)")
     }
 
-    private func updateState() {
+    #if DEBUG
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if UITestingBootstrap.isEnabled { print("Fixture content process terminated") }
+    }
+    #endif
+
+    private func updateState(_ event: @autoclosure () -> String) {
+        #if DEBUG
+        if UITestingBootstrap.isEnabled { print("Fixture navigation \(event())") }
+        #endif
         Task { @MainActor [weak controller] in
             controller?.updateState()
         }

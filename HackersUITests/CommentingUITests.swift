@@ -227,7 +227,10 @@ final class CommentingUITests: HackersUITestCase {
             "The collapsed preview should show the first draft line"
         )
 
-        composerCollapsed.tap()
+        // The keyboard dismissal moves the preview back to the bottom of the screen.
+        let preview = assertHittable(composerCollapsed)
+        XCTAssertNotNil(waitForStableFrame(of: preview, timeout: 10) { _ in true })
+        preview.press(forDuration: 0.2)
         let reopened = assertHittable(composerEditor)
         let draftValue = reopened.value as? String ?? ""
         XCTAssertTrue(

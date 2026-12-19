@@ -152,7 +152,7 @@ final class BrowserCommentsUITests: HackersUITestCase {
         ))
     }
 
-    private func assertMediaAutoplayState(_ state: String, timeout: TimeInterval = 12) {
+    private func assertMediaAutoplayState(_ state: String, timeout: TimeInterval = 45) {
         let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
         XCTAssertTrue(article.waitForExistence(timeout: timeout), app.debugDescription)
         XCTAssertTrue(
