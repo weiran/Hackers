@@ -8,6 +8,26 @@
 import Foundation
 
 extension CommentHTMLParser {
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    /// HN leaves URLs in submission bodies as plain text. Detect them after decoding
+    /// entities so the ranges refer to the displayed characters, not the HTML.
+    public static func parseSubmissionText(_ html: String) -> AttributedString {
+        var result = parseHTMLText(html)
+        guard let linkDetector else { return result }
+        let text = String(result.characters)
+        for match in linkDetector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let url = match.url, let scheme = url.scheme?.lowercased(),
+                  scheme == "https" || scheme == "http",
+                  let range = Range(match.range, in: result),
+                  result[range].runs.allSatisfy({
+                      $0.link == nil && $0.inlinePresentationIntent?.contains(.code) != true
+                  }) else { continue }
+            result[range].link = url
+        }
+        return result
+    }
+
     /// Processes HTML content to extract paragraphs and links with proper formatting
     static func processHTMLContent(_ html: String) -> AttributedString {
         let workingHTML = html
