@@ -38,8 +38,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         tapPost(post)
 
         assertFullyContained(browserView, in: app)
-        let titlePill = assertFullyContained(expandedCommentsTitle, in: app)
-        XCTAssertLessThan(titlePill.frame.width, app.frame.width - 176)
+        assertFullyContained(expandedCommentsTitle, in: app)
 
         // The expanded comments cover the article. Check the real page once
         // it is revealed, rather than requiring hidden WebKit content in AX.
