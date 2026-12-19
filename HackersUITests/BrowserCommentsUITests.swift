@@ -102,21 +102,17 @@ final class BrowserCommentsUITests: HackersUITestCase {
     }
 
     func testCustomBrowserCommentsSheetCollapsedPreview() throws {
-        launchApp(linkBrowserMode: .customBrowser)
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .customBrowser,
+            route: .story(postID: longCommentsPostID, presentation: .collapsedBrowser)
+        ))
 
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        let browser = assertFullyContained(browserView, in: app)
-        assertFixtureArticleLoaded()
-
-        collapseCommentsByTappingTitle()
-        assertHasVisibleIntersection(
-            app.staticTexts["A focused read with the story, context, and conversation kept in one place."],
-            in: browser
-        )
-        assertHasVisibleIntersection(app.staticTexts["366 comments"].firstMatch, in: collapsedCommentsHeader)
-        assertHasVisibleIntersection(app.staticTexts["675"].firstMatch, in: collapsedCommentsHeader)
+        assertHasVisibleIntersection(browserView, in: app)
+        assertFixtureArticleLoaded(text: "Cloudflare Turnstile requiring fingerprintable WebGL")
+        let header = assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
+        waitForFrameMinY(of: header, greaterThan: app.frame.midY, timeout: 5)
+        assertHasVisibleIntersection(header.staticTexts["366 comments"], in: header)
+        assertHasVisibleIntersection(header.staticTexts["675"], in: header)
     }
 
     private func launchMediaAutoplayFixture(presentation: PostLinkPresentation) {

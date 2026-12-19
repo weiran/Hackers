@@ -25,7 +25,6 @@ class HackersUITestCase: XCTestCase {
 
     func launchApp(configuration: UITestLaunchConfiguration, safariPort: UInt16? = nil, longThread: Bool = false) {
         app = XCUIApplication(bundleIdentifier: "com.weiranzhang.Hackers")
-        app.terminate()
         for (key, value) in configuration.environment {
             app.launchEnvironment[key] = value
         }
@@ -78,9 +77,18 @@ class HackersUITestCase: XCTestCase {
         if !expandedCommentsTitle.isHittable {
             commentsList.swipeUp()
         }
-        let title = assertHasVisibleIntersection(expandedCommentsTitle, in: app)
-        let frame = title.frame
+        // The glass title is visible before XCTest reports a hit point.
+        // Use its settled frame and confirm that the sheet actually moved.
+        let viewport = app.frame
+        guard let frame = waitForStableFrame(of: expandedCommentsTitle, timeout: 8, condition: {
+            viewport.contains($0)
+        }) else {
+            addVisibilityFailureDiagnostics(for: expandedCommentsTitle, in: app)
+            return XCTFail("Expected the expanded comments title to settle")
+        }
         tapAbsolutePoint(x: frame.maxX - 12, y: frame.midY)
+        // Both headers can remain in the accessibility tree during the transition.
+        waitForFrameMinY(of: commentsSheetHandle, greaterThan: viewport.midY, timeout: 8)
         assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
     }
 

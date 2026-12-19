@@ -25,6 +25,7 @@ case "${1:-}" in
       BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
       BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
       BrowserCommentsUITests/testCustomBrowserCommentsSheetCollapsedPreview
+      BrowserCommentsUITests/testCustomBrowserTitlePillTapCollapsesExpandedComments
       BrowserCommentsUITests/testCustomBrowserExpandedCommentPreservesScrollPosition
       BrowserCommentsUITests/testBrowserControlsAdaptToVerticalBar
     ) ;;
