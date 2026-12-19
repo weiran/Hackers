@@ -17,6 +17,10 @@ SMOKE_TESTS=(
   FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
   FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
   FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
+  NavigationAndCommentsUITests/testSwipingCommentRowCollapsesThread
+  NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
+  NavigationAndCommentsUITests/testSwipingNearEndAlignsCollapsedThread
+  CommentingUITests/testDraftPersistsAcrossCollapseAndReopen
 )
 
 FULL_TESTS=(

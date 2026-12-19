@@ -92,7 +92,7 @@ Do not use `swift test` as the project validation command. Packages target iOS a
 
 ## UI Tests And Screenshots
 
-PR validation includes a small UI smoke suite:
+PR smoke tests cover feed launch, browser settings, Reader, draft reopening and thread collapse. Run them with
 
 ```bash
 ./run_ui_tests.sh smoke
@@ -187,7 +187,7 @@ Some existing warnings are non-blocking; do not expand unrelated lint cleanup in
 
 Build, module, UI and release jobs use the arm64 `xcode-27` image. Lint uses `macos-26` independently. UI jobs build for testing before booting the simulator, then run the built tests on that same device. A failed boot fails setup. Check the boot log in the job artifacts before diagnosing an app launch failure.
 
-UI jobs run one simulator with no test retries. Smoke and full runs retain logs, the exact command, commit, destination and result bundle for 14 days. The UI step has its own deadline so the job can upload partial evidence after a timeout. To verify repeatability, dispatch Nightly on the branch more than once and compare separate first attempts at the same commit. Count jobs that never acquired a runner separately.
+UI jobs run one simulator with no test retries. Smoke and full runs retain logs, the exact command, commit, destination and result bundle for 14 days. The UI step has its own deadline so the job can upload partial evidence after a timeout. Diagnose failures with focused tests. For release verification, compare independent first attempts on the same commit only after the first run passes. Count jobs that never acquired a runner separately.
 
 Primary workflows:
 

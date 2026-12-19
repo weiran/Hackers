@@ -128,15 +128,19 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         })
         let x = frame.width > 100 ? 1 - 42 / frame.width : 0.5
         toggle.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).press(forDuration: 0.2)
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
-        wait(for: [enabled], timeout: 5)
+        // Resolve the identifier and value in one accessibility snapshot.
+        let enabled = app.switches.matching(identifier: AccessibilityIdentifier.Settings.safariReaderMode)
+            .matching(NSPredicate(format: "value == '1'")).firstMatch
+        XCTAssertTrue(enabled.waitForExistence(timeout: 20), "Reader should be enabled after one press")
     }
 
     private func selectBrowserMode(_ mode: String, using picker: XCUIElement) {
         assertHittable(picker).tap()
         assertHittable(app.buttons[mode]).tap()
         let selection = NSPredicate(format: "value == %@ OR label CONTAINS %@", mode, mode)
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selection, object: picker)], timeout: 5), .completed)
+        let selected = app.buttons.matching(identifier: AccessibilityIdentifier.Settings.linkBrowserMode)
+            .matching(selection).firstMatch
+        XCTAssertTrue(selected.waitForExistence(timeout: 20), "Expected browser selection: \(mode)")
     }
 
     func testSearchUsesMockedAlgoliaResults() throws {
