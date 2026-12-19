@@ -8,25 +8,36 @@ case "${1:-}" in
     cases=(
       CommentingUITests/testReplyShowsTargetUsernameAndFocusedEditor
       CommentingUITests/testDraftPersistsAcrossCollapseAndReopen
-      CommentingUITests/testPostingFlowWithSuccessFixture
+      FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
+    ) ;;
+  posting)
+    cases=(
       CommentingUITests/testCustomBrowserComposerRemainsAboveKeyboard
       CommentingUITests/testDelayedPostingLocksControlsThenDismissesKeyboard
+      CommentingUITests/testPostingFlowWithSuccessFixture
     ) ;;
-  navigation)
+  swipes)
     cases=(
       NavigationAndCommentsUITests/testSwipingCommentRowCollapsesThread
       NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
       NavigationAndCommentsUITests/testSwipingNearEndAlignsCollapsedThread
+    ) ;;
+  navigation)
+    cases=(
       NavigationAndCommentsUITests/testArticleBackRestoresScrolledComments
       NavigationAndCommentsUITests/testFeedArticleBackReturnsToTopAfterViewingAnotherThread
+      NavigationAndCommentsUITests/testLaunchesDirectCollapsedStoryRoute
     ) ;;
-  browser)
+  media)
     cases=(
       BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
       BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
+      BrowserCommentsUITests/testCustomBrowserExpandedCommentPreservesScrollPosition
+    ) ;;
+  browser)
+    cases=(
       BrowserCommentsUITests/testCustomBrowserCommentsSheetCollapsedPreview
       BrowserCommentsUITests/testCustomBrowserTitlePillTapCollapsesExpandedComments
-      BrowserCommentsUITests/testCustomBrowserExpandedCommentPreservesScrollPosition
       BrowserCommentsUITests/testBrowserControlsAdaptToVerticalBar
     ) ;;
   feed)
@@ -34,10 +45,8 @@ case "${1:-}" in
       FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
       FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
       FeedAndSettingsUITests/testLoginFailureAndSuccessUseMockedAuthentication
-      FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
-      NavigationAndCommentsUITests/testLaunchesDirectCollapsedStoryRoute
     ) ;;
-  *) echo "Choose comments, navigation, browser, feed or single" >&2; exit 2 ;;
+  *) echo "Unknown focused UI group: ${1:-}" >&2; exit 2 ;;
 esac
 
 failed=0

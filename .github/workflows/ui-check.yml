@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(inputs.test && '["single"]' || '["comments","navigation","browser","feed"]') }}
+        group: ${{ fromJSON(inputs.test && '["single"]' || '["comments","posting","swipes","navigation","media","browser","feed"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build UI tests and boot simulator
