@@ -5,7 +5,9 @@ import Shared
 import SwiftUI
 
 final class UITestSettingsUseCase: SettingsUseCase, @unchecked Sendable {
-    var safariReaderMode = false
+    var safariReaderMode: Bool {
+        didSet { print("UI fixture Reader setting changed to \(safariReaderMode)") }
+    }
     var linkBrowserMode: LinkBrowserMode
     var showThumbnails: Bool
     var rememberFeedCategory = false
@@ -22,6 +24,7 @@ final class UITestSettingsUseCase: SettingsUseCase, @unchecked Sendable {
         }
         linkBrowserMode = configuration.browserMode
         showThumbnails = configuration.showThumbnails
+        safariReaderMode = configuration.safariReaderMode
         dimReadPosts = configuration.dimReadPosts
     }
 

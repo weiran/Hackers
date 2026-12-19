@@ -17,13 +17,13 @@ concurrency:
 
 env:
   CI_DEVICE_NAME: iPhone 17 Pro
-  CI_IOS_RUNTIME_VERSION: "27.0"
-  XCODE_VERSION_FILE: .github/xcode-version
+  CI_IOS_RUNTIME_VERSION: "27.2"
+  CI_XCODE_VERSION: "27.2"
 
 jobs:
   lint:
     name: lint
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,17 +106,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Prepare Xcode and simulator
-        run: scripts/ci/setup-xcode-simulator.sh
+      - name: Build UI tests and boot simulator
+        run: scripts/ci/setup-xcode-simulator.sh --prepare-ui-tests
 
       - name: Run UI smoke tests
+        timeout-minutes: 32
         run: |
           set -o pipefail
           mkdir -p artifacts/logs
           ./run_ui_tests.sh smoke 2>&1 | tee artifacts/logs/ui-smoke.log
 
-      - name: Upload failure diagnostics
-        if: failure()
+      - name: Upload smoke results
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-smoke-diagnostics

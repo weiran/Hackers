@@ -83,14 +83,21 @@ class HackersUITestCase: XCTestCase {
         assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
     }
 
-    func assertFixtureArticleLoaded(timeout: TimeInterval = 8) {
+    func assertFixtureArticleLoaded(
+        text: String = "A focused read with the story, context, and conversation kept in one place.",
+        timeout: TimeInterval = 45,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        // A WKWebView exists before its content process renders the document.
         let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
-        XCTAssertTrue(article.waitForExistence(timeout: timeout), "Expected the fixture article web view to load")
-        XCTAssertTrue(
-            article.staticTexts["A focused read with the story, context, and conversation kept in one place."]
-                .waitForExistence(timeout: timeout),
-            "Expected fixture article content in the accessibility hierarchy"
-        )
+        let content = article.staticTexts[text]
+        guard content.waitForExistence(timeout: timeout) else {
+            addVisibilityFailureDiagnostics(for: content, in: article)
+            XCTFail("Fixture article did not render: \(text)", file: file, line: line)
+            return
+        }
+        assertHasVisibleIntersection(content, in: article, file: file, line: line)
     }
 
     func tapAbsolutePoint(x absoluteX: CGFloat, y absoluteY: CGFloat) {

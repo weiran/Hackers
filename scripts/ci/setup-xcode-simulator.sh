@@ -10,9 +10,10 @@ export DEVICE_NAME
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/ci/setup-xcode-simulator.sh [--boot-simulator|--xcode-only] [--download-ios-platform]
+Usage: scripts/ci/setup-xcode-simulator.sh [--boot-simulator|--prepare-ui-tests|--xcode-only] [--download-ios-platform]
 
   --boot-simulator        Select Xcode, verify an iOS runtime, and boot CI_DEVICE_NAME.
+  --prepare-ui-tests      Build UI tests before starting the simulator.
   --xcode-only            Select Xcode and run first launch setup only.
   --download-ios-platform Download the iOS platform if no runtime is installed.
 USAGE
@@ -22,6 +23,9 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --boot-simulator)
       MODE="boot-simulator"
+      ;;
+    --prepare-ui-tests)
+      MODE="prepare-ui-tests"
       ;;
     --xcode-only)
       MODE="xcode-only"
@@ -66,7 +70,7 @@ run_with_timeout() {
   (
     sleep "$seconds"
     kill -TERM "$pid" 2>/dev/null || true
-  ) &
+  ) >/dev/null 2>&1 &
   local watchdog=$!
 
   local status=0
@@ -81,16 +85,21 @@ run_with_timeout() {
   return "$status"
 }
 
-has_available_ios_runtime() {
+# Standard and Duo-only runtimes can report the same OS version.
+select_ios_runtime() {
   xcrun simctl list runtimes -j | ruby -rjson -e '
     sdk_version = Gem::Version.new(ENV.fetch("IOS_SIMULATOR_RUNTIME_VERSION"))
     sdk_release = sdk_version.segments.first(2)
     runtimes = JSON.parse(STDIN.read).fetch("runtimes", [])
-    exit(runtimes.any? { |runtime|
+    device = ENV.fetch("DEVICE_NAME")
+    ios = runtimes.select { |runtime|
       runtime["platform"] == "iOS" &&
         runtime["isAvailable"] != false &&
-        (Gem::Version.new(runtime.fetch("version")).segments.first(2) <=> sdk_release) == 0
-    } ? 0 : 1)
+        Gem::Version.new(runtime.fetch("version")).segments.first(2) == sdk_release &&
+        runtime.fetch("supportedDeviceTypes", []).any? { |type| type["name"] == device }
+    }
+    abort("No iOS #{sdk_version} simulator runtime supports #{device}") if ios.empty?
+    puts ios.sort_by { |runtime| Gem::Version.new(runtime.fetch("version")) }.last.fetch("identifier")
   '
 }
 
@@ -172,33 +181,20 @@ export IOS_SIMULATOR_SDK_VERSION
 IOS_SIMULATOR_RUNTIME_VERSION="${CI_IOS_RUNTIME_VERSION:-$IOS_SIMULATOR_SDK_VERSION}"
 export IOS_SIMULATOR_RUNTIME_VERSION
 
-if has_available_ios_runtime; then
+if RUNTIME_ID="$(select_ios_runtime)"; then
   echo "An iOS $IOS_SIMULATOR_RUNTIME_VERSION simulator runtime is already installed (SDK $IOS_SIMULATOR_SDK_VERSION)."
 else
   if [[ "$DOWNLOAD_IOS_PLATFORM" == "1" ]]; then
     echo "No iOS $IOS_SIMULATOR_RUNTIME_VERSION simulator runtime found; downloading iOS platform."
     run_with_timeout 900 xcodebuild -downloadPlatform iOS
+    RUNTIME_ID="$(select_ios_runtime)"
   else
-    echo "No iOS $IOS_SIMULATOR_RUNTIME_VERSION simulator runtime found on this runner image." >&2
+    echo "No compatible iOS $IOS_SIMULATOR_RUNTIME_VERSION runtime for $DEVICE_NAME on this runner image." >&2
     echo "Set CI_DOWNLOAD_IOS_PLATFORM=1 or pass --download-ios-platform to allow an on-runner download." >&2
     exit 1
   fi
 fi
 
-RUNTIME_ID="$(
-  xcrun simctl list runtimes -j | ruby -rjson -e '
-    sdk_version = Gem::Version.new(ENV.fetch("IOS_SIMULATOR_RUNTIME_VERSION"))
-    sdk_release = sdk_version.segments.first(2)
-    runtimes = JSON.parse(STDIN.read).fetch("runtimes", [])
-    ios = runtimes.select { |runtime|
-      runtime["platform"] == "iOS" &&
-        runtime["isAvailable"] != false &&
-        (Gem::Version.new(runtime.fetch("version")).segments.first(2) <=> sdk_release) == 0
-    }
-    abort("No iOS #{sdk_version} simulator runtime found") if ios.empty?
-    puts ios.sort_by { |runtime| Gem::Version.new(runtime.fetch("version")) }.last.fetch("identifier")
-  '
-)"
 export RUNTIME_ID
 
 DEVICE_TYPE_ID="$(
@@ -224,12 +220,28 @@ if [[ -z "$DEVICE_UDID" ]]; then
   DEVICE_UDID="$(xcrun simctl create "$DEVICE_NAME" "$DEVICE_TYPE_ID" "$RUNTIME_ID")"
 fi
 
-xcrun simctl boot "$DEVICE_UDID" || true
-if ! run_with_timeout 180 xcrun simctl bootstatus "$DEVICE_UDID" -b; then
-  echo "Simulator did not report a completed boot within the timeout; continuing with xcodebuild-managed boot."
+# Keep the compiler and a cold simulator from competing for runner memory.
+if [[ "$MODE" == "prepare-ui-tests" ]]; then
+  mkdir -p artifacts/logs
+  xcodebuild build-for-testing -project Hackers.xcodeproj -scheme Hackers \
+    -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+    -only-testing:HackersUITests 2>&1 | tee artifacts/logs/build-ui-tests.log
 fi
 
+# bootstatus -b starts a stopped device and waits for the system UI. A
+# simulator that missed this deadline must fail setup, not the first UI test.
+echo "Preparing $DEVICE_NAME ($DEVICE_UDID), $RUNTIME_ID"
+mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
+{
+  sysctl hw.ncpu hw.memsize
+  df -h .
+  run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
+} 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
+
 if [[ -n "${GITHUB_ENV:-}" ]]; then
+  if [[ "$MODE" == "prepare-ui-tests" ]]; then
+    echo "CI_UI_TESTS_BUILT=1" >> "$GITHUB_ENV"
+  fi
   echo "CI_DEVICE_UDID=$DEVICE_UDID" >> "$GITHUB_ENV"
   echo "CI_DESTINATION=platform=iOS Simulator,id=$DEVICE_UDID" >> "$GITHUB_ENV"
 fi

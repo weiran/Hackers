@@ -70,8 +70,7 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         if #available(iOS 27.3, *) {
             try dismissSafariArticle()
         } else {
-            let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
-            assertHasVisibleIntersection(article.staticTexts["Cloudflare Turnstile requiring fingerprintable WebGL"], in: article)
+            assertFixtureArticleLoaded(text: "Cloudflare Turnstile requiring fingerprintable WebGL")
             tapNativeBack()
         }
 
@@ -96,8 +95,7 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         if #available(iOS 27.3, *) {
             try dismissSafariArticle()
         } else {
-            let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
-            assertHasVisibleIntersection(article.staticTexts[title], in: article)
+            assertFixtureArticleLoaded(text: title)
             tapNativeBack()
         }
 
@@ -184,8 +182,7 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         ))
 
         assertHasVisibleIntersection(browserView, in: app, timeout: 8)
-        assertHasVisibleIntersection(app.webViews[AccessibilityIdentifier.Browser.fixtureArticle], in: browserView)
-        assertHasVisibleIntersection(app.staticTexts["Swift 6.2 Released"], in: browserView)
+        assertFixtureArticleLoaded(text: "Swift 6.2 Released")
         assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
     }
 

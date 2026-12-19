@@ -27,7 +27,7 @@ If the simulator is missing or stale, compare your environment with the CI setup
 scripts/ci/setup-xcode-simulator.sh
 ```
 
-That script selects/prints Xcode, runs first launch setup, and creates/boots the expected simulator when needed. It uses `.github/xcode-version` unless `CI_XCODE_VERSION` explicitly overrides it. The runtime defaults to the chosen Xcode simulator SDK version; `CI_IOS_RUNTIME_VERSION` selects a different installed runtime explicitly. CI builds with Xcode 27.1 and tests iPhone 17 Pro on iOS 27.0 because the current iOS 27.1 runtime supports only iPhone Duo. CI build and test commands use the selected simulator's UDID so another installed runtime with the same device name cannot be selected accidentally.
+That script selects/prints Xcode, runs first launch setup, and creates/boots the expected simulator when needed. It uses `.github/xcode-version` unless `CI_XCODE_VERSION` explicitly overrides it. The runtime defaults to the chosen Xcode simulator SDK version; `CI_IOS_RUNTIME_VERSION` selects a different installed runtime explicitly. PR and nightly checks use Xcode 27.2 and iOS 27.2 on iPhone 17 Pro. Release builds use the separate 27.1 pin. CI build and test commands use the selected simulator's UDID so another installed runtime with the same device name cannot be selected accidentally.
 
 When multiple Xcode versions are installed locally, run the setup script (or set `DEVELOPER_DIR` to the selected Xcode's Developer directory) before invoking the bare `xcodebuild` commands below.
 
@@ -92,7 +92,7 @@ Do not use `swift test` as the project validation command. Packages target iOS a
 
 ## UI Tests And Screenshots
 
-PR validation includes a small UI smoke suite:
+PR smoke tests cover feed launch, browser settings, Reader, draft reopening and thread collapse. Run them with
 
 ```bash
 ./run_ui_tests.sh smoke
@@ -112,6 +112,7 @@ The typed launch contract is:
 
 * `HACKERS_UI_FIXTURE_PROFILE`: `functional`, `marketing`, or `stress`; defaults to `functional`.
 * `HACKERS_UI_BROWSER_MODE`: `custom` or `inApp`; system-browser automation is unsupported.
+* `HACKERS_UI_SAFARI_READER_MODE`: set to `1` to start with Reader enabled. The settings test starts with Reader off and changes it through the app. Safari article tests serve HTML from the test runner over loopback.
 * `HACKERS_UI_ROUTE`: `feed`, `comments`, or `story`.
 * `HACKERS_UI_POST_ID`: required for `comments` and `story`; rejected for `feed`.
 * `HACKERS_UI_STORY_PRESENTATION`: `collapsedBrowser` or `expandedComments`; accepted only for `story` and defaults to `collapsedBrowser`.
@@ -184,13 +185,15 @@ Some existing warnings are non-blocking; do not expand unrelated lint cleanup in
 
 ## CI
 
-The build, test, UI, and release workflows use GitHub's `xcode-27` arm64 runner image. The image is a public preview and currently supplies Xcode 27 beta 6 with the iOS 27 SDK. Xcode beta 6 reports version `27.0`, so `.github/xcode-version` remains `27.0` and is the single version selector used by the setup script. The App Store submission workflow runs that selector explicitly before Fastlane so uploads use the same Xcode image contract as builds and TestFlight.
+Build, module, UI and release jobs use the arm64 `xcode-27` image. Lint uses `macos-26` independently. UI jobs build for testing before booting the simulator, then run the built tests on that same device. A failed boot fails setup. Check the boot log in the job artifacts before diagnosing an app launch failure.
+
+UI jobs run one simulator with no test retries. Smoke and full runs retain logs, the exact command, commit, destination and result bundle for 14 days. The UI step has its own deadline so the job can upload partial evidence after a timeout. Diagnose failures with focused tests. For release verification, compare independent first attempts on the same commit only after the first run passes. Count jobs that never acquired a runner separately.
 
 Primary workflows:
 
 * `.github/workflows/pr.yml`
   * Runs on PRs and pushes to `master`.
-  * Required jobs: `lint`, `build`, `test`, and `ui smoke`.
+  * Checks: `lint`, `build`, `test`, and `ui smoke`.
 * `.github/workflows/nightly.yml`
   * Runs the full functional UI suite that is too expensive for pull-request validation.
 * `.github/workflows/release-testflight.yml`
