@@ -66,15 +66,20 @@ struct ProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if kind == .posts {
-                Menu("Sort posts", systemImage: "arrow.up.arrow.down") {
-                    Picker("Sort posts", selection: $sort) {
-                        Text("Newest").tag(SearchSort.recent)
-                        Text("Popular").tag(SearchSort.popular)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Sort posts", systemImage: "arrow.up.arrow.down") {
+                        Picker("Sort posts", selection: $sort) {
+                            Text("Newest").tag(SearchSort.recent)
+                            Text("Popular").tag(SearchSort.popular)
+                        }
                     }
                 }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             if let url = URL(string: "https://news.ycombinator.com/user?id=\(username)") {
-                ShareLink(item: url)
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: url)
+                }
             }
         }
     }
