@@ -6,6 +6,8 @@ import SwiftUI
 import UIKit
 
 public struct FeedView<Store: NavigationStoreProtocol>: View {
+    @Environment(SessionService.self) private var session
+    @Environment(\.profileNavigation) private var profileNavigation
     private let navigationStore: Store
     let isSidebar: Bool
     let whatsNewPanel: WhatsNewPanel?
@@ -47,6 +49,13 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                 if !viewModel.hasActiveSearch {
                     ToolbarTitleMenu {
                         postTypeTitleMenu
+                    }
+                }
+                if session.authenticationState == .authenticated, let username = session.username {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("My Profile", systemImage: "person.crop.circle") {
+                            profileNavigation?.showProfile(username, fromFeed: true)
+                        }
                     }
                 }
                 if #available(iOS 27.1, *), isSidebar, UIDevice.current.userInterfaceIdiom == .phone {

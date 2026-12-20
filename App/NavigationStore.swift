@@ -75,7 +75,6 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     func showProfile(_ username: String, fromFeed: Bool) {
         let destination = NavigationDetailDestination.profile(username)
         if fromFeed || detailRoot == nil {
-            showingSettings = false
             selectedPost = nil
             selectedPostId = nil
             showDetailRoot(destination)

@@ -25,6 +25,7 @@ SMOKE_TESTS=(
 
 FULL_TESTS=(
   FeedAndSettingsUITests/testPublicProfiles
+  FeedAndSettingsUITests/testProfileVotesAndBookmarks
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
   FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
   FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference

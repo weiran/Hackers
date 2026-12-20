@@ -7,17 +7,28 @@ import XCTest
 final class FeedAndSettingsUITests: HackersUITestCase {
     func testPublicProfiles() throws {
         launchApp(configuration: .init(authenticated: true))
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton], timeout: 8).tap()
-        assertHittable(app.buttons["My Profile"]).tap()
+        let ownProfile = assertHittable(app.buttons["My Profile"], timeout: 8)
+        attachScreenshot("Feed with profile")
+        ownProfile.tap()
         assertHittable(app.buttons["profile.item.48350598"])
         XCTAssertTrue(app.staticTexts["ui-user"].waitForExistence(timeout: 5))
-        assertHittable(app.buttons["Load More"]).tap()
         assertHittable(app.buttons["profile.item.48345840"])
         attachScreenshot("Own posts")
+        app.swipeDown()
+        assertHittable(app.buttons["Sort posts"]).tap()
+        assertHittable(app.buttons["Popular"]).tap()
+        assertHittable(app.buttons["profile.item.48345840"])
+        waitForNonExistence(app.buttons["profile.item.48350598"], timeout: 5)
+        assertHittable(app.buttons["Sort posts"]).tap()
+        assertHittable(app.buttons["Newest"]).tap()
+        assertHittable(app.buttons["profile.item.48350598"])
         let history = app.segmentedControls["profile.history"]
         assertHittable(history.buttons["Comments"]).tap()
         assertHittable(app.buttons["profile.item.48354415"])
         attachScreenshot("Comment history")
+        assertHittable(app.buttons["profile.story.48354415"]).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)])
+        edgeSwipeBack()
         assertHittable(app.buttons["profile.item.48354415"]).tap()
         let comment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.laterScreenshotCommentID)]
         assertHittable(comment).press(forDuration: 1)
@@ -39,12 +50,38 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
 
         launchApp()
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8).press(forDuration: 1)
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8)
+        XCTAssertFalse(app.buttons["My Profile"].exists)
+        XCTAssertFalse(app.buttons["swiftlang"].exists)
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]).press(forDuration: 1)
         assertHittable(app.buttons["View Profile"])
         attachScreenshot("Feed menu")
         app.buttons["View Profile"].tap()
         XCTAssertTrue(app.staticTexts["swiftlang"].waitForExistence(timeout: 5))
         assertHittable(app.buttons["profile.item.48350598"])
+    }
+
+    func testProfileVotesAndBookmarks() throws {
+        launchApp(configuration: .init(route: .comments(postID: screenshotPostID), authenticated: true))
+        let title = assertHittable(commentsList.staticTexts["Swift 6.2 Released"], timeout: 8)
+        XCTAssertFalse(commentsList.buttons["swiftlang"].exists)
+        attachScreenshot("Discussion header")
+        title.press(forDuration: 1)
+        assertHittable(app.buttons["View Profile"]).tap()
+        assertHittable(app.buttons["profile.item.48400101"])
+        assertHittable(app.buttons["188 points"]).tap()
+        assertHittable(app.buttons["189 points, upvoted"])
+        assertHittable(app.buttons["Save for later"].firstMatch).tap()
+        assertHittable(app.buttons["Remove bookmark"])
+        attachScreenshot("Profile actions")
+        let history = app.segmentedControls["profile.history"]
+        assertHittable(history.buttons["Comments"]).tap()
+        assertHittable(history.buttons["Posts"]).tap()
+        app.swipeDown()
+        assertHittable(app.buttons["189 points, upvoted"]).tap()
+        assertHittable(app.buttons["188 points"])
+        assertHittable(app.buttons["Remove bookmark"]).tap()
+        waitForNonExistence(app.buttons["Remove bookmark"], timeout: 3)
     }
 
     func testSmokeLaunchFeedAndSettings() throws {
@@ -62,6 +99,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let age = app.staticTexts["10 hours ago"]
         assertHasVisibleIntersection(age, in: feed)
         XCTAssertLessThan(age.frame.maxY, app.staticTexts["Swift 6.2 Released"].frame.minY)
+        XCTAssertFalse(feed.buttons["swiftlang"].exists)
         attachScreenshot("Standard post ages")
 
         let settingsButton = assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton])
@@ -84,6 +122,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(settingsButton)
         assertHasVisibleIntersection(age, in: feed)
         XCTAssertLessThan(age.frame.maxY, app.staticTexts["Swift 6.2 Released"].frame.minY)
+        XCTAssertFalse(feed.buttons["swiftlang"].exists)
         attachScreenshot("Compact post ages")
     }
 

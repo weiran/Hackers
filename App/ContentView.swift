@@ -20,6 +20,7 @@ import Foundation
 @MainActor
 struct MainContentView: View {
     @State private var profiles = ProfileRepository.appRepository()
+    @State private var votingViewModel: VotingViewModel
     private let navigationStore: NavigationStore
     @Environment(SessionService.self) private var sessionService
     @Environment(ToastPresenter.self) private var toastPresenter
@@ -85,6 +86,11 @@ struct MainContentView: View {
 
     init(navigationStore: NavigationStore, container: DependencyContainer = .shared) {
         self.navigationStore = navigationStore
+        _votingViewModel = State(initialValue: VotingViewModel(
+            votingStateProvider: container.getVotingStateProvider(),
+            commentVotingStateProvider: container.getCommentVotingStateProvider(),
+            authenticationUseCase: container.getAuthenticationUseCase()
+        ))
         whatsNewCoordinator = WhatsNewCoordinator(
             whatsNewUseCase: container.getWhatsNewUseCase()
         )
@@ -101,6 +107,7 @@ struct MainContentView: View {
             FeedView<NavigationStore>(
                 navigationStore: navigationStore,
                 viewModel: feedViewModel,
+                votingViewModel: votingViewModel,
                 isSidebar: isRegularWidth,
                 whatsNewPanel: whatsNewPanel
             )
@@ -209,8 +216,11 @@ struct MainContentView: View {
     private func detailView(for destination: NavigationDetailDestination) -> some View {
         switch destination {
         case let .profile(username):
-            ProfileView(username: username, repository: profiles)
-                .id(username)
+            ProfileView(
+                username: username, repository: profiles, feed: feedViewModel,
+                voting: votingViewModel, navigation: navigationStore
+            )
+            .id(username)
         case let .comments(postID, target):
             CommentsView<NavigationStore>(
                 navigationStore: navigationStore,

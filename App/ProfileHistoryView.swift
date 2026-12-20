@@ -1,0 +1,161 @@
+import Data
+import DesignSystem
+import Domain
+import Feed
+import Shared
+import SwiftUI
+
+struct HistoryRows: View {
+    let username: String
+    let repository: ProfileRepository
+    let history: ProfileHistoryModel
+    let model: ProfileModel
+    let feed: FeedViewModel
+    let voting: VotingViewModel
+    let navigation: NavigationStore
+
+    var body: some View {
+        ForEach(history.items) { item in
+            Group {
+                switch item {
+                case let .post(post):
+                    ProfilePostRow(
+                        post: feed.profilePost(model.votedPosts[post.id] ?? post),
+                        feed: feed, voting: voting, navigation: navigation
+                    ) { updated in
+                        model.votedPosts[updated.id] = updated
+                    }
+                case let .comment(id, storyID, title, date, text):
+                    ProfileCommentRow(id: id, storyID: storyID, title: title, date: date, text: text)
+                }
+            }
+            .padding(.vertical, 16)
+            .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5) }
+            .padding(.horizontal, 16)
+        }
+        if let failedPage = history.failedPage {
+            Button("Couldn’t load history. Retry") {
+                Task { await history.load(username, repository: repository, refreshing: failedPage == 0) }
+            }
+            .padding()
+        } else if let page = history.nextPage, !history.refreshing {
+            ProgressView("Loading history")
+                .padding()
+                .id(page)
+                .task(id: page) { await history.load(username, repository: repository) }
+        } else if history.items.isEmpty, !history.refreshing {
+            Text(history.kind == .posts ? "No posts found." : "No comments found.")
+                .padding()
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct ProfileCommentRow: View {
+    let id: Int
+    let storyID: Int?
+    let title: String
+    let date: Date
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            NavigationLink(value: NavigationDetailDestination.comments(postID: storyID ?? id)) {
+                Label(title, systemImage: "bubble.left")
+                    .lineLimit(2)
+                    .scaledFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("profile.story.\(id)")
+            .accessibilityHint("Open full discussion")
+            NavigationLink(value: NavigationDetailDestination.comments(postID: storyID ?? id, target: id)) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(text).scaledFont(.body).lineLimit(5)
+                    Text(date, format: .relative(presentation: .numeric))
+                        .scaledFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("profile.item.\(id)")
+            .accessibilityHint("Jump to comment")
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct ProfilePostRow: View {
+    @Environment(SessionService.self) private var session
+    @Environment(ToastPresenter.self) private var toast
+    let post: Post
+    let feed: FeedViewModel
+    let voting: VotingViewModel
+    let navigation: NavigationStore
+    let update: (Post) -> Void
+
+    var body: some View {
+        Button(action: openDiscussion) {
+            PostDisplayView(
+                post: post,
+                votingState: voting.votingState(for: post),
+                resolvesVoteOnTap: post.voteLinks == nil && session.username != post.by,
+                showThumbnails: feed.showThumbnails,
+                dimReadPost: feed.dimReadPosts,
+                onThumbnailTap: openArticle,
+                onUpvoteTap: { await vote(upvote: true) },
+                onUnvoteTap: { await vote(upvote: false) },
+                onBookmarkTap: { await feed.toggleBookmark(for: post) },
+                onCommentsTap: openDiscussion
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("profile.item.\(post.id)")
+        .accessibilityHint("Open comments")
+    }
+
+    private func openDiscussion() {
+        feed.markPostRead(post)
+        navigation.detailPath.append(.comments(postID: post.id))
+    }
+
+    private func openArticle() {
+        guard !HackerNewsConstants.isItemURL(post.url) else { return openDiscussion() }
+        feed.markPostRead(post)
+        if !navigation.openURLInPrimaryContext(post.url) {
+            LinkOpener.openURL(post.url, with: post)
+        }
+    }
+
+    private func vote(upvote: Bool) async -> Bool {
+        guard session.authenticationState == .authenticated else {
+            navigation.showLogin()
+            return false
+        }
+        do {
+            var resolved = try await feed.resolveProfileVote(for: post)
+            guard resolved.by == post.by, session.authenticationState == .authenticated else { return false }
+            guard resolved.upvoted != upvote else {
+                update(resolved)
+                return true
+            }
+            if upvote, voting.canVote(item: resolved) {
+                await voting.upvote(post: &resolved)
+            } else if !upvote, voting.canUnvote(item: resolved) {
+                await voting.unvote(post: &resolved)
+            } else {
+                toast.show(text: "Voting is unavailable for this post.")
+                return false
+            }
+            feed.replacePost(resolved)
+            update(resolved)
+            return resolved.upvoted == upvote
+        } catch {
+            toast.show(text: "Couldn’t load voting details. Try again.", kind: .failure)
+            return false
+        }
+    }
+}

@@ -4,7 +4,7 @@ import Networking
 
 public struct PublicProfile: Sendable {
     public let user: User
-    public let about: String
+    public let about: AttributedString
 }
 
 public enum ProfileHistory: String, Sendable {
@@ -12,15 +12,16 @@ public enum ProfileHistory: String, Sendable {
     case comments = "comment"
 }
 
-public struct ProfileItem: Identifiable, Sendable {
-    public let id: Int
-    public let storyID: Int?
-    public let domain: String?
-    public let title: String
-    public let date: Date
-    public let comment: String?
-    public let points: Int?
-    public let replies: Int?
+public enum ProfileItem: Identifiable, Sendable {
+    case post(Post)
+    case comment(id: Int, storyID: Int?, title: String, date: Date, text: String)
+
+    public var id: Int {
+        switch self {
+        case let .post(post): post.id
+        case let .comment(id, _, _, _, _): id
+        }
+    }
 }
 
 public struct ProfilePage: Sendable {
@@ -47,13 +48,16 @@ public actor ProfileRepository {
               record.id == username else { return nil }
         return PublicProfile(
             user: User(username: username, karma: record.karma, joined: Date(timeIntervalSince1970: record.created)),
-            about: Self.text(record.about ?? "")
+            about: CommentHTMLParser.parseSubmissionText(record.about ?? "")
         )
     }
 
-    public func history(for username: String, kind: ProfileHistory, page: Int) async throws -> ProfilePage {
+    public func history(
+        for username: String, kind: ProfileHistory, sort: SearchSort, page: Int
+    ) async throws -> ProfilePage {
+        let endpoint = kind == .posts && sort == .popular ? "search" : "search_by_date"
         guard Self.valid(username),
-              var components = URLComponents(string: "https://hn.algolia.com/api/v1/search_by_date")
+              var components = URLComponents(string: "https://hn.algolia.com/api/v1/\(endpoint)")
         else { throw URLError(.badURL) }
         components.queryItems = [
             URLQueryItem(name: "tags", value: "\(kind.rawValue),author_\(username)"),
@@ -67,18 +71,25 @@ public actor ProfileRepository {
         let result = try decoder.decode(Results.self, from: Data(body.utf8))
         let items = result.hits.compactMap { hit -> ProfileItem? in
             guard hit.author == username, let id = Int(hit.objectID), id > 0 else { return nil }
-            let comment = hit.commentText.map(Self.text)
-            if kind == .comments && (comment ?? "").isEmpty { return nil }
-            return ProfileItem(
-                id: id,
-                storyID: hit.storyId,
-                domain: hit.url.flatMap { URL(string: $0)?.host() },
-                title: hit.title ?? hit.storyTitle ?? "Discussion",
-                date: Date(timeIntervalSince1970: hit.createdAtI),
-                comment: comment,
-                points: hit.points,
-                replies: hit.numComments
-            )
+            let date = Date(timeIntervalSince1970: hit.createdAtI)
+            if kind == .comments {
+                guard let html = hit.commentText else { return nil }
+                let text = Self.text(html)
+                guard !text.isEmpty else { return nil }
+                return .comment(id: id, storyID: hit.storyId, title: hit.storyTitle ?? "Discussion",
+                                date: date, text: text)
+            }
+            guard let itemURL = URL(string: "https://news.ycombinator.com/item?id=\(id)") else { return nil }
+            let externalURL = hit.url.flatMap { URL(string: $0) }.flatMap { url -> URL? in
+                guard let scheme = url.scheme, ["http", "https"].contains(scheme), url.host != nil else { return nil }
+                return url
+            }
+            return .post(Post(
+                id: id, url: externalURL ?? itemURL, title: hit.title ?? "Discussion",
+                age: date.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)),
+                commentsCount: hit.numComments ?? 0,
+                by: username, score: hit.points ?? 0, postType: .news, upvoted: false
+            ))
         }
         return ProfilePage(items: items, nextPage: page + 1 < result.nbPages ? page + 1 : nil)
     }
