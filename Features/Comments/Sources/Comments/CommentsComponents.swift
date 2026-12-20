@@ -210,6 +210,8 @@ struct CommentsContentView: View {
                 }
                 .onAppear {
                     restoreScrollAnchor(using: proxy)
+                    // Cached threads can already contain the target before visibleRevision changes.
+                    scrollToPendingComment(using: proxy)
                 }
                 .task(id: viewModel.visibleRevision) {
                     await CommentTextCache.prewarm(
@@ -719,6 +721,7 @@ struct PostHeader: View {
         .buttonStyle(.plain)
         .contextMenu {
             Group {
+                ProfileButton(post.by)
                 VotingContextMenuItems.postVotingMenuItems(
                     for: post,
                     onVote: { Task { await handleUpvote() } },

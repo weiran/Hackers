@@ -7,6 +7,7 @@
 
 import Authentication
 import Comments
+import Data
 import DesignSystem
 import Domain
 import Feed
@@ -18,6 +19,7 @@ import Foundation
 
 @MainActor
 struct MainContentView: View {
+    @State private var profiles = ProfileRepository.appRepository()
     private let navigationStore: NavigationStore
     @Environment(SessionService.self) private var sessionService
     @Environment(ToastPresenter.self) private var toastPresenter
@@ -195,6 +197,7 @@ struct MainContentView: View {
                 .textScaling(for: settingsViewModel.textSize)
                 .toastOverlay(toastPresenter)
         }
+        .environment(\.profileNavigation, navigationStore)
         .task {
             if whatsNewCoordinator.shouldShowWhatsNew() {
                 showWhatsNewPanel = true
@@ -205,11 +208,15 @@ struct MainContentView: View {
     @ViewBuilder
     private func detailView(for destination: NavigationDetailDestination) -> some View {
         switch destination {
-        case let .comments(postID):
+        case let .profile(username):
+            ProfileView(username: username, repository: profiles)
+                .id(username)
+        case let .comments(postID, target):
             CommentsView<NavigationStore>(
                 navigationStore: navigationStore,
                 postID: postID,
                 initialPost: navigationStore.selectedPost?.id == postID ? navigationStore.selectedPost : nil,
+                targetCommentID: target,
                 viewModel: commentsViewModels.viewModel(
                     postID: postID,
                     initialPost: navigationStore.selectedPost?.id == postID ? navigationStore.selectedPost : nil

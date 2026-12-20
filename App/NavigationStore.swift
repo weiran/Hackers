@@ -14,14 +14,15 @@ import SwiftUI
 /// pushed on top. The same model drives compact and regular widths, so the visible
 /// screen survives size-class changes such as folding an iPhone Duo.
 enum NavigationDetailDestination: Hashable {
-    case comments(postID: Int)
+    case profile(String)
+    case comments(postID: Int, target: Int? = nil)
     case postBrowser(post: Post, presentation: PostLinkPresentation)
     case web(URL)
 }
 
 @MainActor
 @Observable
-class NavigationStore: NavigationStoreProtocol {
+class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     var selectedPost: Domain.Post?
     var selectedPostId: Int?
     var selectedPostType: Domain.PostType = .news
@@ -69,6 +70,18 @@ class NavigationStore: NavigationStoreProtocol {
         detailPath.removeAll()
         preferredCompactColumn = .sidebar
         commentScrollAnchors.removeAll()
+    }
+
+    func showProfile(_ username: String, fromFeed: Bool) {
+        let destination = NavigationDetailDestination.profile(username)
+        if fromFeed || detailRoot == nil {
+            showingSettings = false
+            selectedPost = nil
+            selectedPostId = nil
+            showDetailRoot(destination)
+        } else {
+            detailPath.append(destination)
+        }
     }
 
     func showLogin() {

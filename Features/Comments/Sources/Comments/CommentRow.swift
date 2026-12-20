@@ -65,6 +65,7 @@ struct CommentRow: View {
             }
             .contextMenu {
                 Group {
+                    ProfileButton(state.author)
                     if state.isAuthenticated, state.canVote, !state.isUpvoted {
                         Button {
                             onInteraction?()

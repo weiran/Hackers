@@ -16,6 +16,7 @@ import WhatsNew
 public struct SettingsView: View {
     @Environment(ToastPresenter.self) private var toastPresenter
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.profileNavigation) private var profileNavigation
     let isAuthenticated: Bool
     let currentUsername: String?
     let onLogin: (String, String) async throws -> Void
@@ -64,6 +65,11 @@ public struct SettingsView: View {
                 }
 
                 Section(header: Text("Account")) {
+                    if isAuthenticated, let currentUsername {
+                        Button("My Profile", systemImage: "person.text.rectangle") {
+                            profileNavigation?.showProfile(currentUsername, fromFeed: true)
+                        }
+                    }
                     Button(
                         action: {
                             showLogin = true
