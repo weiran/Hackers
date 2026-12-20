@@ -134,10 +134,10 @@ private struct StoryRow: View {
     }
 
     private var source: String {
-        guard let host = story.url.host, host != "news.ycombinator.com" else {
+        guard let host = story.url.host?.lowercased(), host != "news.ycombinator.com" else {
             return story.by.isEmpty ? "" : "by \(story.by)"
         }
-        return (host.hasPrefix("www.") ? String(host.dropFirst(4)) : host).uppercased()
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
     var body: some View {
