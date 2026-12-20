@@ -5,11 +5,13 @@
 //  Copyright © 2025 Weiran Zhang. All rights reserved.
 //
 
+import BackgroundTasks
 import Shared
 import SwiftUI
 
 @main
 struct HackersApp: App {
+    private static let replyRefreshID = "com.weiranzhang.Hackers.replies"
     @Environment(\.scenePhase) private var phase
     @State private var wasBackgrounded = false
     @State private var inbox = ReplyInbox()
@@ -68,18 +70,6 @@ struct HackersApp: App {
                 .onReceive(NotificationCenter.default.publisher(
                     for: NSUbiquitousKeyValueStore.didChangeExternallyNotification
                 )) { _ in inbox.update() }
-                .onReceive(appDelegate.$replyRoute) { route in
-                    guard let route else { return }
-                    Task {
-                        let name = await sessionService.restoredUsername()
-                        guard appDelegate.replyRoute == route else { return }
-                        appDelegate.replyRoute = nil
-                        guard name == route.account else { return }
-                        inbox.select(name)
-                        inbox.markRead(route.reply)
-                        navigationStore.showReply(route)
-                    }
-                }
                 .environment(toastPresenter)
                 .environment(\.appRuntimePolicy, runtimePolicy)
                 .onAppear {
@@ -93,7 +83,7 @@ struct HackersApp: App {
                     handleOpenURL(url)
                 }
         }
-        .backgroundTask(.appRefresh(ReplyAlerts.taskID)) {
+        .backgroundTask(.appRefresh(Self.replyRefreshID)) {
             await backgroundRefresh()
         }
     }
@@ -102,7 +92,12 @@ struct HackersApp: App {
         #if DEBUG
         if UITestingBootstrap.isEnabled { return }
         #endif
-        ReplyAlerts.schedule(for: sessionService.username)
+        let scheduler = BGTaskScheduler.shared
+        scheduler.cancel(taskRequestWithIdentifier: Self.replyRefreshID)
+        guard sessionService.username != nil else { return }
+        let request = BGAppRefreshTaskRequest(identifier: Self.replyRefreshID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
+        try? scheduler.submit(request)
     }
 
     private func backgroundRefresh() async {

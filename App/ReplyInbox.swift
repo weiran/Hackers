@@ -25,7 +25,6 @@ nonisolated private struct ReplyCache: Codable {
     var modes = [Int: StoryReplies]()
     var reads = ReplyReads()
     var started: Date?
-    var alerts = false
 
     /// Keep the active account's recent history on disk. A serial queue
     /// preserves write order when several replies are opened in quick succession.
@@ -83,9 +82,7 @@ final class ReplyInbox {
     private(set) var failed = false
     private(set) var page = 0
     private(set) var emptyPages = 0
-    private(set) var denied = false
     var hasMore: Bool { cursor?.hasMore == true }
-    var alerts: Bool { cache.alerts }
 
     init() {
         #if DEBUG
@@ -104,13 +101,11 @@ final class ReplyInbox {
     func select(_ name: String?) {
         guard username != name else { return }
         generation += 1
-        if let username, cloud != nil { ReplyAlerts.clear(for: username) }
         username = name
         cache = ReplyCache()
         cursor = nil
         loading = false
         failed = false
-        denied = false
         page = 0
         emptyPages = 0
         if let name, cloud != nil { cache = ReplyCache.load(name) }
@@ -126,15 +121,7 @@ final class ReplyInbox {
         do {
             let batch = try await repository.replies(for: username, index: cache.index, after: more ? cursor : nil)
             guard generation == request, !Task.isCancelled else { return }
-            let firstSync = cache.started == nil
-            let known = Set(replies.map(\.id))
             apply(batch, more: more)
-            if alerts, !more, !firstSync, cloud != nil {
-                for reply in replies.filter({ unread.contains($0.id) && !known.contains($0.id) }).prefix(5) {
-                    guard generation == request, alerts, !Task.isCancelled else { return }
-                    await ReplyAlerts.send(reply, username: username)
-                }
-            }
         } catch {
             if generation == request, !Task.isCancelled { failed = true }
         }
@@ -175,17 +162,6 @@ final class ReplyInbox {
     func setMode(_ mode: StoryReplies, story: Int) {
         cache.modes[story] = mode
         cache.index.track(story)
-        update()
-    }
-
-    func setAlerts(_ enabled: Bool) async {
-        guard let username, cloud != nil else { return }
-        let request = generation
-        let accepted = enabled ? await ReplyAlerts.request() : false
-        guard generation == request else { return }
-        denied = enabled && !accepted
-        cache.alerts = accepted
-        if !accepted { ReplyAlerts.clear(for: username) }
         update()
     }
 
