@@ -58,9 +58,10 @@ Current package set:
 ## Home Screen widgets
 
 The app and `HackersWidgets` share snapshots in `group.com.weiranzhang.Hackers`.
-The app publishes bookmark and read changes through `WidgetSync` and first-page
+The app publishes bookmark changes through `WidgetSync` and first-page
 feed results through the production repository callback. Stories can also refresh
-anonymously using the existing feed parser. Bookmarks uses the saved metadata
+anonymously using the existing feed parser. Stories preserves the selected feed’s
+order regardless of reading history. Bookmarks uses the saved metadata
 from the last app sync. The extension never needs the app’s login session.
 
 Widget taps carry a post ID, source and destination. The main view resolves the

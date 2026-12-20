@@ -36,7 +36,6 @@ struct StoriesOptions: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Stories"
 
     @Parameter(title: "Feed", default: .news) var feed: FeedChoice
-    @Parameter(title: "Prefer unread", default: true) var preferUnread: Bool
     @Parameter(title: "Open", default: .discussion) var destination: OpenDestination
 }
 
