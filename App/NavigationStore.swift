@@ -5,7 +5,6 @@
 //  Copyright © 2025 Weiran Zhang. All rights reserved.
 //
 
-import Data
 import Domain
 import Observation
 import Shared
@@ -33,7 +32,13 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
     var showingLogin = false
     var showingSettings = false
-    var pendingPostId: Int?
+    struct WidgetRequest: Equatable {
+        let id: Int
+        let source: PostType
+        let presentation: PostLinkPresentation
+    }
+
+    var widgetRequest: WidgetRequest?
     private var commentScrollAnchors: [Int: Int] = [:]
 
     func showPost(_ post: Domain.Post) {
@@ -65,6 +70,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     }
 
     func clearSelection() {
+        widgetRequest = nil
         selectedPost = nil
         selectedPostId = nil
         detailRoot = nil
@@ -74,6 +80,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     }
 
     func showProfile(_ username: String, fromFeed: Bool) {
+        widgetRequest = nil
         let destination = NavigationDetailDestination.profile(username)
         if fromFeed || detailRoot == nil {
             selectedPost = nil
@@ -85,10 +92,12 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     }
 
     func showLogin() {
+        widgetRequest = nil
         showingLogin = true
     }
 
     func showSettings() {
+        widgetRequest = nil
         showingSettings = true
     }
 
@@ -151,6 +160,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     }
 
     private func showDetailRoot(_ destination: NavigationDetailDestination) {
+        widgetRequest = nil
         detailPath.removeAll()
         detailRoot = destination
         preferredCompactColumn = .detail
@@ -173,39 +183,20 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         case "widget":
             guard let id = parameters["id"].flatMap(Int.init), id > 0,
                   let source = parameters["source"].flatMap(PostType.init(rawValue:)) else { return }
-            openWidgetPost(id: id, source: source, article: parameters["open"] == "article")
+            showingSettings = false
+            showingLogin = false
+            widgetRequest = WidgetRequest(
+                id: id,
+                source: source,
+                presentation: parameters["open"] == "article" ? .collapsedBrowser : .expandedComments
+            )
         case "item":
             if let idString = parameters["id"],
                let id = Int(idString), id > 0 {
-                navigateToPost(withId: id)
+                showPost(withId: id)
             }
         default:
             break
-        }
-    }
-
-    private func openWidgetPost(id: Int, source: PostType, article: Bool) {
-        showingSettings = false
-        showingLogin = false
-        // Resolve links from our own snapshot, never from an externally supplied URL.
-        guard let story = WidgetSnapshot.load(source)?.stories.first(where: { $0.id == id }) else {
-            navigateToPost(withId: id)
-            return
-        }
-        let dependencies = DependencyContainer.shared
-        Task { await dependencies.makeReadStatusController().markRead(postID: id) }
-        guard article, ["http", "https"].contains(story.url.scheme?.lowercased()),
-              !HackerNewsConstants.isItemURL(story.url) else {
-            navigateToPost(withId: id)
-            return
-        }
-        let post = Post(id: id, url: story.url, title: story.title, age: "",
-                        commentsCount: story.comments, by: story.by, score: story.score,
-                        postType: source, upvoted: false, isBookmarked: source == .bookmarks)
-        if dependencies.getSettingsUseCase().linkBrowserMode == .customBrowser {
-            showPostLink(post, presentation: .collapsedBrowser)
-        } else if !openURLInPrimaryContext(story.url, pushOntoDetailStack: false) {
-            LinkOpener.openURL(story.url, with: post)
         }
     }
 
@@ -215,11 +206,5 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
             parameters[$0.name] = $0.value
         }
         return parameters
-    }
-
-    func navigateToPost(withId id: Int) {
-        // Store the pending post ID to be handled when posts are loaded
-        pendingPostId = id
-        showPost(withId: id)
     }
 }

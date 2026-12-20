@@ -146,6 +146,38 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
     }
 
+    func testWidgetOpensInSelectedBrowser() throws {
+        launchApp(linkBrowserMode: .customBrowser)
+        let route = "com.weiranzhang.Hackers://widget?id=\(screenshotPostID)"
+        app.open(try XCTUnwrap(URL(string: route + "&source=news&open=discussion")))
+        assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)])
+        attachScreenshot("Widget discussion")
+        assertFullyContained(browserView, in: app)
+        assertFullyContained(expandedCommentsTitle, in: app)
+        collapseCommentsByTappingTitle()
+        assertFixtureArticleLoaded()
+
+        app.open(try XCTUnwrap(URL(string: route + "&source=bookmarks&open=article")))
+        assertFixtureArticleLoaded()
+        assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
+        attachScreenshot("Widget article")
+
+        let ask = "com.weiranzhang.Hackers://widget?id=\(UITestFixtureReference.askPostID)"
+        app.open(try XCTUnwrap(URL(string: ask + "&source=ask&open=article")))
+        assertHasVisibleIntersection(
+            commentsList.staticTexts["Ask HN: What are you using for iOS UI testing in 2026?"],
+            in: commentsList
+        )
+        XCTAssertFalse(browserView.exists)
+        attachScreenshot("Widget text post")
+
+        launchApp(linkBrowserMode: .inAppBrowser)
+        app.open(try XCTUnwrap(URL(string: route + "&source=news&open=discussion")))
+        assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)])
+        XCTAssertFalse(browserView.exists)
+        attachScreenshot("Widget standalone discussion")
+    }
+
     func testReaderOptionFollowsBrowserModeWithoutResettingPreference() throws {
         launchApp(linkBrowserMode: .inAppBrowser)
 

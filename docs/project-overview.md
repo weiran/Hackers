@@ -63,9 +63,10 @@ feed results through the production repository callback. Stories can also refres
 anonymously using the existing feed parser. Bookmarks uses the saved metadata
 from the last app sync. The extension never needs the app’s login session.
 
-Widget taps carry a post ID, source and destination. `NavigationStore` resolves
-article URLs from the local snapshot and falls back to the discussion when
-the story is missing or has no external link.
+Widget taps carry a post ID, source and destination. The main view resolves the
+post from the feed, the shared snapshot or the cached thread model. Both widget
+and feed taps use `FeedViewModel.openPost` for read state, browser preferences
+and split-view navigation. Text-only posts open their discussion.
 
 ## Key Patterns
 

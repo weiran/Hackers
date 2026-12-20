@@ -28,6 +28,7 @@ FULL_TESTS=(
   FeedAndSettingsUITests/testProfileVotesAndBookmarks
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
   FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
+  FeedAndSettingsUITests/testWidgetOpensInSelectedBrowser
   FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
   FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
   FeedAndSettingsUITests/testSearchUsesMockedAlgoliaResults

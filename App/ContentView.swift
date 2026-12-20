@@ -148,6 +148,10 @@ struct MainContentView: View {
         .onChange(of: isRegularWidth, initial: true) { _, isRegular in
             DeviceLayout.hasRegularWidthWindow = isRegular
         }
+        .task(id: navigationStore.widgetRequest) {
+            guard let request = navigationStore.widgetRequest else { return }
+            await openWidgetPost(request)
+        }
         .onChange(of: navigationStore.detailRoot) { _, root in
             guard root == nil else { return }
             commentsViewModels.removeAll()
@@ -210,6 +214,31 @@ struct MainContentView: View {
                 showWhatsNewPanel = true
             }
         }
+    }
+
+    private func openWidgetPost(_ request: NavigationStore.WidgetRequest) async {
+        let id = request.id
+        var post = feedViewModel.posts.first { $0.id == id }
+        if post == nil, let story = WidgetSnapshot.load(request.source)?.stories.first(where: { $0.id == id }) {
+            post = Post(id: id, url: story.url, title: story.title, age: "",
+                        commentsCount: story.comments, by: story.by, score: story.score,
+                        postType: request.source, upvoted: false, isBookmarked: request.source == .bookmarks)
+        }
+        // A displayed timeline can outlive its feed snapshot. Reuse the thread's load
+        // to resolve the story without trusting an article URL from a deep link.
+        if post == nil {
+            let thread = commentsViewModels.viewModel(postID: id, initialPost: nil)
+            if thread.post == nil { await thread.loadComments() }
+            post = thread.post
+        }
+        guard !Task.isCancelled, navigationStore.widgetRequest == request else { return }
+        navigationStore.widgetRequest = nil
+        guard let post, HackerNewsConstants.isItemURL(post.url) ||
+                ["http", "https"].contains(post.url.scheme?.lowercased()) else {
+            navigationStore.showPost(withId: id)
+            return
+        }
+        feedViewModel.openPost(post, presentation: request.presentation, in: navigationStore, isSidebar: isRegularWidth)
     }
 
     @ViewBuilder
@@ -278,7 +307,7 @@ struct MainContentView: View {
                     commentsViewModel: commentsViewModels.viewModel(postID: post.id, initialPost: post),
                     onClose: { navigationStore.dismissDetail() }
                 )
-                .id("browser-\(post.id)")
+                .id("browser-\(post.id)-\(presentation)")
             }
         case let .web(url):
             EmbeddedWebView(
