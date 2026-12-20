@@ -131,6 +131,23 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         )
     }
 
+    func testTapCommentAuthorOpensProfileWithoutCollapsingThread() throws {
+        launchApp(configuration: .init(route: .comments(postID: screenshotPostID)))
+        let row = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.secondReplyTargetCommentID)]
+        let reply = app.staticTexts["tinythinkpad"]
+        assertHasVisibleIntersection(reply, in: commentsList, timeout: 8)
+        assertHittable(app.staticTexts["lexicality"]).tap()
+        assertHittable(app.segmentedControls["profile.history"].buttons["Posts"])
+        XCTAssertTrue(app.staticTexts["lexicality"].exists)
+        attachScreenshot("Profile from username")
+        edgeSwipeBack()
+        assertHasVisibleIntersection(reply, in: commentsList)
+        assertHittable(row)
+        tapAbsolutePoint(x: row.frame.midX, y: row.frame.minY + 54)
+        waitForNonExistence(reply, timeout: 3)
+        assertHasVisibleIntersection(row, in: commentsList)
+    }
+
     func testCommentsRecoverFromInterruptedPageWithoutInteraction() throws {
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .inAppBrowser,

@@ -38,6 +38,7 @@ struct CommentRow: View {
         static let maxVisibleGuides = 5
     }
 
+    @Environment(\.profileNavigation) private var profileNavigation
     @Environment(\.displayScale) private var displayScale
 
     let state: CommentRowState
@@ -58,6 +59,9 @@ struct CommentRow: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(state.visibility == .visible ? "Tap to collapse" : "Tap to expand")
             .accessibilityAction(.default, handleToggle)
+            .if(hasProfile) { row in
+                row.accessibilityAction(named: Text("View profile for \(state.author)"), openProfile)
+            }
             .if(state.canReply) { row in
                 row.accessibilityAction(named: Text("Reply to \(state.author)")) {
                     onReply?()
@@ -114,6 +118,15 @@ struct CommentRow: View {
             }
     }
 
+    private var hasProfile: Bool {
+        !state.author.isEmpty && state.author != "[deleted]" && profileNavigation != nil
+    }
+
+    private func openProfile() {
+        onInteraction?()
+        profileNavigation?.showProfile(state.author, fromFeed: false)
+    }
+
     private func handleToggle() {
         onInteraction?()
         onToggle()
@@ -166,6 +179,10 @@ struct CommentRow: View {
                     .foregroundStyle(state.isPostAuthor ? AppColors.appTintColor : .primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .if(hasProfile) { name in
+                        name.contentShape(Rectangle().inset(by: -6))
+                            .onTapGesture(perform: openProfile)
+                    }
                 if showsVoteControl {
                     metadataSeparator
                     inlineVoteControl
