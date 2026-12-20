@@ -25,11 +25,11 @@ struct HistoryRows: View {
                     ) { updated in
                         model.votedPosts[updated.id] = updated
                     }
+                    .padding(.vertical, 16)
                 case let .comment(id, storyID, title, date, text):
                     ProfileCommentRow(id: id, storyID: storyID, title: title, date: date, text: text)
                 }
             }
-            .padding(.vertical, 16)
             .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5) }
             .padding(.horizontal, 16)
         }
@@ -58,27 +58,39 @@ private struct ProfileCommentRow: View {
     let date: Date
     let text: String
 
+    private var shortAge: String {
+        let relative = Date.RelativeFormatStyle(presentation: .numeric).locale(Locale(identifier: "en_US"))
+        return abbreviatedAge(date.formatted(relative))
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             NavigationLink(value: NavigationDetailDestination.comments(postID: storyID ?? id)) {
-                Label(title, systemImage: "bubble.left")
-                    .lineLimit(2)
-                    .scaledFont(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(title)
+                        .fontWeight(.semibold)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(shortAge)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                        .accessibilityLabel(Text(date, format: .relative(presentation: .numeric)))
+                }
+                .scaledFont(.subheadline)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
+                .contentShape(Rectangle())
             }
             .accessibilityIdentifier("profile.story.\(id)")
             .accessibilityHint("Open full discussion")
             NavigationLink(value: NavigationDetailDestination.comments(postID: storyID ?? id, target: id)) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(text).scaledFont(.body).lineLimit(5)
-                    Text(date, format: .relative(presentation: .numeric))
-                        .scaledFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                Text(text)
+                    .scaledFont(.callout)
+                    .lineLimit(5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 4)
+                    .padding(.bottom, 16)
+                    .contentShape(Rectangle())
             }
             .accessibilityIdentifier("profile.item.\(id)")
             .accessibilityHint("Jump to comment")

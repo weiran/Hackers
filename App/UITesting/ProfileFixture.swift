@@ -28,13 +28,35 @@ nonisolated func profileFixture(_ url: URL) throws -> String {
         "objectID":"48350598","title":"Swift 6.2 Released","url":"https://swift.org","points":279,"num_comments":202}]}
         """
     }
-    let fields = tags.hasPrefix("story,") ?
-        #""objectID":"48350598","title":"Swift 6.2 Released","url":"https://swift.org","# +
-        #""points":279,"num_comments":202"# :
-        #""objectID":"48354415","story_id":48350598,"story_title":"Swift 6.2 Released","# +
-        #""comment_text":"I would like Xcode fix-its to distinguish mechanical migration steps from changes.""#
+    if tags.hasPrefix("comment,") {
+        return commentHistoryFixture(name: name)
+    }
     return """
-    {"nbPages":\(tags.hasPrefix("story,") ? 2 : 1),"hits":[{"author":"\(name)","created_at_i":1797724800,\(fields)}]}
+    {"nbPages":2,"hits":[{"author":"\(name)","created_at_i":1797724800,"objectID":"48350598",
+    "title":"Swift 6.2 Released","url":"https://swift.org","points":279,"num_comments":202}]}
+    """
+}
+
+nonisolated private func commentHistoryFixture(name: String) -> String {
+    return """
+    {"nbPages":1,"hits":[
+      {"author":"\(name)","created_at_i":1797724800,"objectID":"48354415","story_id":48350598,
+       "story_title":"Swift 6.2 Released",
+       "comment_text":"I would like Xcode fix-its to distinguish mechanical migration steps from changes\
+     that need an architectural decision."},
+      {"author":"\(name)","created_at_i":1797710400,"objectID":"48346154","story_id":48345840,
+       "story_title":"Cloudflare Turnstile requiring fingerprintable WebGL",
+       "comment_text":"Bot detection based on browser fingerprints keeps expanding, and WebGL gives services\
+     a surprisingly specific signal."},
+      {"author":"\(name)","created_at_i":1797624000,"objectID":"48353216","story_id":48345248,
+       "story_title":"United Airlines 767 returns to Newark after Bluetooth name sparks alert",
+       "comment_text":"This sounds like a Bluetooth device name that became more dramatic as the story moved\
+     through each retelling."},
+      {"author":"\(name)","created_at_i":1797465600,"objectID":"48350562","story_id":48349527,
+       "story_title":"US health care spending could soon be 20% of GDP",
+       "comment_text":"Cost comparisons are hard to judge without also looking at access, wait times, and\
+     the rationing every system does somewhere."}
+    ]}
     """
 }
 #endif
