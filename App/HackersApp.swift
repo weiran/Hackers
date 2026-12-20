@@ -5,13 +5,11 @@
 //  Copyright © 2025 Weiran Zhang. All rights reserved.
 //
 
-import BackgroundTasks
 import Shared
 import SwiftUI
 
 @main
 struct HackersApp: App {
-    private static let replyRefreshID = "com.weiranzhang.Hackers.replies"
     @Environment(\.scenePhase) private var phase
     @State private var wasBackgrounded = false
     @State private var inbox = ReplyInbox()
@@ -61,7 +59,6 @@ struct HackersApp: App {
                 .onChange(of: phase) { _, new in
                     if new == .background {
                         wasBackgrounded = true
-                        scheduleRefresh()
                     } else if new == .active && wasBackgrounded {
                         wasBackgrounded = false
                         Task { await inbox.refresh() }
@@ -83,28 +80,6 @@ struct HackersApp: App {
                     handleOpenURL(url)
                 }
         }
-        .backgroundTask(.appRefresh(Self.replyRefreshID)) {
-            await backgroundRefresh()
-        }
-    }
-
-    private func scheduleRefresh() {
-        #if DEBUG
-        if UITestingBootstrap.isEnabled { return }
-        #endif
-        let scheduler = BGTaskScheduler.shared
-        scheduler.cancel(taskRequestWithIdentifier: Self.replyRefreshID)
-        guard sessionService.username != nil else { return }
-        let request = BGAppRefreshTaskRequest(identifier: Self.replyRefreshID)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
-        try? scheduler.submit(request)
-    }
-
-    private func backgroundRefresh() async {
-        guard let name = await sessionService.restoredUsername() else { return }
-        scheduleRefresh()
-        inbox.select(name)
-        await inbox.refresh()
     }
 
     private func setupAppearance() {
