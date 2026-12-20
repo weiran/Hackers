@@ -31,23 +31,22 @@ struct StoryWidgetContent: View {
     var body: some View {
         GeometryReader { geometry in
             let count = capacity(height: geometry.size.height)
-            VStack(alignment: .leading, spacing: small ? 5 : 4) {
+            VStack(alignment: .leading, spacing: family == .systemLarge ? 0 : (small ? 5 : 4)) {
                 header
                 if let first = entry.stories.first {
                     if small {
                         StoryRow(story: first, lead: true, family: family)
                             .widgetURL(entry.link(first))
+                    } else if family == .systemLarge {
+                        ViewThatFits(in: .vertical) {
+                            largeStories(limit: count)
+                            largeStories(limit: count - 1)
+                            if count > 2 { largeStories(limit: count - 2) }
+                        }
                     } else {
                         ForEach(entry.stories.prefix(count)) { story in
                             if story.id != first.id { Divider() }
-                            if let url = entry.link(story) {
-                                Link(destination: url) {
-                                    StoryRow(story: story, lead: story.id == first.id, family: family)
-                                }
-                                .buttonStyle(.plain)
-                                .frame(height: family == .systemLarge && story.id == first.id
-                                       ? geometry.size.height * 0.30 : nil)
-                            }
+                            storyLink(story)
                         }
                     }
                 } else {
@@ -59,6 +58,29 @@ struct StoryWidgetContent: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    // Measure each headline at its natural height and share only the leftover space.
+    private func largeStories(limit: Int) -> some View {
+        VStack(spacing: 0) {
+            ForEach(entry.stories.prefix(limit)) { story in
+                if story.id != entry.stories.first?.id { Divider() }
+                Spacer(minLength: 2)
+                storyLink(story)
+                Spacer(minLength: 2)
+            }
+        }
+    }
+
+    @ViewBuilder private func storyLink(_ story: WidgetStory) -> some View {
+        if let url = entry.link(story) {
+            Link(destination: url) {
+                StoryRow(story: story, lead: story.id == entry.stories.first?.id, family: family)
+                    .padding(.vertical, family == .systemLarge ? 6 : 0)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -104,12 +126,11 @@ private struct StoryRow: View {
     let family: WidgetFamily
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    @ScaledMetric(relativeTo: .title2) private var leadSize = 26.0
     private var small: Bool { family == .systemSmall }
     private var font: Font {
-        guard lead else { return family == .systemLarge ? .callout.weight(.semibold) : .subheadline.weight(.semibold) }
+        guard lead else { return .subheadline.weight(.semibold) }
         if small { return .callout.bold() }
-        return family == .systemLarge ? .system(size: leadSize, weight: .bold) : .headline.bold()
+        return family == .systemLarge ? .title2.bold() : .headline.bold()
     }
 
     private var source: String {
@@ -125,7 +146,7 @@ private struct StoryRow: View {
                 .font(font)
                 .foregroundStyle(Color.primary)
                 .lineLimit(small ? 4 : 2)
-                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.88)
+                .minimumScaleFactor(family == .systemLarge || typeSize.isAccessibilitySize ? 1 : 0.88)
                 .multilineTextAlignment(.leading)
                 .layoutPriority(1)
             if small { Spacer(minLength: 0) }
@@ -136,7 +157,8 @@ private struct StoryRow: View {
                     .lineLimit(1)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: family == .systemLarge)
+        .frame(maxWidth: .infinity, maxHeight: family == .systemLarge ? nil : .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
