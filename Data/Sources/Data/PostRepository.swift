@@ -12,17 +12,20 @@ import SwiftSoup
 
 public final class PostRepository: PostUseCase, VoteUseCase, CommentUseCase, Sendable {
     let networkManager: NetworkManagerProtocol
+    private let onFirstPage: (@Sendable (PostType, [Post]) -> Void)?
     let urlBase = "https://news.ycombinator.com"
     /// Waits between bounded reconciliation retries. Injectable so tests run instantly.
     let submissionWaiter: @Sendable (TimeInterval) async -> Void
 
     public init(
         networkManager: NetworkManagerProtocol,
+        onFirstPage: (@Sendable (PostType, [Post]) -> Void)? = nil,
         submissionWaiter: @escaping @Sendable (TimeInterval) async -> Void = { seconds in
             try? await Task.sleep(for: .seconds(seconds))
         }
     ) {
         self.networkManager = networkManager
+        self.onFirstPage = onFirstPage
         self.submissionWaiter = submissionWaiter
     }
 
@@ -31,7 +34,11 @@ public final class PostRepository: PostUseCase, VoteUseCase, CommentUseCase, Sen
     public func getPosts(type: PostType, page: Int, nextId: Int?) async throws -> [Post] {
         let html = try await fetchPostsHtml(type: type, page: page, nextId: nextId ?? 0)
         let tableElement = try postsTableElement(from: html)
-        return try posts(from: tableElement, type: type)
+        let pagePosts = try posts(from: tableElement, type: type)
+        if page == 1, (nextId ?? 0) == 0, !pagePosts.isEmpty, type != .bookmarks {
+            onFirstPage?(type, pagePosts)
+        }
+        return pagePosts
     }
 
     public func getPost(id: Int) async throws -> Post {

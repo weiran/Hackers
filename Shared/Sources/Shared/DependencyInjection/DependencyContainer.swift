@@ -10,6 +10,7 @@ import Domain
 import Foundation
 import Networking
 import os
+import WidgetKit
 
 public final class DependencyContainer: @unchecked Sendable {
     public static let shared = DependencyContainer()
@@ -71,7 +72,11 @@ public final class DependencyContainer: @unchecked Sendable {
 
     // Use type-level singletons to guarantee identity across access sites and threads
     private static let networkManager: NetworkManagerProtocol = NetworkManager()
-    private static let postRepository: PostRepository = .init(networkManager: networkManager)
+    private static let postRepository = PostRepository(networkManager: networkManager, onFirstPage: { type, posts in
+        let snapshot = WidgetSnapshot(posts: posts)
+        guard WidgetSnapshot.load(type)?.stories != snapshot.stories, snapshot.save(type) else { return }
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.storiesKind)
+    })
     private static let bookmarksRepository: BookmarksRepository = .init()
     private static let readStatusRepository: ReadStatusRepository = .init()
     private static let searchRepository: SearchRepository = .init()

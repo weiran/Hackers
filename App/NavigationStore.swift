@@ -5,6 +5,7 @@
 //  Copyright © 2025 Weiran Zhang. All rights reserved.
 //
 
+import Data
 import Domain
 import Observation
 import Shared
@@ -169,6 +170,10 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         let parameters = parseParameters(from: url)
 
         switch view {
+        case "widget":
+            guard let id = parameters["id"].flatMap(Int.init), id > 0,
+                  let source = parameters["source"].flatMap(PostType.init(rawValue:)) else { return }
+            openWidgetPost(id: id, source: source, article: parameters["open"] == "article")
         case "item":
             if let idString = parameters["id"],
                let id = Int(idString), id > 0 {
@@ -176,6 +181,31 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
             }
         default:
             break
+        }
+    }
+
+    private func openWidgetPost(id: Int, source: PostType, article: Bool) {
+        showingSettings = false
+        showingLogin = false
+        // Resolve links from our own snapshot, never from an externally supplied URL.
+        guard let story = WidgetSnapshot.load(source)?.stories.first(where: { $0.id == id }) else {
+            navigateToPost(withId: id)
+            return
+        }
+        let dependencies = DependencyContainer.shared
+        Task { await dependencies.makeReadStatusController().markRead(postID: id) }
+        guard article, ["http", "https"].contains(story.url.scheme?.lowercased()),
+              !HackerNewsConstants.isItemURL(story.url) else {
+            navigateToPost(withId: id)
+            return
+        }
+        let post = Post(id: id, url: story.url, title: story.title, age: "",
+                        commentsCount: story.comments, by: story.by, score: story.score,
+                        postType: source, upvoted: false, isBookmarked: source == .bookmarks)
+        if dependencies.getSettingsUseCase().linkBrowserMode == .customBrowser {
+            showPostLink(post, presentation: .collapsedBrowser)
+        } else if !openURLInPrimaryContext(story.url, pushOntoDetailStack: false) {
+            LinkOpener.openURL(story.url, with: post)
         }
     }
 

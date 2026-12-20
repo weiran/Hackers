@@ -19,6 +19,7 @@ The app is organized around feature modules, protocol-based use cases, repositor
 | `Features/Comments/` | Comment tree UI, comment loading, collapse/expand, voting. |
 | `Features/Settings/` | Settings UI, app preferences, support UI, authentication entry points, what's-new entry points. |
 | `Features/WhatsNew/` | Release notes presentation and "seen version" state. |
+| `Widgets/` | WidgetKit extension for configurable Stories and Bookmarks on the Home Screen. |
 | `Extensions/` | Share/action extension code for opening Hacker News item URLs in the main app. |
 | `App/UITesting/` | Deterministic dependency overrides and fixtures used by UI tests and screenshot generation. |
 | `HackersUITests/` | UI smoke tests and App Store screenshot flows. |
@@ -53,6 +54,18 @@ Current package set:
 5. ViewModels call domain use case protocols.
 6. Data repositories perform networking, parsing, persistence, and voting/authentication work.
 7. Domain models flow back to feature UI and DesignSystem components.
+
+## Home Screen widgets
+
+The app and `HackersWidgets` share snapshots in `group.com.weiranzhang.Hackers`.
+The app publishes bookmark and read changes through `WidgetSync` and first-page
+feed results through the production repository callback. Stories can also refresh
+anonymously using the existing feed parser. Bookmarks uses the saved metadata
+from the last app sync. The extension never needs the app’s login session.
+
+Widget taps carry a post ID, source and destination. `NavigationStore` resolves
+article URLs from the local snapshot and falls back to the discussion when
+the story is missing or has no external link.
 
 ## Key Patterns
 
