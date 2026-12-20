@@ -9,6 +9,11 @@ import Domain
 import Foundation
 import Observation
 
+@MainActor
+public protocol ProfileNavigation: AnyObject, Sendable {
+    func showProfile(_ username: String, fromFeed: Bool)
+}
+
 public enum PostLinkPresentation: Hashable, Sendable {
     case collapsedBrowser
     case expandedComments

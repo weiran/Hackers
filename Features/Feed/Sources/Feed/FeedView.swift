@@ -363,6 +363,7 @@ private extension FeedView {
 
     @ViewBuilder
     private func contextMenuContent(for post: Domain.Post) -> some View {
+        ProfileButton(post.by, fromFeed: true)
         VotingContextMenuItems.postVotingMenuItems(
             for: post,
             onVote: {

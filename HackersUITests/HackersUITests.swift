@@ -5,6 +5,39 @@ import XCTest
 
 @MainActor
 final class FeedAndSettingsUITests: HackersUITestCase {
+    func testPublicProfiles() throws {
+        launchApp(configuration: .init(authenticated: true))
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton], timeout: 8).tap()
+        assertHittable(app.buttons["My Profile"]).tap()
+        assertHittable(app.buttons["profile.item.48350598"])
+        XCTAssertTrue(app.navigationBars["ui-user"].waitForExistence(timeout: 5))
+        assertHittable(app.buttons["Load More"]).tap()
+        assertHittable(app.buttons["profile.item.48345840"])
+        attachScreenshot("Own posts")
+        assertHittable(app.buttons["Comments"]).tap()
+        assertHittable(app.buttons["profile.item.48354415"])
+        attachScreenshot("Comment history")
+        assertHittable(app.buttons["profile.item.48354415"]).tap()
+        let comment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.laterScreenshotCommentID)]
+        assertHittable(comment).press(forDuration: 1)
+        assertHittable(app.buttons["View Profile"]).tap()
+        assertHittable(app.buttons["profile.item.48350598"])
+        XCTAssertTrue(app.navigationBars["kerneltoast"].waitForExistence(timeout: 5))
+        attachScreenshot("Comment author")
+        edgeSwipeBack()
+        assertHittable(comment)
+        edgeSwipeBack()
+        assertHittable(app.buttons["Posts"]).tap()
+        assertHittable(app.buttons["profile.item.48345840"]).tap()
+        assertFullyContained(commentsList, in: app)
+
+        launchApp()
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8).press(forDuration: 1)
+        assertHittable(app.buttons["View Profile"]).tap()
+        XCTAssertTrue(app.navigationBars["swiftlang"].waitForExistence(timeout: 5))
+        assertHittable(app.buttons["profile.item.48350598"])
+    }
+
     func testSmokeLaunchFeedAndSettings() throws {
         launchApp()
 
