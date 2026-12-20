@@ -13,7 +13,10 @@ final class UITestSettingsUseCase: SettingsUseCase, @unchecked Sendable {
     var rememberFeedCategory = false
     var lastFeedCategory: PostType?
     var textSize: TextSize = .medium
-    var compactFeedDesign = false
+    var compactFeedDesign = false {
+        // FeedViewModel observes the notification normally emitted by UserDefaults.
+        didSet { NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil) }
+    }
     var dimReadPosts: Bool
     var swipeCollapseThreads = true
     var showNextCommentButton = true

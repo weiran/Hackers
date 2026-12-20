@@ -59,6 +59,10 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             in: feed
         )
 
+        let age = app.staticTexts["10 hours ago"]
+        assertHasVisibleIntersection(age, in: feed)
+        attachScreenshot("Standard post ages")
+
         let settingsButton = assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton])
         settingsButton.tap()
 
@@ -71,6 +75,15 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Version")).firstMatch,
             in: settingsForm
         )
+
+        let compact = app.switches[AccessibilityIdentifier.Settings.compactFeed]
+        compact.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(compact.value as? String, "1")
+        assertHittable(app.buttons["Close"]).tap()
+        assertHittable(settingsButton)
+        assertHasVisibleIntersection(age, in: feed)
+        XCTAssertLessThan(age.frame.maxY, app.staticTexts["Swift 6.2 Released"].frame.minY)
+        attachScreenshot("Compact post ages")
     }
 
     func testSmokeOpenCustomBrowserFromFeed() throws {
