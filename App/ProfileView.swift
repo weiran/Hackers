@@ -96,30 +96,6 @@ private struct HistoryTabs: View {
     }
 }
 
-private struct ProfileIcon: View {
-    let username: String
-
-    var body: some View {
-        Canvas { context, size in
-            // A stable mirrored pixel pattern, generated locally from the username.
-            let bits = username.utf8.reduce(UInt32(2166136261)) { ($0 ^ UInt32($1)) &* 16777619 }
-            let unit = size.width / 7
-            for row in 0..<5 {
-                for column in 0..<5 {
-                    let offset = row * 3 + min(column, 4 - column)
-                    guard bits & (1 << offset) != 0 || (row == 2 && column == 2) else { continue }
-                    let rect = CGRect(x: CGFloat(column + 1) * unit, y: CGFloat(row + 1) * unit,
-                                      width: unit, height: unit)
-                    context.fill(Path(rect), with: .color(AppColors.appTintColor))
-                }
-            }
-        }
-        .frame(width: 70, height: 70)
-        .background(AppColors.appTintColor.opacity(0.13), in: .rect(cornerRadius: 19))
-        .accessibilityHidden(true)
-    }
-}
-
 private struct ProfileSummary: View {
     let username: String
     let model: ProfileModel
@@ -129,7 +105,12 @@ private struct ProfileSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 16) {
-                ProfileIcon(username: username)
+                Image(systemName: "person.crop.circle.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 60, height: 60)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(username)
                         .font(.title.bold())
