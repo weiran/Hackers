@@ -228,6 +228,30 @@ extension FeedViewModel {
     // MARK: - Post Updates
 
     @MainActor
+    public func profilePost(_ item: Domain.Post) -> Domain.Post {
+        var post = item
+        if let cached = posts.first(where: { $0.id == item.id && $0.by == item.by }),
+           cached.voteLinks != nil || cached.upvoted {
+            post.voteLinks = cached.voteLinks
+            post.upvoted = cached.upvoted
+            post.score = cached.score
+        }
+        post.isBookmarked = bookmarksController.isBookmarked(post.id)
+        post.isRead = readStatusController.isRead(post.id)
+        return post
+    }
+
+    // Algolia has no session-specific vote links. Resolve them only on an explicit tap.
+    public func resolveProfileVote(for post: Domain.Post) async throws -> Domain.Post {
+        guard post.voteLinks == nil else { return post }
+        var resolved = try await postUseCase.getPost(id: post.id)
+        guard resolved.id == post.id else { throw HackersKitError.requestFailure }
+        resolved.comments = nil
+        resolved.isBookmarked = bookmarksController.isBookmarked(post.id)
+        resolved.isRead = readStatusController.isRead(post.id)
+        return resolved
+    }
+
     public func replacePost(_ updatedPost: Domain.Post) {
         var postToStore = updatedPost
         let currentReadState = feedLoader.data.first(where: { $0.id == updatedPost.id })?.isRead

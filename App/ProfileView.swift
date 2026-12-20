@@ -1,5 +1,8 @@
 import Data
 import DesignSystem
+import Domain
+import Feed
+import Shared
 import SwiftUI
 
 extension ProfileRepository {
@@ -17,32 +20,59 @@ extension ProfileRepository {
 struct ProfileView: View {
     let username: String
     let repository: ProfileRepository
-    @State private var posts = HistoryState()
-    @State private var comments = HistoryState()
+    let feed: FeedViewModel
+    let voting: VotingViewModel
+    let navigation: NavigationStore
+    @State private var model = ProfileModel()
     @State private var kind = ProfileHistory.posts
+    @State private var sort = SearchSort.recent
+
+    private var history: ProfileHistoryModel {
+        if kind == .comments { return model.comments }
+        return sort == .recent ? model.newest : model.popular
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                ProfileSummary(username: username, repository: repository)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 18)
+                ProfileSummary(username: username, model: model) {
+                    Task { await model.loadProfile(username, repository: repository) }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 18)
                 Section {
                     HistoryRows(
-                        username: username,
-                        repository: repository,
-                        kind: kind,
-                        history: kind == .posts ? $posts : $comments
+                        username: username, repository: repository, history: history,
+                        model: model, feed: feed, voting: voting, navigation: navigation
                     )
-                    .id(kind)
+                    .id(ObjectIdentifier(history))
                 } header: {
                     HistoryTabs(selection: $kind)
                 }
             }
         }
+        .task {
+            if model.profile == nil {
+                await model.loadProfile(username, repository: repository)
+            }
+        }
+        .refreshable {
+            let active = history
+            async let summary: Void = model.loadProfile(username, repository: repository)
+            await active.load(username, repository: repository, refreshing: true)
+            await summary
+        }
         .navigationTitle("Profile")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if kind == .posts {
+                Menu("Sort posts", systemImage: "arrow.up.arrow.down") {
+                    Picker("Sort posts", selection: $sort) {
+                        Text("Newest").tag(SearchSort.recent)
+                        Text("Popular").tag(SearchSort.popular)
+                    }
+                }
+            }
             if let url = URL(string: "https://news.ycombinator.com/user?id=\(username)") {
                 ShareLink(item: url)
             }
@@ -92,12 +122,9 @@ private struct ProfileIcon: View {
 
 private struct ProfileSummary: View {
     let username: String
-    let repository: ProfileRepository
-    @State private var profile: PublicProfile?
-    @State private var missing = false
-    @State private var failed = false
+    let model: ProfileModel
+    let retry: () -> Void
     @State private var expanded = false
-    @State private var attempt = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -107,7 +134,7 @@ private struct ProfileSummary: View {
                     Text(username)
                         .font(.title.bold())
                         .accessibilityAddTraits(.isHeader)
-                    if let user = profile?.user {
+                    if let user = model.profile?.user {
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 6) {
                                 Text("\(user.karma) karma").fontWeight(.medium)
@@ -124,143 +151,27 @@ private struct ProfileSummary: View {
                     }
                 }
             }
-            if let profile {
-                if !profile.about.isEmpty {
-                    let preview = profile.about.prefix(240)
-                    Text(expanded ? profile.about : String(preview))
+            if let profile = model.profile {
+                let about = profile.about
+                if !about.characters.isEmpty {
+                    let preview = about.characters.prefix(240)
+                    Text(expanded ? about : AttributedString(about[..<preview.endIndex]))
                         .scaledFont(.body)
                         .textSelection(.enabled)
-                    if preview.endIndex != profile.about.endIndex {
+                    if preview.endIndex != about.endIndex {
                         Button(expanded ? "Show Less" : "Show More") { expanded.toggle() }
                             .buttonStyle(.borderless)
                     }
                 }
-            } else if missing {
+            } else if model.missing {
                 Text("No public profile available.")
-            } else if failed {
-                Text("Couldn’t load profile.")
-                Button("Retry") { attempt += 1 }
-            } else {
+            } else if !model.failed {
                 ProgressView("Loading profile")
             }
+            if model.failed {
+                Button("Couldn’t load profile. Retry", action: retry)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: attempt) {
-            guard profile == nil, !missing else { return }
-            failed = false
-            do {
-                profile = try await repository.profile(for: username)
-                missing = profile == nil
-            } catch {
-                failed = !Task.isCancelled
-            }
-        }
-    }
-}
-
-private struct HistoryState {
-    var items: [ProfileItem] = []
-    var nextPage: Int? = 0
-    var failed = false
-    var loading = true
-
-    mutating func append(_ page: ProfilePage) {
-        var seen = Set(items.map(\.id))
-        items.append(contentsOf: page.items.filter { seen.insert($0.id).inserted })
-        nextPage = page.nextPage
-        failed = false
-    }
-}
-
-private struct HistoryRows: View {
-    let username: String
-    let repository: ProfileRepository
-    let kind: ProfileHistory
-    @Binding var history: HistoryState
-
-    var body: some View {
-        ForEach(history.items) { item in
-            NavigationLink(value: NavigationDetailDestination.comments(
-                postID: item.storyID ?? item.id,
-                target: item.comment == nil ? nil : item.id
-            )) {
-                HistoryLabel(item: item)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("profile.item.\(item.id)")
-        }
-        if history.loading {
-            ProgressView("Loading history")
-                .padding()
-                .task {
-                    guard let nextPage = history.nextPage else { return }
-                    do {
-                        let page = try await repository.history(for: username, kind: kind, page: nextPage)
-                        try Task.checkCancellation()
-                        history.append(page)
-                    } catch {
-                        guard !Task.isCancelled else { return }
-                        history.failed = true
-                    }
-                    history.loading = false
-                }
-        } else if history.failed {
-            Button("Couldn’t load history. Retry") { history.loading = true }
-        } else if history.nextPage != nil {
-            Button("Load More") { history.loading = true }
-                .buttonStyle(.borderless)
-                .padding()
-        } else if history.items.isEmpty {
-            Text(kind == .posts ? "No posts found." : "No comments found.")
-                .padding()
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct HistoryLabel: View {
-    let item: ProfileItem
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let comment = item.comment {
-                HStack(spacing: 6) {
-                    Image(systemName: "bubble.left")
-                    Text(item.title).lineLimit(2)
-                }
-                .scaledFont(.subheadline)
-                .foregroundStyle(.secondary)
-                Text(comment).scaledFont(.body).lineLimit(5)
-            } else {
-                if let domain = item.domain {
-                    Text(domain)
-                        .textCase(.uppercase)
-                        .scaledFont(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Text(item.title).scaledFont(.headline)
-            }
-            HStack(spacing: 16) {
-                if let points = item.points {
-                    Label("\(points)", systemImage: "arrow.up")
-                        .accessibilityLabel("\(points) points")
-                }
-                if let replies = item.replies {
-                    Label("\(replies)", systemImage: "bubble.right")
-                        .accessibilityLabel("\(replies) comments")
-                }
-                if item.comment == nil { Spacer(minLength: 0) }
-                Text(item.date, format: .relative(presentation: .numeric))
-            }
-            .scaledFont(.footnote)
-            .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 17)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(.separator).frame(height: 0.5)
-        }
-        .padding(.horizontal, 20)
-        .contentShape(Rectangle())
     }
 }

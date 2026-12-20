@@ -121,7 +121,7 @@ extension PostDisplayView {
         let isUpvoted = displayedUpvoted
         let isLoading = isSubmittingUpvote
         let currentVoteLinks = displayedVoteLinks ?? post.voteLinks
-        let canVote = currentVoteLinks?.upvote != nil
+        let canVote = currentVoteLinks?.upvote != nil || resolvesVoteOnTap
         let canUnvote = currentVoteLinks?.unvote != nil
         let canInteract = ((canVote && !isUpvoted) || (canUnvote && isUpvoted)) && !isLoading
         // Avoid keeping a disabled Button so the upvoted state retains the bright tint
@@ -145,7 +145,7 @@ extension PostDisplayView {
             accessibilityHint = nil
         } else {
             accessibilityLabel = "\(score) points"
-            accessibilityHint = "Double tap to upvote"
+            accessibilityHint = canVote ? "Double tap to upvote" : nil
         }
 
         let configuration = PillConfiguration(

@@ -71,7 +71,9 @@ Feed is the main browsing surface. `FeedViewModel` loads `PostType` feeds, dedup
 
 Search is part of the Feed feature. Search queries use `SearchUseCase`, keep separate paginated result state, support popular/recent sorting, support date ranges, and annotate search results with bookmark/read state the same way feed results are annotated.
 
-Public profiles open from My Profile in Settings and View Profile in post and comment context menus. `App/ProfileView.swift` uses `Data.ProfileRepository` to load public karma, join date and bio from the Hacker News user API, independently of session details. Posts and comments use separate newest-first Algolia author queries. History is limited to indexed results. Selecting a comment passes its story and target comment IDs to the comments screen.
+Signed-in users open My Profile from the feed toolbar. Tap a comment username or choose View Profile in post and comment context menus. Feed rows and discussion headers omit post bylines. `App/ProfileView.swift` uses `Data.ProfileRepository` for the public Hacker News bio, karma and join date. The profile keeps independent paginated Algolia results for newest posts, popular posts and recent comments. Pulling to refresh reloads the profile and active history. Results are limited to indexed items.
+
+Profile posts use `PostDisplayView` and shared read, bookmark and voting state. Algolia lacks session-specific vote links, so a vote tap fetches the HN item when those links are missing. In comment history the story title opens the full thread and the comment body targets the specific reply.
 
 Comments are loaded through `CommentsViewModel`. If a post is already available from the feed, it is passed as the initial post; otherwise comments load by post ID. The repository resolves comment permalink pages back to their parent story, inserts story text as a synthetic top comment with a negative ID, builds comment-tree indexes, and keeps a `visibleComments` projection for collapse/expand behavior.
 

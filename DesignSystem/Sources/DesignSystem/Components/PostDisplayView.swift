@@ -13,6 +13,7 @@ public struct PostDisplayView: View {
     @Environment(\.colorScheme) var colorScheme
     let post: Post
     let votingState: VotingState?
+    let resolvesVoteOnTap: Bool
     let showPostText: Bool
     let showThumbnails: Bool
     let compactMode: Bool
@@ -37,6 +38,7 @@ public struct PostDisplayView: View {
     public init(
         post: Post,
         votingState: VotingState? = nil,
+        resolvesVoteOnTap: Bool = false,
         showPostText: Bool = false,
         showThumbnails: Bool = true,
         compactMode: Bool = false,
@@ -54,6 +56,7 @@ public struct PostDisplayView: View {
     ) {
         self.post = post
         self.votingState = votingState
+        self.resolvesVoteOnTap = resolvesVoteOnTap
         self.showPostText = showPostText
         self.showThumbnails = showThumbnails
         self.compactMode = compactMode
