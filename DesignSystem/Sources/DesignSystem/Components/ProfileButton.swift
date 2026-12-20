@@ -2,6 +2,7 @@ import Shared
 import SwiftUI
 
 public extension EnvironmentValues {
+    @Entry var unreadReplies = 0
     @Entry var profileNavigation: (any ProfileNavigation)?
 }
 

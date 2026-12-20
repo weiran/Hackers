@@ -30,7 +30,7 @@ public struct ProfilePage: Sendable {
 }
 
 public actor ProfileRepository {
-    private let fetch: @Sendable (URL) async throws -> String
+    let fetch: @Sendable (URL) async throws -> String
 
     public init(network: NetworkManagerProtocol = NetworkManager()) {
         fetch = { try await network.get(url: $0) }
@@ -94,11 +94,11 @@ public actor ProfileRepository {
         return ProfilePage(items: items, nextPage: page + 1 < result.nbPages ? page + 1 : nil)
     }
 
-    private static func valid(_ username: String) -> Bool {
+    static func valid(_ username: String) -> Bool {
         !username.isEmpty && username.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
     }
 
-    private static func text(_ html: String) -> String {
+    static func text(_ html: String) -> String {
         CommentHTMLParser.plainText(fromHTML: html.replacingOccurrences(of: "<p>", with: "\n\n")
             .replacingOccurrences(of: "<br>", with: "\n"))
     }

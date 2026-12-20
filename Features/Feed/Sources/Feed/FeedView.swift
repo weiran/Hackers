@@ -6,6 +6,7 @@ import SwiftUI
 import UIKit
 
 public struct FeedView<Store: NavigationStoreProtocol>: View {
+    @Environment(\.unreadReplies) private var unreadReplies
     @Environment(SessionService.self) private var session
     @Environment(\.profileNavigation) private var profileNavigation
     private let navigationStore: Store
@@ -54,8 +55,14 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                 if session.authenticationState == .authenticated, let username = session.username {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("My Profile", systemImage: "person.crop.circle") {
-                            profileNavigation?.showProfile(username, fromFeed: true)
+                            if unreadReplies > 0 {
+                                profileNavigation?.showInbox(username)
+                            } else {
+                                profileNavigation?.showProfile(username, fromFeed: true)
+                            }
                         }
+                        .badge(unreadReplies)
+                        .accessibilityValue(unreadReplies > 0 ? "\(unreadReplies) unread replies" : "")
                     }
                 }
                 if #available(iOS 27.1, *), isSidebar, UIDevice.current.userInterfaceIdiom == .phone {

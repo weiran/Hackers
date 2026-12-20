@@ -10,6 +10,9 @@ import SwiftUI
 
 @main
 struct HackersApp: App {
+    @Environment(\.scenePhase) private var phase
+    @State private var wasBackgrounded = false
+    @State private var inbox = ReplyInbox()
     @State private var navigationStore: NavigationStore
     @State private var sessionService: SessionService
     @State private var toastPresenter: ToastPresenter
@@ -44,6 +47,39 @@ struct HackersApp: App {
             MainContentView(navigationStore: navigationStore)
                 .modifier(WidgetSync())
                 .environment(sessionService)
+                .environment(inbox)
+                .task(id: sessionService.username) {
+                    guard let name = await sessionService.restoredUsername(), !Task.isCancelled else {
+                        if !Task.isCancelled { inbox.select(nil) }
+                        return
+                    }
+                    inbox.select(name)
+                    if phase != .background { await inbox.refresh() }
+                }
+                .onChange(of: phase) { _, new in
+                    if new == .background {
+                        wasBackgrounded = true
+                        scheduleRefresh()
+                    } else if new == .active && wasBackgrounded {
+                        wasBackgrounded = false
+                        Task { await inbox.refresh() }
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(
+                    for: NSUbiquitousKeyValueStore.didChangeExternallyNotification
+                )) { _ in inbox.update() }
+                .onReceive(appDelegate.$replyRoute) { route in
+                    guard let route else { return }
+                    Task {
+                        let name = await sessionService.restoredUsername()
+                        guard appDelegate.replyRoute == route else { return }
+                        appDelegate.replyRoute = nil
+                        guard name == route.account else { return }
+                        inbox.select(name)
+                        inbox.markRead(route.reply)
+                        navigationStore.showReply(route)
+                    }
+                }
                 .environment(toastPresenter)
                 .environment(\.appRuntimePolicy, runtimePolicy)
                 .onAppear {
@@ -57,6 +93,23 @@ struct HackersApp: App {
                     handleOpenURL(url)
                 }
         }
+        .backgroundTask(.appRefresh(ReplyAlerts.taskID)) {
+            await backgroundRefresh()
+        }
+    }
+
+    private func scheduleRefresh() {
+        #if DEBUG
+        if UITestingBootstrap.isEnabled { return }
+        #endif
+        ReplyAlerts.schedule(for: sessionService.username)
+    }
+
+    private func backgroundRefresh() async {
+        guard let name = await sessionService.restoredUsername() else { return }
+        scheduleRefresh()
+        inbox.select(name)
+        await inbox.refresh()
     }
 
     private func setupAppearance() {

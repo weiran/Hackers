@@ -17,14 +17,22 @@ extension ProfileRepository {
     }
 }
 
+enum ProfileTab { case posts, comments, replies }
+
 struct ProfileView: View {
+    @Environment(ReplyInbox.self) private var inbox
+    @Environment(SessionService.self) private var session
+    private var own: Bool { session.username == username && inbox.username == username }
+
     let username: String
     let repository: ProfileRepository
     let feed: FeedViewModel
     let voting: VotingViewModel
     let navigation: NavigationStore
     @State private var model = ProfileModel()
-    @State private var kind = ProfileHistory.posts
+    @State var kind = ProfileTab.posts
+    @State private var canPage = false
+    @State private var unreadOnly = false
     @State private var sort = SearchSort.recent
 
     private var history: ProfileHistoryModel {
@@ -41,13 +49,17 @@ struct ProfileView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 18)
                 Section {
-                    HistoryRows(
-                        username: username, repository: repository, history: history,
-                        model: model, feed: feed, voting: voting, navigation: navigation
-                    )
-                    .id(ObjectIdentifier(history))
+                    if kind == .replies && own {
+                        ReplyRows(navigation: navigation, unreadOnly: unreadOnly, canPage: canPage)
+                    } else {
+                        HistoryRows(
+                            username: username, repository: repository, history: history,
+                            model: model, feed: feed, voting: voting, navigation: navigation
+                        )
+                        .id(ObjectIdentifier(history))
+                    }
                 } header: {
-                    HistoryTabs(selection: $kind)
+                    HistoryTabs(selection: $kind, own: own)
                 }
             }
         }
@@ -56,15 +68,31 @@ struct ProfileView: View {
                 await model.loadProfile(username, repository: repository)
             }
         }
+        .task(id: kind) {
+            canPage = false
+            if kind == .replies && own {
+                await inbox.refresh()
+                canPage = true
+            }
+        }
+        .onChange(of: own) { _, own in if !own && kind == .replies { kind = .posts } }
         .refreshable {
             let active = history
             async let summary: Void = model.loadProfile(username, repository: repository)
-            await active.load(username, repository: repository, refreshing: true)
+            if kind == .replies && own {
+                await inbox.refresh()
+            } else {
+                await active.load(username, repository: repository, refreshing: true)
+            }
             await summary
         }
         .navigationTitle("Profile")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if kind == .replies && own {
+                ToolbarItem(placement: .topBarTrailing) { ReplyOptions(unreadOnly: $unreadOnly) }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
             if kind == .posts {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Sort posts", systemImage: "arrow.up.arrow.down") {
@@ -86,12 +114,14 @@ struct ProfileView: View {
 }
 
 private struct HistoryTabs: View {
-    @Binding var selection: ProfileHistory
+    @Binding var selection: ProfileTab
+    let own: Bool
 
     var body: some View {
         Picker("History", selection: $selection) {
-            Text("Posts").tag(ProfileHistory.posts)
-            Text("Comments").tag(ProfileHistory.comments)
+            Text("Posts").tag(ProfileTab.posts)
+            Text("Comments").tag(ProfileTab.comments)
+            if own { Text("Replies").tag(ProfileTab.replies) }
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("profile.history")

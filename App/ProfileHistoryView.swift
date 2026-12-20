@@ -6,6 +6,8 @@ import Shared
 import SwiftUI
 
 struct HistoryRows: View {
+    @Environment(ReplyInbox.self) private var inbox
+    @Environment(SessionService.self) private var session
     let username: String
     let repository: ProfileRepository
     let history: ProfileHistoryModel
@@ -26,6 +28,11 @@ struct HistoryRows: View {
                         model.votedPosts[updated.id] = updated
                     }
                     .padding(.vertical, 16)
+                    .contextMenu {
+                        if username == session.username && username == inbox.username {
+                            StoryReplyPicker(story: post.id)
+                        }
+                    }
                 case let .comment(id, storyID, title, date, text):
                     ProfileCommentRow(id: id, storyID: storyID, title: title, date: date, text: text)
                 }
