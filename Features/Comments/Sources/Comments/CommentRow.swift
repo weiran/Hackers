@@ -193,7 +193,7 @@ struct CommentRow: View {
                     inlineReplyControl
                 }
                 Spacer(minLength: 12)
-                Text(shortAge)
+                Text(abbreviatedAge(state.age))
                     .scaledFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -245,24 +245,6 @@ struct CommentRow: View {
 
     private var showsVoteControl: Bool {
         state.isAuthenticated && (state.canVote || state.canUnvote || state.isUpvoted)
-    }
-
-    private var shortAge: String {
-        let parts = state.age.split(separator: " ")
-        guard
-            parts.count >= 2,
-            let value = Int(parts[0])
-        else {
-            return state.age
-        }
-
-        let unit = parts[1].lowercased()
-        if unit.hasPrefix("minute") { return "\(value)m" }
-        if unit.hasPrefix("hour") { return "\(value)h" }
-        if unit.hasPrefix("day") { return "\(value)d" }
-        if unit.hasPrefix("month") { return "\(value)mo" }
-        if unit.hasPrefix("year") { return "\(value)y" }
-        return state.age
     }
 
     @ViewBuilder

@@ -74,6 +74,21 @@ public struct PostDisplayView: View {
         _displayedVoteLinks = State(initialValue: post.voteLinks)
     }
 
+    private var metadataSeparator: some View {
+        Text("•")
+            .scaledFont(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+    }
+
+    private func ageText(_ age: PostAge) -> some View {
+        Text(age.short)
+            .scaledFont(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .accessibilityLabel(age.label)
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
@@ -96,37 +111,20 @@ public struct PostDisplayView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     if compactMode {
-                        // Compact mode: URL with inline stats
-                        if let host = post.url.host,
-                           !HackerNewsConstants.isItemURL(post.url) {
-                            HStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            if let host = post.url.host, !HackerNewsConstants.isItemURL(post.url) {
                                 Text(truncatedHost(host).uppercased())
                                     .scaledFont(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
-
-                                Text("•")
-                                    .scaledFont(.caption)
-                                    .foregroundStyle(.secondary)
-
-                                inlineUpvoteStat
-
-                                Text("•")
-                                    .scaledFont(.caption)
-                                    .foregroundStyle(.secondary)
-
-                                inlineCommentsStat
+                                metadataSeparator
                             }
-                        } else {
-                            // For HN item URLs, show stats without URL
-                            HStack(spacing: 6) {
-                                inlineUpvoteStat
-
-                                Text("•")
-                                    .scaledFont(.caption)
-                                    .foregroundStyle(.secondary)
-
-                                inlineCommentsStat
+                            inlineUpvoteStat
+                            metadataSeparator
+                            inlineCommentsStat
+                            if let age = PostAge(post.age) {
+                                metadataSeparator
+                                ageText(age)
                             }
                         }
                     } else {
@@ -169,6 +167,9 @@ public struct PostDisplayView: View {
                                     namespace: matchedGeometryNamespace,
                                     isSource: isMatchedGeometrySource
                                 )
+                            if let age = PostAge(post.age) {
+                                ageText(age)
+                            }
                             Spacer(minLength: 8)
                             if onBookmarkTap != nil {
                                 bookmarkPill
