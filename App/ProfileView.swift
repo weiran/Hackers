@@ -54,36 +54,15 @@ private struct HistoryTabs: View {
     @Binding var selection: ProfileHistory
 
     var body: some View {
-        HStack(spacing: 0) {
-            tab(.posts, title: "Posts")
-            tab(.comments, title: "Comments")
+        Picker("History", selection: $selection) {
+            Text("Posts").tag(ProfileHistory.posts)
+            Text("Comments").tag(ProfileHistory.comments)
         }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("profile.history")
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
         .background(.background)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(.separator).frame(height: 0.5)
-        }
-    }
-
-    private func tab(_ kind: ProfileHistory, title: LocalizedStringKey) -> some View {
-        let selected = selection == kind
-        return Button {
-            selection = kind
-        } label: {
-            Text(title)
-                .scaledFont(.callout)
-                .fontWeight(.semibold)
-                .foregroundStyle(selected ? .primary : .secondary)
-                .padding(.vertical, 14)
-                .overlay(alignment: .bottom) {
-                    if selected {
-                        Capsule().fill(AppColors.appTintColor).frame(height: 3)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
