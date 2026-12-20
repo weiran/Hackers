@@ -55,15 +55,11 @@ public struct WidgetSnapshot: Codable, Sendable {
         }
     }
 
-    public static var readIDs: Set<Int> {
-        guard let file = file("read"), let data = try? Data(contentsOf: file) else { return [] }
-        return (try? JSONDecoder().decode(Set<Int>.self, from: data)) ?? []
-    }
-
-    public static func updateReadIDs(_ ids: Set<Int>) -> Bool {
-        guard let file = file("read"), ids != readIDs else { return false }
+    /// Retire the old widget-only copy. Reading history in the app stays intact.
+    public static func removeLegacyReadCache() -> Bool {
+        guard let file = file("read"), FileManager.default.fileExists(atPath: file.path) else { return false }
         do {
-            try JSONEncoder().encode(ids).write(to: file, options: .atomic)
+            try FileManager.default.removeItem(at: file)
             return true
         } catch {
             return false

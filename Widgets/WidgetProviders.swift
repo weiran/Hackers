@@ -44,7 +44,6 @@ struct StoriesProvider: AppIntentTimelineProvider {
     func timeline(for configuration: StoriesOptions, in context: Context) async -> Timeline<StoryEntry> {
         let type = PostType(rawValue: configuration.feed.rawValue) ?? .news
         var cache = WidgetSnapshot.load(type)
-        // Read-state changes can reload several widget instances at once.
         if (cache?.updated.timeIntervalSinceNow ?? -.infinity) < -900 {
             let session = URLSessionConfiguration.ephemeral
             session.timeoutIntervalForResource = 12
@@ -60,13 +59,8 @@ struct StoriesProvider: AppIntentTimelineProvider {
     }
 
     private func entry(_ options: StoriesOptions, _ type: PostType, _ cache: WidgetSnapshot?) -> StoryEntry {
-        var stories = cache?.stories ?? []
-        if options.preferUnread {
-            let read = WidgetSnapshot.readIDs
-            stories = stories.filter { !read.contains($0.id) } + stories.filter { read.contains($0.id) }
-        }
-        return StoryEntry(date: cache?.updated ?? .now, source: type,
-                          stories: Array(stories.prefix(4)), destination: options.destination)
+        StoryEntry(date: cache?.updated ?? .now, source: type,
+                   stories: Array((cache?.stories ?? []).prefix(4)), destination: options.destination)
     }
 }
 
