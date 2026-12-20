@@ -82,7 +82,7 @@ public struct PostDisplayView: View {
     }
 
     private func ageText(_ age: PostAge) -> some View {
-        Text(age.short)
+        Text(age.short.uppercased())
             .scaledFont(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -110,36 +110,35 @@ public struct PostDisplayView: View {
                 .accessibilityHidden(HackerNewsConstants.isItemURL(post.url) && onCommentsTap == nil)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    if compactMode {
+                    let age = PostAge(post.age)
+                    let host = HackerNewsConstants.isItemURL(post.url) ? nil : post.url.host
+                    if host != nil || age != nil || compactMode {
                         HStack(spacing: 6) {
-                            if let host = post.url.host, !HackerNewsConstants.isItemURL(post.url) {
+                            if let host {
                                 Text(truncatedHost(host).uppercased())
                                     .scaledFont(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
-                                metadataSeparator
+                                    .postHeaderMatchedGeometry(
+                                        PostHeaderMatchedGeometryElement.domain(postID: post.id),
+                                        namespace: compactMode ? nil : matchedGeometryNamespace,
+                                        isSource: isMatchedGeometrySource
+                                    )
+                                if age != nil || compactMode {
+                                    metadataSeparator
+                                }
                             }
-                            inlineUpvoteStat
-                            metadataSeparator
-                            inlineCommentsStat
-                            if let age = PostAge(post.age) {
-                                metadataSeparator
+                            if let age {
                                 ageText(age)
+                                if compactMode {
+                                    metadataSeparator
+                                }
                             }
-                        }
-                    } else {
-                        // Normal mode: URL line
-                        if let host = post.url.host,
-                           !HackerNewsConstants.isItemURL(post.url) {
-                            Text(truncatedHost(host).uppercased())
-                                .scaledFont(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .postHeaderMatchedGeometry(
-                                    PostHeaderMatchedGeometryElement.domain(postID: post.id),
-                                    namespace: matchedGeometryNamespace,
-                                    isSource: isMatchedGeometrySource
-                                )
+                            if compactMode {
+                                inlineUpvoteStat
+                                metadataSeparator
+                                inlineCommentsStat
+                            }
                         }
                     }
 
@@ -167,9 +166,6 @@ public struct PostDisplayView: View {
                                     namespace: matchedGeometryNamespace,
                                     isSource: isMatchedGeometrySource
                                 )
-                            if let age = PostAge(post.age) {
-                                ageText(age)
-                            }
                             Spacer(minLength: 8)
                             if onBookmarkTap != nil {
                                 bookmarkPill

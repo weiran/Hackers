@@ -61,6 +61,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         let age = app.staticTexts["10 hours ago"]
         assertHasVisibleIntersection(age, in: feed)
+        XCTAssertLessThan(age.frame.maxY, app.staticTexts["Swift 6.2 Released"].frame.minY)
         attachScreenshot("Standard post ages")
 
         let settingsButton = assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton])
