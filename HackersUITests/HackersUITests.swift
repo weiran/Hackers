@@ -14,7 +14,8 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons["Load More"]).tap()
         assertHittable(app.buttons["profile.item.48345840"])
         attachScreenshot("Own posts")
-        assertHittable(app.buttons["Comments"]).tap()
+        let history = app.segmentedControls["profile.history"]
+        assertHittable(history.buttons["Comments"]).tap()
         assertHittable(app.buttons["profile.item.48354415"])
         attachScreenshot("Comment history")
         assertHittable(app.buttons["profile.item.48354415"]).tap()
@@ -27,9 +28,13 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         edgeSwipeBack()
         assertHittable(comment)
         edgeSwipeBack()
-        assertHittable(app.buttons["Posts"]).tap()
+        assertHittable(history.buttons["Posts"]).tap()
         assertHittable(app.buttons["profile.item.48345840"]).tap()
         assertFullyContained(commentsList, in: app)
+        assertHasVisibleIntersection(
+            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)],
+            in: commentsList
+        )
 
         launchApp()
         assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8).press(forDuration: 1)
