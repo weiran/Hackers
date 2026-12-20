@@ -12,6 +12,8 @@
         <string>match AppStore com.weiranzhang.Hackers</string>
         <key>com.weiranzhang.Hackers.ActionExtension</key>
         <string>match AppStore com.weiranzhang.Hackers.ActionExtension</string>
+        <key>com.weiranzhang.Hackers.Widgets</key>
+        <string>match AppStore com.weiranzhang.Hackers.Widgets</string>
     </dict>
     <key>teamID</key>
     <string>2KB59GPA9B</string>
