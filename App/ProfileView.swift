@@ -1,4 +1,5 @@
 import Data
+import DesignSystem
 import SwiftUI
 
 extension ProfileRepository {
@@ -21,26 +22,92 @@ struct ProfileView: View {
     @State private var kind = ProfileHistory.posts
 
     var body: some View {
-        List {
-            ProfileSummary(username: username, repository: repository)
-            Section {
-                Picker("History", selection: $kind) {
-                    Text("Posts").tag(ProfileHistory.posts)
-                    Text("Comments").tag(ProfileHistory.comments)
+        ScrollView {
+            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                ProfileSummary(username: username, repository: repository)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 18)
+                Section {
+                    HistoryRows(
+                        username: username,
+                        repository: repository,
+                        kind: kind,
+                        history: kind == .posts ? $posts : $comments
+                    )
+                    .id(kind)
+                } header: {
+                    HistoryTabs(selection: $kind)
                 }
-                .pickerStyle(.segmented)
-                .listRowSeparator(.hidden)
-                HistoryRows(
-                    username: username,
-                    repository: repository,
-                    kind: kind,
-                    history: kind == .posts ? $posts : $comments
-                )
-                .id(kind)
             }
         }
-        .navigationTitle(username)
+        .navigationTitle("Profile")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let url = URL(string: "https://news.ycombinator.com/user?id=\(username)") {
+                ShareLink(item: url)
+            }
+        }
+    }
+}
+
+private struct HistoryTabs: View {
+    @Binding var selection: ProfileHistory
+
+    var body: some View {
+        HStack(spacing: 0) {
+            tab(.posts, title: "Posts")
+            tab(.comments, title: "Comments")
+        }
+        .background(.background)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(.separator).frame(height: 0.5)
+        }
+    }
+
+    private func tab(_ kind: ProfileHistory, title: LocalizedStringKey) -> some View {
+        let selected = selection == kind
+        return Button {
+            selection = kind
+        } label: {
+            Text(title)
+                .scaledFont(.callout)
+                .fontWeight(.semibold)
+                .foregroundStyle(selected ? .primary : .secondary)
+                .padding(.vertical, 14)
+                .overlay(alignment: .bottom) {
+                    if selected {
+                        Capsule().fill(AppColors.appTintColor).frame(height: 3)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct ProfileIcon: View {
+    let username: String
+
+    var body: some View {
+        Canvas { context, size in
+            // A stable mirrored pixel pattern, generated locally from the username.
+            let bits = username.utf8.reduce(UInt32(2166136261)) { ($0 ^ UInt32($1)) &* 16777619 }
+            let unit = size.width / 7
+            for row in 0..<5 {
+                for column in 0..<5 {
+                    let offset = row * 3 + min(column, 4 - column)
+                    guard bits & (1 << offset) != 0 || (row == 2 && column == 2) else { continue }
+                    let rect = CGRect(x: CGFloat(column + 1) * unit, y: CGFloat(row + 1) * unit,
+                                      width: unit, height: unit)
+                    context.fill(Path(rect), with: .color(AppColors.appTintColor))
+                }
+            }
+        }
+        .frame(width: 70, height: 70)
+        .background(AppColors.appTintColor.opacity(0.13), in: .rect(cornerRadius: 19))
+        .accessibilityHidden(true)
     }
 }
 
@@ -54,17 +121,35 @@ private struct ProfileSummary: View {
     @State private var attempt = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 16) {
+                ProfileIcon(username: username)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(username)
+                        .font(.title.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    if let user = profile?.user {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 6) {
+                                Text("\(user.karma) karma").fontWeight(.medium)
+                                Text("·")
+                                Text("Joined \(user.joined.formatted(.dateTime.month().year()))")
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("\(user.karma) karma").fontWeight(.medium)
+                                Text("Joined \(user.joined.formatted(.dateTime.month().year()))")
+                            }
+                        }
+                        .scaledFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
             if let profile {
-                Label("\(profile.user.karma) karma", systemImage: "star.fill")
-                    .font(.headline)
-                Label("Joined \(profile.user.joined.formatted(date: .abbreviated, time: .omitted))",
-                      systemImage: "calendar")
-                    .foregroundStyle(.secondary)
-                    .font(.subheadline)
                 if !profile.about.isEmpty {
                     let preview = profile.about.prefix(240)
                     Text(expanded ? profile.about : String(preview))
+                        .scaledFont(.body)
                         .textSelection(.enabled)
                     if preview.endIndex != profile.about.endIndex {
                         Button(expanded ? "Show Less" : "Show More") { expanded.toggle() }
@@ -80,6 +165,7 @@ private struct ProfileSummary: View {
                 ProgressView("Loading profile")
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: attempt) {
             guard profile == nil, !missing else { return }
             failed = false
@@ -121,10 +207,12 @@ private struct HistoryRows: View {
             )) {
                 HistoryLabel(item: item)
             }
+            .buttonStyle(.plain)
             .accessibilityIdentifier("profile.item.\(item.id)")
         }
         if history.loading {
             ProgressView("Loading history")
+                .padding()
                 .task {
                     guard let nextPage = history.nextPage else { return }
                     do {
@@ -141,8 +229,11 @@ private struct HistoryRows: View {
             Button("Couldn’t load history. Retry") { history.loading = true }
         } else if history.nextPage != nil {
             Button("Load More") { history.loading = true }
+                .buttonStyle(.borderless)
+                .padding()
         } else if history.items.isEmpty {
             Text(kind == .posts ? "No posts found." : "No comments found.")
+                .padding()
                 .foregroundStyle(.secondary)
         }
     }
@@ -152,12 +243,25 @@ private struct HistoryLabel: View {
     let item: ProfileItem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(item.title).font(.headline)
+        VStack(alignment: .leading, spacing: 8) {
             if let comment = item.comment {
-                Text(comment).lineLimit(5)
+                HStack(spacing: 6) {
+                    Image(systemName: "bubble.left")
+                    Text(item.title).lineLimit(2)
+                }
+                .scaledFont(.subheadline)
+                .foregroundStyle(.secondary)
+                Text(comment).scaledFont(.body).lineLimit(5)
+            } else {
+                if let domain = item.domain {
+                    Text(domain)
+                        .textCase(.uppercase)
+                        .scaledFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(item.title).scaledFont(.headline)
             }
-            HStack {
+            HStack(spacing: 16) {
                 if let points = item.points {
                     Label("\(points)", systemImage: "arrow.up")
                         .accessibilityLabel("\(points) points")
@@ -166,11 +270,18 @@ private struct HistoryLabel: View {
                     Label("\(replies)", systemImage: "bubble.right")
                         .accessibilityLabel("\(replies) comments")
                 }
+                if item.comment == nil { Spacer(minLength: 0) }
                 Text(item.date, format: .relative(presentation: .numeric))
             }
-            .font(.caption)
+            .scaledFont(.footnote)
             .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, 17)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(.separator).frame(height: 0.5)
+        }
+        .padding(.horizontal, 20)
+        .contentShape(Rectangle())
     }
 }
