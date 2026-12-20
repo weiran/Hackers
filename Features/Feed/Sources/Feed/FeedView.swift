@@ -546,38 +546,11 @@ private extension FeedView {
     }
 
     private func handlePostTap(post: Domain.Post) {
-        viewModel.markPostRead(post)
-        let mode = DependencyContainer.shared.getSettingsUseCase().linkBrowserMode
-        if mode == .customBrowser, !isSidebar {
-            navigationStore.showPostLink(post, presentation: .expandedComments)
-            return
-        }
-        navigationStore.showPost(post)
+        viewModel.openPost(post, presentation: .expandedComments, in: navigationStore, isSidebar: isSidebar)
     }
 
     private func handleLinkTap(post: Domain.Post) {
-        viewModel.markPostRead(post)
-
-        guard !HackerNewsConstants.isItemURL(post.url) else {
-            navigationStore.showPost(post)
-            return
-        }
-
-        let mode = DependencyContainer.shared.getSettingsUseCase().linkBrowserMode
-        if mode == .customBrowser {
-            selectedPostId = post.id
-            navigationStore.showPostLink(post, presentation: .collapsedBrowser)
-            return
-        }
-
-        if isSidebar {
-            navigationStore.showPost(post)
-            selectedPostId = post.id
-        }
-        if navigationStore.openURLInPrimaryContext(post.url, pushOntoDetailStack: false) {
-            return
-        }
-        LinkOpener.openURL(post.url, with: post)
+        viewModel.openPost(post, presentation: .collapsedBrowser, in: navigationStore, isSidebar: isSidebar)
     }
 
     private func shouldShowVoteActions(for post: Domain.Post) -> Bool {

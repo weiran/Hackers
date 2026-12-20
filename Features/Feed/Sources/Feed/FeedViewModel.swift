@@ -284,6 +284,32 @@ extension FeedViewModel {
         }
     }
 
+    /// Feed rows and widget links use the same browser preference and split-view behaviour.
+    public func openPost(
+        _ post: Post,
+        presentation: PostLinkPresentation,
+        in navigation: any NavigationStoreProtocol,
+        isSidebar: Bool
+    ) {
+        markPostRead(post)
+        guard !HackerNewsConstants.isItemURL(post.url) else {
+            navigation.showPost(post)
+            return
+        }
+        if settingsUseCase.linkBrowserMode == .customBrowser,
+           presentation == .collapsedBrowser || !isSidebar {
+            navigation.showPostLink(post, presentation: presentation)
+            return
+        }
+        if isSidebar || presentation == .expandedComments {
+            navigation.showPost(post)
+        }
+        if presentation == .collapsedBrowser,
+           !navigation.openURLInPrimaryContext(post.url, pushOntoDetailStack: false) {
+            LinkOpener.openURL(post.url, with: post)
+        }
+    }
+
     @MainActor
     public func markPostRead(_ post: Domain.Post) {
         updateReadState(for: post.id, isRead: true)
