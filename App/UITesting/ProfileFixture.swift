@@ -14,11 +14,14 @@ nonisolated func profileFixture(_ url: URL) throws -> String {
     if query?.first(where: { $0.name == "page" })?.value == "1" {
         return """
         {"nbPages":2,"hits":[{"author":"\(name)","created_at_i":1797600000,
-        "objectID":"48345840","title":"Cloudflare Turnstile requiring fingerprintable WebGL","points":675}]}
+        "objectID":"48345840","title":"Cloudflare Turnstile requiring fingerprintable WebGL",
+        "url":"https://hacktivis.me/article",
+        "num_comments":366,"points":675}]}
         """
     }
     let fields = tags.hasPrefix("story,") ?
-        #""objectID":"48350598","title":"Swift 6.2 Released","points":279,"num_comments":202"# :
+        #""objectID":"48350598","title":"Swift 6.2 Released","url":"https://swift.org","# +
+        #""points":279,"num_comments":202"# :
         #""objectID":"48354415","story_id":48350598,"story_title":"Swift 6.2 Released","# +
         #""comment_text":"I would like Xcode fix-its to distinguish mechanical migration steps from changes.""#
     return """

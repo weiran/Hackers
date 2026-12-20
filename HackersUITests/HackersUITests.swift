@@ -10,7 +10,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton], timeout: 8).tap()
         assertHittable(app.buttons["My Profile"]).tap()
         assertHittable(app.buttons["profile.item.48350598"])
-        XCTAssertTrue(app.navigationBars["ui-user"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["ui-user"].waitForExistence(timeout: 5))
         assertHittable(app.buttons["Load More"]).tap()
         assertHittable(app.buttons["profile.item.48345840"])
         attachScreenshot("Own posts")
@@ -22,7 +22,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(comment).press(forDuration: 1)
         assertHittable(app.buttons["View Profile"]).tap()
         assertHittable(app.buttons["profile.item.48350598"])
-        XCTAssertTrue(app.navigationBars["kerneltoast"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["kerneltoast"].waitForExistence(timeout: 5))
         attachScreenshot("Comment author")
         edgeSwipeBack()
         assertHittable(comment)
@@ -34,7 +34,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         launchApp()
         assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8).press(forDuration: 1)
         assertHittable(app.buttons["View Profile"]).tap()
-        XCTAssertTrue(app.navigationBars["swiftlang"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["swiftlang"].waitForExistence(timeout: 5))
         assertHittable(app.buttons["profile.item.48350598"])
     }
 

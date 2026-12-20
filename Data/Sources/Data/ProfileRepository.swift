@@ -15,6 +15,7 @@ public enum ProfileHistory: String, Sendable {
 public struct ProfileItem: Identifiable, Sendable {
     public let id: Int
     public let storyID: Int?
+    public let domain: String?
     public let title: String
     public let date: Date
     public let comment: String?
@@ -71,6 +72,7 @@ public actor ProfileRepository {
             return ProfileItem(
                 id: id,
                 storyID: hit.storyId,
+                domain: hit.url.flatMap { URL(string: $0)?.host() },
                 title: hit.title ?? hit.storyTitle ?? "Discussion",
                 date: Date(timeIntervalSince1970: hit.createdAtI),
                 comment: comment,
@@ -105,6 +107,7 @@ public actor ProfileRepository {
     private struct Hit: Decodable {
         let objectID: String
         let author: String?
+        let url: String?
         let title: String?
         let storyId: Int?
         let storyTitle: String?
