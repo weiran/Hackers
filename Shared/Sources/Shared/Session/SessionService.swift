@@ -55,6 +55,11 @@ public final class SessionService {
         user == nil ? .notAuthenticated : .authenticated
     }
 
+    public func restoredUsername() async -> String? {
+        await currentUserTask?.value
+        return username
+    }
+
     public var username: String? {
         user?.username
     }

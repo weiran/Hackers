@@ -19,6 +19,7 @@ import Foundation
 
 @MainActor
 struct MainContentView: View {
+    @Environment(ReplyInbox.self) private var inbox
     @State private var profiles = ProfileRepository.appRepository()
     @State private var votingViewModel: VotingViewModel
     private let navigationStore: NavigationStore
@@ -208,6 +209,7 @@ struct MainContentView: View {
                 .textScaling(for: settingsViewModel.textSize)
                 .toastOverlay(toastPresenter)
         }
+        .environment(\.unreadReplies, inbox.username == sessionService.username ? inbox.unread.count : 0)
         .environment(\.profileNavigation, navigationStore)
         .task {
             if whatsNewCoordinator.shouldShowWhatsNew() {
@@ -244,12 +246,12 @@ struct MainContentView: View {
     @ViewBuilder
     private func detailView(for destination: NavigationDetailDestination) -> some View {
         switch destination {
-        case let .profile(username):
+        case let .profile(username, replies):
             ProfileView(
                 username: username, repository: profiles, feed: feedViewModel,
-                voting: votingViewModel, navigation: navigationStore
+                voting: votingViewModel, navigation: navigationStore, kind: replies ? .replies : .posts
             )
-            .id(username)
+            .id(destination)
         case let .comments(postID, target):
             CommentsView<NavigationStore>(
                 navigationStore: navigationStore,

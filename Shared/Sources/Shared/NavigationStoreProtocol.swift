@@ -11,6 +11,7 @@ import Observation
 
 @MainActor
 public protocol ProfileNavigation: AnyObject, Sendable {
+    func showInbox(_ username: String)
     func showProfile(_ username: String, fromFeed: Bool)
 }
 
