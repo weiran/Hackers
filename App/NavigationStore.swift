@@ -79,14 +79,6 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         commentScrollAnchors.removeAll()
     }
 
-    func showReply(_ route: ReplyRoute) {
-        showingSettings = false
-        showingLogin = false
-        selectedPost = nil
-        selectedPostId = route.story
-        showDetailRoot(.comments(postID: route.story, target: route.reply))
-    }
-
     func showInbox(_ username: String) {
         selectedPost = nil
         selectedPostId = nil

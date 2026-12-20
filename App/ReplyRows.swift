@@ -29,10 +29,6 @@ struct ReplyOptions: View {
             Toggle("Unread Only", isOn: $unreadOnly)
             Button("Mark All as Read", systemImage: "checkmark", action: inbox.markAllRead)
                 .disabled(inbox.unread.isEmpty)
-            Divider()
-            Toggle("Reply Notifications", systemImage: "bell", isOn: Binding(
-                get: { inbox.alerts }, set: { enabled in Task { await inbox.setAlerts(enabled) } }
-            ))
         }
     }
 }
@@ -45,9 +41,6 @@ struct ReplyRows: View {
 
     var body: some View {
         let visible = inbox.replies.filter { !unreadOnly || inbox.unread.contains($0.id) }
-        if inbox.denied, let url = URL(string: UIApplication.openSettingsURLString) {
-            Link("Allow notifications in Settings", destination: url).padding()
-        }
         ForEach(visible) { reply in
             ReplyRow(reply: reply, navigation: navigation)
                 .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5) }
