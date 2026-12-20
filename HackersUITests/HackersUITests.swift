@@ -21,7 +21,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons["profile.item.48354415"]).tap()
         let comment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.laterScreenshotCommentID)]
         assertHittable(comment).press(forDuration: 1)
-        assertHittable(app.buttons["View Profile"]).tap()
+        assertHittable(app.buttons["View Profile"])
+        attachScreenshot("Comment menu")
+        app.buttons["View Profile"].tap()
         assertHittable(app.buttons["profile.item.48350598"])
         XCTAssertTrue(app.staticTexts["kerneltoast"].waitForExistence(timeout: 5))
         attachScreenshot("Comment author")
@@ -38,7 +40,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         launchApp()
         assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8).press(forDuration: 1)
-        assertHittable(app.buttons["View Profile"]).tap()
+        assertHittable(app.buttons["View Profile"])
+        attachScreenshot("Feed menu")
+        app.buttons["View Profile"].tap()
         XCTAssertTrue(app.staticTexts["swiftlang"].waitForExistence(timeout: 5))
         assertHittable(app.buttons["profile.item.48350598"])
     }

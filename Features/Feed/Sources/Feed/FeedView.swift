@@ -307,6 +307,7 @@ private extension FeedView {
         .listRowSeparator(.hidden, edges: .top)
         .listRowSeparator(.visible, edges: .bottom)
         .contextMenu { contextMenuContent(for: post) }
+        .menuOrder(.fixed)
         .accessibilityValue(post.isRead ? (viewModel.dimReadPosts ? "read, dimmed" : "read") : "unread")
     }
 
@@ -363,7 +364,6 @@ private extension FeedView {
 
     @ViewBuilder
     private func contextMenuContent(for post: Domain.Post) -> some View {
-        ProfileButton(post.by, fromFeed: true)
         VotingContextMenuItems.postVotingMenuItems(
             for: post,
             onVote: {
@@ -415,6 +415,7 @@ private extension FeedView {
         Button { ContentSharePresenter.shared.sharePost(post) } label: {
             Label("Share", systemImage: "square.and.arrow.up")
         }
+        ProfileButton(post.by, fromFeed: true)
     }
 
     @ViewBuilder

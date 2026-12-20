@@ -69,7 +69,6 @@ struct CommentRow: View {
             }
             .contextMenu {
                 Group {
-                    ProfileButton(state.author)
                     if state.isAuthenticated, state.canVote, !state.isUpvoted {
                         Button {
                             onInteraction?()
@@ -111,11 +110,13 @@ struct CommentRow: View {
                     } label: {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
+                    ProfileButton(state.author)
                 }
                 // Context-menu icons use the system's neutral appearance;
                 // they should not inherit the comments screen's app tint.
                 .tint(nil)
             }
+            .menuOrder(.fixed)
     }
 
     private var hasProfile: Bool {

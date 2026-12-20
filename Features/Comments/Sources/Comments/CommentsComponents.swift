@@ -721,7 +721,6 @@ struct PostHeader: View {
         .buttonStyle(.plain)
         .contextMenu {
             Group {
-                ProfileButton(post.by)
                 VotingContextMenuItems.postVotingMenuItems(
                     for: post,
                     onVote: { Task { await handleUpvote() } },
@@ -736,11 +735,13 @@ struct PostHeader: View {
                 Button { ContentSharePresenter.shared.shareHackerNewsPost(post) } label: {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
+                ProfileButton(post.by)
             }
             // Menu icons stay neutral even though the surrounding comments
             // presentation uses the app tint for interactive affordances.
             .tint(nil)
         }
+        .menuOrder(.fixed)
     }
 
     private func handleUpvote() async -> Bool {
