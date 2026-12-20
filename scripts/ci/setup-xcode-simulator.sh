@@ -223,7 +223,9 @@ fi
 # Keep the compiler and a cold simulator from competing for runner memory.
 if [[ "$MODE" == "prepare-ui-tests" ]]; then
   mkdir -p artifacts/logs
-  xcodebuild build-for-testing -project Hackers.xcodeproj -scheme Hackers \
+  build_dir="${RUNNER_TEMP:-$PWD/artifacts}/HackersUITests"
+  # Only functional UI results are consumed here. Leave module coverage unchanged.
+  xcodebuild build-for-testing -enableCodeCoverage NO -derivedDataPath "$build_dir" -project Hackers.xcodeproj -scheme Hackers \
     -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
     -only-testing:HackersUITests 2>&1 | tee artifacts/logs/build-ui-tests.log
 fi
@@ -236,11 +238,38 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
   sysctl hw.ncpu hw.memsize
   df -h .
   run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
+
+  # On fresh hosted iOS 27.2 devices, wallpaper generation starts several
+  # minutes after SpringBoard is ready. During that burst even app launch
+  # notifications can miss XCTest's deadline. Observe it before running tests.
+  if [[ "$MODE" == "prepare-ui-tests" && "${GITHUB_ACTIONS:-}" == "true" && "$RUNTIME_ID" == *iOS-27-2 ]]; then
+    echo "Waiting for first-boot wallpaper generation"
+    predicate='process == "PosterBoard" AND category == "Prewarm" AND eventMessage CONTAINS "Prewarm is complete"'
+    deadline=$((SECONDS + 840))
+    while true; do
+      if run_with_timeout 45 xcrun simctl spawn "$DEVICE_UDID" log show --last 20m \
+          --style compact --predicate "$predicate" | grep 'Prewarm is complete'; then
+        break
+      fi
+      if (( SECONDS >= deadline )); then
+        # A cached simulator may have nothing to generate. A private log
+        # message must never be required for the test suite to execute.
+        echo "::warning::No wallpaper completion event observed, proceeding with booted simulator"
+        break
+      fi
+      sleep 20
+    done
+  fi
 } 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
 
 if [[ -n "${GITHUB_ENV:-}" ]]; then
   if [[ "$MODE" == "prepare-ui-tests" ]]; then
-    echo "CI_UI_TESTS_BUILT=1" >> "$GITHUB_ENV"
+    plans=("$build_dir"/Build/Products/Hackers_iphonesimulator*.xctestrun)
+    if [[ ${#plans[@]} -ne 1 || ! -f "${plans[0]}" ]]; then
+      echo "Expected one simulator test plan in $build_dir/Build/Products" >&2
+      exit 1
+    fi
+    echo "CI_UI_TEST_PLAN=${plans[0]}" >> "$GITHUB_ENV"
   fi
   echo "CI_DEVICE_UDID=$DEVICE_UDID" >> "$GITHUB_ENV"
   echo "CI_DESTINATION=platform=iOS Simulator,id=$DEVICE_UDID" >> "$GITHUB_ENV"
