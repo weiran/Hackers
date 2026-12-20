@@ -128,16 +128,16 @@ public struct PostDisplayView: View {
                                     metadataSeparator
                                 }
                             }
-                            if let age {
-                                ageText(age)
-                                if compactMode {
-                                    metadataSeparator
-                                }
-                            }
                             if compactMode {
                                 inlineUpvoteStat
                                 metadataSeparator
                                 inlineCommentsStat
+                            }
+                            if let age {
+                                if compactMode {
+                                    metadataSeparator
+                                }
+                                ageText(age)
                             }
                         }
                     }
