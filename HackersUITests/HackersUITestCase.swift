@@ -10,6 +10,7 @@ class HackersUITestCase: XCTestCase {
     let largeCommentsPostID = UITestFixtureReference.largeCommentsPostID
     let searchOnlyPostID = UITestFixtureReference.searchOnlyPostID
     var app: XCUIApplication!
+    let safariArticleSent = DispatchSemaphore(value: 0)
 
     var isIPhoneDuoSimulator: Bool {
         ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4"
@@ -25,7 +26,6 @@ class HackersUITestCase: XCTestCase {
 
     func launchApp(configuration: UITestLaunchConfiguration, safariPort: UInt16? = nil, longThread: Bool = false) {
         app = XCUIApplication(bundleIdentifier: "com.weiranzhang.Hackers")
-        app.terminate()
         for (key, value) in configuration.environment {
             app.launchEnvironment[key] = value
         }
@@ -36,17 +36,17 @@ class HackersUITestCase: XCTestCase {
     }
 
     var commentsList: XCUIElement {
-        app.descendants(matching: .any).matching(identifier: AccessibilityIdentifier.Comments.list).firstMatch
+        app.scrollViews.matching(identifier: AccessibilityIdentifier.Comments.list).firstMatch
     }
 
     var collapsedCommentsHeader: XCUIElement {
-        app.descendants(matching: .any)
+        app.otherElements
             .matching(identifier: AccessibilityIdentifier.Browser.collapsedCommentsHeader)
             .firstMatch
     }
 
     var commentsSheetHandle: XCUIElement {
-        app.descendants(matching: .any)
+        app.otherElements
             .matching(identifier: AccessibilityIdentifier.Browser.commentsSheetHandle)
             .firstMatch
     }
@@ -75,11 +75,21 @@ class HackersUITestCase: XCTestCase {
     func collapseCommentsByTappingTitle() {
         // The bar title only appears once the comments have been scrolled;
         // bring it in like a reader would before tapping it to collapse.
-        if !expandedCommentsTitle.exists || !expandedCommentsTitle.isHittable {
+        if !expandedCommentsTitle.isHittable {
             commentsList.swipeUp()
         }
-        let title = assertHasVisibleIntersection(expandedCommentsTitle, in: app)
-        tapAbsolutePoint(x: title.frame.maxX - 12, y: title.frame.midY)
+        // The glass title is visible before XCTest reports a hit point.
+        // Use its settled frame and confirm that the sheet actually moved.
+        let viewport = app.frame
+        guard let frame = waitForStableFrame(of: expandedCommentsTitle, timeout: 8, condition: {
+            viewport.contains($0)
+        }) else {
+            addVisibilityFailureDiagnostics(for: expandedCommentsTitle, in: app)
+            return XCTFail("Expected the expanded comments title to settle")
+        }
+        tapAbsolutePoint(x: frame.maxX - 12, y: frame.midY)
+        // Both headers can remain in the accessibility tree during the transition.
+        waitForFrameMinY(of: commentsSheetHandle, greaterThan: viewport.midY, timeout: 8)
         assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
     }
 
@@ -92,21 +102,14 @@ class HackersUITestCase: XCTestCase {
         // A WKWebView exists before its content process renders the document.
         let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
         let content = article.staticTexts[text]
-        guard content.waitForExistence(timeout: timeout) else {
-            addVisibilityFailureDiagnostics(for: content, in: article)
-            XCTFail("Fixture article did not render: \(text)", file: file, line: line)
-            return
-        }
-        assertHasVisibleIntersection(content, in: article, file: file, line: line)
+        assertHasVisibleIntersection(content, in: article, timeout: timeout, file: file, line: line)
     }
 
     func tapAbsolutePoint(x absoluteX: CGFloat, y absoluteY: CGFloat) {
-        app.coordinate(
-            withNormalizedOffset: CGVector(
-                dx: absoluteX / app.frame.width,
-                dy: absoluteY / app.frame.height
-            )
-        ).tap()
+        let origin = app.frame.origin
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: absoluteX - origin.x, dy: absoluteY - origin.y))
+            .tap()
     }
 
     @discardableResult
@@ -116,17 +119,13 @@ class HackersUITestCase: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) -> XCUIElement {
-        guard let candidate = waitForRenderedCandidate(
-            matching: element,
-            in: app,
-            timeout: timeout,
-            requiresHittable: true
-        ) else {
+        // Let XCTest resolve the hit point. Geometry assertions are separate because
+        // a visible label may not be interactive and a visible button may be covered.
+        if !element.wait(for: \.isHittable, toEqual: true, timeout: timeout) {
             addVisibilityFailureDiagnostics(for: element, in: app)
-            XCTFail("Expected element to become visibly hittable: \(element)", file: file, line: line)
-            return element
+            XCTFail("Expected a hittable element: \(element)", file: file, line: line)
         }
-        return candidate
+        return element
     }
 
     @discardableResult
@@ -194,23 +193,16 @@ class HackersUITestCase: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        let deadline = Date().addingTimeInterval(timeout)
-        var stableSamples = 0
-        repeat {
-            if !hasVisibleIntersection(element, in: container) {
-                stableSamples += 1
-                if stableSamples >= 3 { return }
-            } else {
-                stableSamples = 0
-            }
-            guard Date() < deadline else { break }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        } while true
-        XCTFail("Expected element not to be meaningfully visible: \(element)", file: file, line: line)
+        var hiddenSamples = 0
+        let hidden = poll(until: .now.advanced(by: .seconds(timeout))) {
+            hiddenSamples = hasVisibleIntersection(element, in: container) ? 0 : hiddenSamples + 1
+            return hiddenSamples >= 3
+        }
+        XCTAssertTrue(hidden, "Expected element to disappear: \(element)", file: file, line: line)
     }
 
     func hasVisibleIntersection(_ element: XCUIElement, in container: XCUIElement) -> Bool {
-        guard container.exists, element.exists else { return false }
+        guard element.exists, container === app || container.exists else { return false }
         return isMeaningfullyVisible(element.frame, in: container.frame)
     }
 
@@ -225,19 +217,15 @@ class HackersUITestCase: XCTestCase {
     ) {
         let start = container.coordinate(withNormalizedOffset: CGVector(dx: horizontalOffset, dy: 0.78))
         let end = container.coordinate(withNormalizedOffset: CGVector(dx: horizontalOffset, dy: 0.28))
-        for _ in 0 ..< maxDrags where !hasVisibleIntersection(element, in: container) {
+        for _ in 0 ..< maxDrags {
+            if hasVisibleIntersection(element, in: container) { return }
             start.press(forDuration: 0.05, thenDragTo: end)
             waitForFrameToSettle(element, timeout: 1)
         }
     }
 
     func scrollCustomBrowserComments(untilVisible element: XCUIElement, maxDrags: Int = 8) {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
-        for _ in 0 ..< maxDrags where !hasVisibleIntersection(element, in: app) {
-            start.press(forDuration: 0.05, thenDragTo: end)
-            waitForFrameToSettle(element, timeout: 1)
-        }
+        scroll(app, untilVisible: element, maxDrags: maxDrags)
     }
 
     func dragCustomBrowserCommentsUp(count: Int) {
@@ -255,12 +243,8 @@ class HackersUITestCase: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while element.exists, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-        XCTAssertFalse(
-            element.exists,
+        XCTAssertTrue(
+            element.waitForNonExistence(timeout: timeout),
             "Expected every matching element to disappear: \(element)",
             file: file,
             line: line
@@ -281,38 +265,38 @@ class HackersUITestCase: XCTestCase {
         _ = waitForStableFrame(of: element, timeout: timeout) { _ in true }
     }
 
-    func waitForRenderedCandidate(
+    // Use a monotonic budget for observations only. Never replay an interaction.
+    // A synchronous XCTest query can overrun the budget, so check it before
+    // starting another observation. Xcode enforces the outer test deadline.
+    private func poll(until deadline: ContinuousClock.Instant, matches: () -> Bool) -> Bool {
+        repeat {
+            if matches() { return true }
+            guard ContinuousClock.now < deadline else { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        } while ContinuousClock.now < deadline
+        return false
+    }
+
+    private func waitForRenderedCandidate(
         matching element: XCUIElement,
         in container: XCUIElement,
         timeout: TimeInterval,
-        requiresHittable: Bool = false,
         requiresFullContainment: Bool = false
     ) -> XCUIElement? {
-        let deadline = Date().addingTimeInterval(timeout)
-
-        repeat {
-            if container.exists, element.exists {
-                let frame = element.frame
-                let containerFrame = container.frame
-                let meetsVisibilityRequirement = if requiresFullContainment {
-                    containerFrame.insetBy(dx: -1, dy: -1).contains(frame)
-                } else {
-                    isMeaningfullyVisible(frame, in: containerFrame)
-                }
-
-                if !frame.isEmpty,
-                   !frame.isNull,
-                   meetsVisibilityRequirement,
-                   !requiresHittable || element.isHittable {
-                    return element
-                }
+        // A late WebKit document should wait in XCTest instead of repeatedly
+        // fetching the web view hierarchy while the page is blank.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
+        guard element.waitForExistence(timeout: timeout) else { return nil }
+        let visible = poll(until: deadline) {
+            guard container === app || container.exists,
+                  let frame = try? element.snapshot().frame, !frame.isEmpty else { return false }
+            let bounds = container.frame
+            if requiresFullContainment {
+                return bounds.insetBy(dx: -1, dy: -1).contains(frame)
             }
-
-            guard Date() < deadline else { break }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        } while true
-
-        return nil
+            return isMeaningfullyVisible(frame, in: bounds)
+        }
+        return visible ? element : nil
     }
 
     func addVisibilityFailureDiagnostics(for element: XCUIElement, in container: XCUIElement) {
@@ -332,37 +316,21 @@ class HackersUITestCase: XCTestCase {
         timeout: TimeInterval,
         condition: (CGRect) -> Bool
     ) -> CGRect? {
-        let deadline = Date().addingTimeInterval(timeout)
-        var previousFrame: CGRect?
-        var stableSampleCount = 0
-
-        repeat {
-            if element.exists {
-                let frame = element.frame
-                if !frame.isEmpty, !frame.isNull, condition(frame) {
-                    if let previousFrame, framesAreStable(previousFrame, frame) {
-                        stableSampleCount += 1
-                    } else {
-                        stableSampleCount = 1
-                    }
-                    previousFrame = frame
-                    if stableSampleCount >= 2 {
-                        return frame
-                    }
-                } else {
-                    previousFrame = nil
-                    stableSampleCount = 0
-                }
-            } else {
-                previousFrame = nil
-                stableSampleCount = 0
+        var previous: CGRect?
+        let stable = poll(until: .now.advanced(by: .seconds(timeout))) {
+            guard element.exists else {
+                previous = nil
+                return false
             }
-
-            guard Date() < deadline else { break }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        } while true
-
-        return nil
+            let frame = element.frame
+            guard !frame.isEmpty, condition(frame) else {
+                previous = nil
+                return false
+            }
+            defer { previous = frame }
+            return previous.map { framesAreStable($0, frame) } ?? false
+        }
+        return stable ? previous : nil
     }
 
     func isMeaningfullyVisible(_ frame: CGRect, in containerFrame: CGRect) -> Bool {

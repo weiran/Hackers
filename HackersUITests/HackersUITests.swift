@@ -61,7 +61,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         attachScreenshot("In-App Browser with Reader enabled")
 
         for mode in ["Embedded Browser", "System Browser"] {
-            selectBrowserMode(mode, using: picker)
+            try selectBrowserMode(mode, using: picker)
             let nextRow = app.switches[AccessibilityIdentifier.Settings.dimReadPosts]
             scroll(settings, untilVisible: nextRow)
             assertHittable(nextRow)
@@ -69,7 +69,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             assertAbsent(reader)
         }
 
-        selectBrowserMode("In-App Browser", using: picker)
+        try selectBrowserMode("In-App Browser", using: picker)
         scroll(settings, untilVisible: reader)
         XCTAssertEqual(assertHittable(reader).value as? String, "1")
     }
@@ -114,7 +114,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let picker = app.buttons[AccessibilityIdentifier.Settings.linkBrowserMode]
         // Start beside the text-size slider on shorter screens.
         scroll(settings, untilVisible: picker, horizontalOffset: 0.08)
-        return (settings, assertHittable(picker))
+        return (settings, picker)
     }
 
     private func enableReader(_ reader: XCUIElement) throws {
@@ -133,8 +133,12 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertTrue(enabled.waitForExistence(timeout: 20), "Reader should be enabled after one press")
     }
 
-    private func selectBrowserMode(_ mode: String, using picker: XCUIElement) {
-        assertHittable(picker).tap()
+    private func selectBrowserMode(_ mode: String, using picker: XCUIElement) throws {
+        // Removing the Reader row relayouts the Form. Use its settled picker
+        // frame and verify the selection after one interaction.
+        let viewport = app.frame
+        _ = try XCTUnwrap(waitForStableFrame(of: picker, timeout: 10) { viewport.contains($0) })
+        picker.press(forDuration: 0.2)
         assertHittable(app.buttons[mode]).tap()
         let selection = NSPredicate(format: "value == %@ OR label CONTAINS %@", mode, mode)
         let selected = app.buttons.matching(identifier: AccessibilityIdentifier.Settings.linkBrowserMode)
@@ -273,13 +277,18 @@ extension HackersUITestCase {
         """
         let headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\n"
         let response = Data((headers + "Cache-Control: no-store\r\nConnection: close\r\n\r\n" + html).utf8)
-        server.newConnectionHandler = { connection in
+        server.newConnectionHandler = { [safariArticleSent] connection in
             connection.start(queue: .global())
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { data, _, _, error in
-                guard data != nil, error == nil else { return connection.cancel() }
-                print("Safari fixture received request")
+            connection.receive(minimumIncompleteLength: "GET /article ".utf8.count, maximumLength: 16384) { data, _, _, error in
+                guard let data, error == nil else { return connection.cancel() }
+                let isArticle = data.starts(with: "GET /article ".utf8)
                 connection.send(content: response, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { error in
-                    if let error { print("Safari fixture send failed: \(error)") }
+                    if let error {
+                        print("Safari fixture send failed: \(error)")
+                    } else if isArticle {
+                        print("Safari fixture sent article")
+                        safariArticleSent.signal()
+                    }
                 })
             }
         }
@@ -306,12 +315,19 @@ extension HackersUITestCase {
             XCTFail("Safari did not present a close control")
             return
         }
+        // The remote service can show its toolbar well before requesting the
+        // page. Each presentation uses a new, uncached loopback response.
+        guard safariArticleSent.wait(timeout: .now() + 45) == .success else {
+            attachScreenshot("Safari fixture response missing")
+            XCTFail("The loopback server did not finish sending the article")
+            return
+        }
         // Reader can replace the document and ignore taps during its transition.
         // Wait for the served text, not just Safari's initial toolbar.
         let article = app.webViews.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "Swift brings improvements to concurrency")
         ).firstMatch
-        XCTAssertTrue(article.waitForExistence(timeout: 45), "Safari did not load the local article")
+        XCTAssertTrue(article.waitForExistence(timeout: 45), "Safari did not display the article after the fixture sent it")
         let navigation = app.webViews.buttons["Fixture site menu"]
         if reader {
             // Reader strips interactive controls but can preserve plain navigation text.

@@ -1,0 +1,48 @@
+name: Focused UI checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Optional ClassName/testMethod (leave blank for regression cases)
+        type: string
+  push:
+    branches: ['ci/ui-check/**']
+
+permissions:
+  contents: read
+
+env:
+  CI_DEVICE_NAME: iPhone 17 Pro
+  CI_IOS_RUNTIME_VERSION: "27.2"
+  CI_XCODE_VERSION: "27.2"
+
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(inputs.test && '["single"]' || '["comments","swipes","navigation","browser","feed"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build UI tests and boot simulator
+        run: scripts/ci/setup-xcode-simulator.sh --prepare-ui-tests
+      - name: Run each test separately
+        timeout-minutes: 45
+        env:
+          GROUP: ${{ matrix.group }}
+          SINGLE_TEST: ${{ inputs.test }}
+        run: |
+          set -o pipefail
+          scripts/ci/check-ui.sh "$GROUP" 2>&1 | tee artifacts/logs/focused.log
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: focused-${{ matrix.group }}
+          path: |
+            artifacts/logs
+            artifacts/xcresults
+          retention-days: 14
