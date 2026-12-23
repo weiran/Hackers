@@ -150,6 +150,7 @@ private final class StubSettingsUseCase: SettingsUseCase, @unchecked Sendable {
     var rememberFeedCategory: Bool = false
     var lastFeedCategory: PostType?
     var textSize: TextSize = .medium
+    var tapToOpen: TapToOpen = .comments
     var compactFeedDesign: Bool = false
     var dimReadPosts: Bool = true
     var swipeCollapseThreads: Bool = true
@@ -230,6 +231,7 @@ private final class StubReadStatusUseCase: ReadStatusUseCase, @unchecked Sendabl
 private final class StubSearchUseCase: SearchUseCase, @unchecked Sendable {
     func searchPosts(
         query _: String,
+        author _: String?,
         sort _: SearchSort,
         dateRange _: SearchDateRange,
         page: Int,

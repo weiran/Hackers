@@ -17,6 +17,7 @@ import UIKit
 private final class VisibleCommentTarget {
     var topCommentID: Int?
     var hasNextComment = false
+    @ObservationIgnored var clippedTailID: Int?
 
     func update(topCommentID: Int?, hasNextComment: Bool) {
         guard self.topCommentID != topCommentID || self.hasNextComment != hasNextComment else { return }
@@ -254,13 +255,24 @@ private extension CommentsContentView {
 
     private func updateVisibleCommentTarget(visibleTargets: [CommentsScrollTarget]) {
         let topID = visibleTargets.first?.commentID
-        if !needsScrollRestoration, resizeAnchorID == nil {
-            onTopCommentChange(topID)
-        }
         visibleCommentTarget.update(
             topCommentID: topID,
             hasNextComment: viewModel.hasNextVisibleComment(after: topID)
         )
+        saveReadingPosition()
+    }
+
+    // Restoring the last lines of a clipped row at the top can move the reader
+    // backwards by a whole comment. Keep the next visible heading in that case.
+    // Next Comment still advances from the actual top row.
+    private func saveReadingPosition() {
+        guard !needsScrollRestoration, resizeAnchorID == nil else { return }
+        let top = visibleCommentTarget.topCommentID
+        if let top, top == visibleCommentTarget.clippedTailID {
+            onTopCommentChange(viewModel.nextVisibleCommentID(after: top) ?? top)
+        } else {
+            onTopCommentChange(top)
+        }
     }
 
     /// Width changes can arrive every frame while the Duo hinge moves. Freeze the comment
@@ -499,6 +511,20 @@ private extension CommentsContentView {
         VStack(alignment: .leading, spacing: 0) {
             commentRow(for: state, in: post)
             commentSeparator(isVisible: showsSeparator)
+        }
+        .onGeometryChange(for: Bool.self) { geometry in
+            // The returning title bar can cover the first 80 points on Duo.
+            // Only report crossings of that band, never a stream of offsets.
+            let frame = geometry.frame(in: .scrollView(axis: .vertical))
+            return frame.minY < 0 && frame.maxY > 0 && frame.maxY < 80
+        } action: { clipped in
+            if clipped {
+                visibleCommentTarget.clippedTailID = state.id
+            } else {
+                guard visibleCommentTarget.clippedTailID == state.id else { return }
+                visibleCommentTarget.clippedTailID = nil
+            }
+            if visibleCommentTarget.topCommentID == state.id { saveReadingPosition() }
         }
         .id(CommentsScrollTarget.comment(state.id))
         .transition(.opacity)

@@ -23,7 +23,8 @@ nonisolated func profileFixture(_ url: URL) throws -> String {
     if name == "swiftlang", tags.hasPrefix("story,") {
         return """
         {"nbPages":1,"hits":[{"author":"swiftlang","created_at_i":1797724800,
-        "objectID":"48400101","title":"Swift 6.2 Migration Guide","url":"https://swift.org/documentation/",
+        "objectID":"48400101","title":"Swift 6.2 Migration Guide",
+        "url":"https://www.swift.org/documentation/migration-guide/",
         "num_comments":42,"points":188},{"author":"swiftlang","created_at_i":1797600000,
         "objectID":"48350598","title":"Swift 6.2 Released","url":"https://swift.org","points":279,"num_comments":202}]}
         """

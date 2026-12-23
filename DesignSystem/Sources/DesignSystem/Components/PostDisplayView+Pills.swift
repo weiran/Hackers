@@ -105,7 +105,24 @@ extension PostDisplayView {
         }
     }
 
+    @ViewBuilder
     var inlineCommentsStat: some View {
+        if let onCommentsTap {
+            Button(action: onCommentsTap) {
+                inlineCommentsLabel
+                    .frame(minWidth: 44, minHeight: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, -4)
+            .padding(.vertical, -8)
+            .accessibilityLabel("\(post.commentsCount) comments")
+        } else {
+            inlineCommentsLabel
+        }
+    }
+
+    private var inlineCommentsLabel: some View {
         HStack(spacing: 3) {
             Image(systemName: "message")
                 .scaledFont(.caption2)

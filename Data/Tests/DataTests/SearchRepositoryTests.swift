@@ -11,6 +11,33 @@ import Testing
 
 @Suite("SearchRepository")
 struct SearchRepositoryTests {
+    @Test("An author-only search preserves spelling and all other filters on later pages")
+    func authorSearch() async throws {
+        let network = MockNetworkManager()
+        network.nextResponse = emptyResponse(page: 2, totalPages: 3)
+        let repository = SearchRepository(networkManager: network)
+        _ = try await repository.searchPosts(
+            query: "", author: "Some_One-2", sort: .recent, dateRange: .pastWeek, page: 2, hitsPerPage: 10
+        )
+        #expect(network.lastURL?.path == "/api/v1/search_by_date")
+        #expect(network.lastQueryItems["tags"] == "story,author_Some_One-2")
+        #expect(network.lastQueryItems["query"] == "")
+        #expect(network.lastQueryItems["page"] == "2")
+        #expect(network.lastQueryItems["numericFilters"]?.hasPrefix("created_at_i>") == true)
+    }
+
+    @Test("Invalid authors cannot change the search tags", arguments: ["", " ", "a b", "pg,comment", "pg%2C", "a&b"])
+    func invalidAuthor(_ author: String) async {
+        let network = MockNetworkManager()
+        let repository = SearchRepository(networkManager: network)
+        await #expect(throws: HackersKitError.self) {
+            try await repository.searchPosts(
+                query: "swift", author: author, sort: .popular, dateRange: .allTime, page: 0, hitsPerPage: 20
+            )
+        }
+        #expect(network.lastURL == nil)
+    }
+
     @Test("Decodes search hits into posts")
     func decodesHits() async throws {
         let mockNetwork = MockNetworkManager()

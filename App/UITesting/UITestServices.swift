@@ -10,6 +10,9 @@ final class UITestSettingsUseCase: SettingsUseCase, @unchecked Sendable {
     }
     var linkBrowserMode: LinkBrowserMode
     var showThumbnails: Bool
+    var tapToOpen: TapToOpen = .comments {
+        didSet { NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil) }
+    }
     var rememberFeedCategory = false
     var lastFeedCategory: PostType?
     var textSize: TextSize = .medium

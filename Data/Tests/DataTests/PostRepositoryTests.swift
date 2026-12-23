@@ -189,6 +189,16 @@ struct PostRepositoryTests {
         }
     }
 
+    @Test("Pool uses the last story ID instead of a page number")
+    func poolPagination() async throws {
+        mockNetworkManager.stubbedGetResponse = createMockPostsHTML()
+        let posts = try await postRepository.getPosts(type: .pool, page: 1, nextId: nil)
+        #expect(mockNetworkManager.lastGetURL?.absoluteString == "https://news.ycombinator.com/pool?next=0")
+        #expect(posts.first?.postType == .pool)
+        _ = try await postRepository.getPosts(type: .pool, page: 2, nextId: posts.last?.id)
+        #expect(mockNetworkManager.lastGetURL?.absoluteString == "https://news.ycombinator.com/pool?next=123")
+    }
+
     @Test("Get posts with active type")
     func getPostsActiveType() async throws {
         mockNetworkManager.stubbedGetResponse = createMockPostsHTML()

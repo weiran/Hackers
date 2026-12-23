@@ -23,8 +23,7 @@ struct StoryWidgetContent: View {
         switch entry.source {
         case .news, .best, .newest: "\(entry.source.title) stories"
         case .ask, .show: "\(entry.source.title) HN"
-        case .active: "Active"
-        case .jobs, .bookmarks: entry.source.title
+        case .active, .pool, .jobs, .bookmarks: entry.source.title
         }
     }
 
@@ -92,14 +91,20 @@ struct StoryWidgetContent: View {
 
     private var header: some View {
         HStack(spacing: 5) {
-            Label(heading, systemImage: bookmarks ? "bookmark.fill" : "triangle.fill")
-                .labelStyle(.titleAndIcon)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .foregroundStyle(scheme == .dark ? Color(red: 0.78, green: 0.65, blue: 1)
-                                                : Color(red: 0.47, green: 0.27, blue: 0.74))
-                .widgetAccentable()
+            Group {
+                if small && entry.shuffle {
+                    Text(heading)
+                } else {
+                    Label(heading, systemImage: bookmarks ? "bookmark.fill" : "triangle.fill")
+                        .labelStyle(.titleAndIcon)
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .foregroundStyle(scheme == .dark ? Color(red: 0.78, green: 0.65, blue: 1)
+                                            : Color(red: 0.47, green: 0.27, blue: 0.74))
+            .widgetAccentable()
             Spacer(minLength: 0)
             if entry.shuffle {
                 Button(intent: ShuffleBookmarks()) {

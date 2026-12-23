@@ -393,6 +393,16 @@ private final class BrowserControllerCache {
 @MainActor
 private final class CommentsViewModelCache {
     private static let capacity = 8
+    private let collapsedThreads: CollapsedThreadsStore? = {
+        #if DEBUG
+        if UITestingBootstrap.isEnabled {
+            guard let value = ProcessInfo.processInfo.environment["UITEST_THREAD_STORAGE"],
+                  let id = UUID(uuidString: value) else { return nil }
+            return CollapsedThreadsStore(file: .temporaryDirectory.appending(path: id.uuidString))
+        }
+        #endif
+        return CollapsedThreadsStore()
+    }()
     private var models: [Int: CommentsViewModel] = [:]
     private var recentPostIDs: [Int] = []
 
@@ -401,7 +411,7 @@ private final class CommentsViewModelCache {
             markRecent(postID)
             return model
         }
-        let model = CommentsViewModel(postID: postID, initialPost: initialPost)
+        let model = CommentsViewModel(postID: postID, initialPost: initialPost, collapsedThreads: collapsedThreads)
         models[postID] = model
         markRecent(postID)
         if recentPostIDs.count > Self.capacity {

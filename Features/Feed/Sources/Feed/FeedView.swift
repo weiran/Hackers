@@ -17,6 +17,8 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
     @State private var selectedPostType: Domain.PostType
     @State private var selectedPostId: Int?
     @State private var searchText: String
+    @State private var searchPresented = false
+    @State private var editingAuthor = false
 
     public init(
         navigationStore: Store,
@@ -38,6 +40,14 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
         _searchText = State(initialValue: viewModel.searchQuery)
         self.isSidebar = isSidebar
         self.whatsNewPanel = whatsNewPanel
+    }
+
+    private var unreadReplyDescription: String {
+        switch unreadReplies {
+        case 0: ""
+        case 1: "1 unread reply"
+        default: "\(unreadReplies) unread replies"
+        }
     }
 
     public var body: some View {
@@ -62,7 +72,7 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                             }
                         }
                         .badge(unreadReplies)
-                        .accessibilityValue(unreadReplies > 0 ? "\(unreadReplies) unread replies" : "")
+                        .accessibilityValue(unreadReplyDescription)
                     }
                 }
                 if #available(iOS 27.1, *), isSidebar, UIDevice.current.userInterfaceIdiom == .phone {
@@ -77,7 +87,18 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                     DefaultToolbarItem(kind: .search, placement: .bottomBar)
                 }
             }
-            .searchable(text: $searchText, placement: .toolbar, prompt: "Search Hacker News")
+            .searchable(
+                text: $searchText, isPresented: $searchPresented, placement: .toolbar, prompt: "Search Hacker News"
+            )
+            .onChange(of: searchPresented) { _, presented in
+                // In a sidebar, opening a menu minimises an empty search field.
+                // The author filter stays on screen and can still be cleared directly.
+                guard !presented, !editingAuthor else { return }
+                if !isSidebar || !searchText.isEmpty { viewModel.closeSearch() }
+            }
+            .onChange(of: editingAuthor) { _, editing in
+                if !editing { searchPresented = true }
+            }
             .searchToolbarBehavior(.minimize)
             .onChange(of: searchText) { _, newValue in
                 viewModel.updateSearchQuery(newValue)
@@ -162,7 +183,7 @@ private extension FeedView {
     }
 
     var primaryPostTypes: [Domain.PostType] {
-        [.news, .ask, .show, .jobs, .newest, .best, .active]
+        [.news, .ask, .show, .jobs, .newest, .best, .active, .pool]
     }
 
     var secondaryPostTypes: [Domain.PostType] {
@@ -178,7 +199,7 @@ private extension FeedView {
 
     var contentView: some View {
         Group {
-            if viewModel.hasActiveSearch {
+            if searchPresented || editingAuthor || viewModel.hasActiveSearch {
                 searchContentView
             } else if viewModel.isLoading && viewModel.posts.isEmpty && viewModel.postType != .bookmarks {
                 AppLoadingStateView(message: "Loading...")
@@ -201,9 +222,13 @@ private extension FeedView {
     @ViewBuilder
     private var searchContentView: some View {
         VStack(spacing: 0) {
-            searchFilterBar
+            SearchFilters(viewModel: viewModel, editingAuthor: $editingAuthor)
             Divider()
-            searchResultsContent
+            if viewModel.hasActiveSearch {
+                searchResultsContent
+            } else {
+                feedListView(posts: viewModel.posts, enablePagination: true)
+            }
         }
     }
 
@@ -224,7 +249,7 @@ private extension FeedView {
             AppEmptyStateView(
                 iconSystemName: "magnifyingglass",
                 title: "No Results",
-                subtitle: "Try a different query."
+                subtitle: viewModel.searchAuthor == nil ? "Try a different query." : "Usernames are case sensitive."
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -291,8 +316,16 @@ private extension FeedView {
             showThumbnails: viewModel.showThumbnails,
             compactMode: viewModel.compactFeedDesign,
             dimReadPost: viewModel.dimReadPosts,
+            opensArticle: viewModel.opensArticle(for: post),
+            onRowTap: {
+                if viewModel.opensArticle(for: post) {
+                    handleLinkTap(post: post)
+                } else {
+                    handleCommentsTap(post: post)
+                }
+            },
             onLinkTap: { handleLinkTap(post: post) },
-            onCommentsTap: { handlePostTap(post: post) },
+            onCommentsTap: { handleCommentsTap(post: post) },
             onPostUpdated: { updatedPost in
                 viewModel.replacePost(updatedPost)
             },
@@ -460,63 +493,6 @@ private extension FeedView {
         .accessibilityIdentifier(AccessibilityIdentifier.Feed.settingsButton)
     }
 
-    private var searchSortMenu: some View {
-        Menu {
-            ForEach(SearchSort.allCases, id: \.self) { sort in
-                Button {
-                    viewModel.updateSearchSort(sort)
-                } label: {
-                    HStack {
-                        Text(sort.displayName)
-                        if sort == viewModel.searchSort {
-                            Spacer()
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-            }
-        } label: {
-            Label(viewModel.searchSort.displayName, systemImage: "arrow.up.arrow.down")
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .accessibilityIdentifier(AccessibilityIdentifier.Feed.searchSortMenu)
-    }
-
-    private var searchDateRangeMenu: some View {
-        Menu {
-            ForEach(SearchDateRange.allCases, id: \.self) { dateRange in
-                Button {
-                    viewModel.updateSearchDateRange(dateRange)
-                } label: {
-                    HStack {
-                        Text(dateRange.displayName)
-                        if dateRange == viewModel.searchDateRange {
-                            Spacer()
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-            }
-        } label: {
-            Label(viewModel.searchDateRange.displayName, systemImage: "calendar")
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .accessibilityIdentifier(AccessibilityIdentifier.Feed.searchDateMenu)
-    }
-
-    private var searchFilterBar: some View {
-        HStack(spacing: 12) {
-            searchSortMenu
-            searchDateRangeMenu
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.bar)
-    }
-
     @ViewBuilder
     private var searchPaginationFooter: some View {
         if viewModel.isLoadingMoreSearchResults {
@@ -552,7 +528,7 @@ private extension FeedView {
         .accessibilityIdentifier(AccessibilityIdentifier.Feed.category(postType.rawValue))
     }
 
-    private func handlePostTap(post: Domain.Post) {
+    private func handleCommentsTap(post: Domain.Post) {
         viewModel.openPost(post, presentation: .expandedComments, in: navigationStore, isSidebar: isSidebar)
     }
 
@@ -563,33 +539,5 @@ private extension FeedView {
     private func shouldShowVoteActions(for post: Domain.Post) -> Bool {
         (post.voteLinks?.upvote != nil && !post.upvoted)
             || (post.voteLinks?.unvote != nil && post.upvoted)
-    }
-}
-
-private extension SearchSort {
-    var displayName: String {
-        switch self {
-        case .popular:
-            "Popular"
-        case .recent:
-            "Recent"
-        }
-    }
-}
-
-private extension SearchDateRange {
-    var displayName: String {
-        switch self {
-        case .allTime:
-            "All Time"
-        case .last24Hours:
-            "Last 24 Hours"
-        case .pastWeek:
-            "Past Week"
-        case .pastMonth:
-            "Past Month"
-        case .pastYear:
-            "Past Year"
-        }
     }
 }

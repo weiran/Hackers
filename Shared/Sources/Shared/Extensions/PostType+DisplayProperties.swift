@@ -8,18 +8,7 @@
 import Domain
 
 public extension PostType {
-    var displayName: String {
-        switch self {
-        case .news: "Top"
-        case .ask: "Ask"
-        case .show: "Show"
-        case .jobs: "Jobs"
-        case .newest: "New"
-        case .best: "Best"
-        case .active: "Active"
-        case .bookmarks: "Bookmarks"
-        }
-    }
+    var displayName: String { title }
 
     var iconName: String {
         switch self {
@@ -30,6 +19,7 @@ public extension PostType {
         case .newest: "clock"
         case .best: "star"
         case .active: "bolt"
+        case .pool: "water.waves"
         case .bookmarks: "bookmark"
         }
     }

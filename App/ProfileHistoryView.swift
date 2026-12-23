@@ -116,13 +116,15 @@ private struct ProfilePostRow: View {
     let update: (Post) -> Void
 
     var body: some View {
-        Button(action: openDiscussion) {
+        let opensArticle = feed.opensArticle(for: post)
+        Button(action: openPost) {
             PostDisplayView(
                 post: post,
                 votingState: voting.votingState(for: post),
                 resolvesVoteOnTap: post.voteLinks == nil && session.username != post.by,
                 showThumbnails: feed.showThumbnails,
                 dimReadPost: feed.dimReadPosts,
+                onTitleTap: openPost,
                 onThumbnailTap: openArticle,
                 onUpvoteTap: { await vote(upvote: true) },
                 onUnvoteTap: { await vote(upvote: false) },
@@ -133,7 +135,12 @@ private struct ProfilePostRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("profile.item.\(post.id)")
-        .accessibilityHint("Open comments")
+        .accessibilityHint(opensArticle ? Text("Open article") : Text("Open comments"))
+        .accessibilityAction(named: "Open Comments") { openDiscussion() }
+    }
+
+    private func openPost() {
+        if feed.opensArticle(for: post) { openArticle() } else { openDiscussion() }
     }
 
     private func openDiscussion() {
