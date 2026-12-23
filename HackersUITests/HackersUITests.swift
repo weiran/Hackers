@@ -189,6 +189,22 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         attachScreenshot("Compact post ages")
     }
 
+    func testWhatsNewFromSettings() throws {
+        launchApp()
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton], timeout: 8).tap()
+        assertHittable(app.buttons["Show What's New"]).tap()
+        let scrollView = app.scrollViews.firstMatch
+        assertHasVisibleIntersection(app.staticTexts["Public profiles"], in: scrollView)
+        attachScreenshot("Whats New 5.7")
+        let last = app.staticTexts["Reading discussions"]
+        scroll(scrollView, untilVisible: last)
+        assertHasVisibleIntersection(last, in: scrollView)
+        attachScreenshot("Whats New discussions")
+        assertHittable(app.buttons["Continue"]).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton])
+    }
+
     func testSmokeOpenCustomBrowserFromFeed() throws {
         launchApp(linkBrowserMode: .customBrowser)
 

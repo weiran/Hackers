@@ -28,6 +28,7 @@ FULL_TESTS=(
   FeedAndSettingsUITests/testRepliesInbox
   FeedAndSettingsUITests/testProfileVotesAndBookmarks
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
+  FeedAndSettingsUITests/testWhatsNewFromSettings
   FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
   FeedAndSettingsUITests/testWidgetOpensInSelectedBrowser
   FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference

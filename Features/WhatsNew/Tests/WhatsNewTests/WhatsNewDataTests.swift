@@ -13,13 +13,11 @@ struct WhatsNewDataTests {
     func currentWhatsNewData() {
         let data = WhatsNewData.currentWhatsNew()
 
-        #expect(data.title == "What's New in Hackers 5.6.5")
-        #expect(data.items.count == 1)
-        #expect(data.items.first?.title == "Hackers now supports Safari’s Adaptive Dark Mode on iOS 27.3+.")
-        #expect(data.items.first?.systemImage == "moon")
-        #expect(data.items.first?.subtitle == """
-        Hackers → Settings → Open Links Using → In-App Browser
-        Settings → Apps → Safari → Adaptive Dark Mode → On
-        """)
+        #expect(data.title == "What's New in Hackers 5.7")
+        #expect(data.items.map(\.title) == [
+            "Public profiles", "Replies", "Home Screen widgets", "Pool and author search",
+            "Tap to Open", "Reading discussions"
+        ])
+        #expect(data.items.allSatisfy { !$0.subtitle.isEmpty && !$0.systemImage.isEmpty })
     }
 }
