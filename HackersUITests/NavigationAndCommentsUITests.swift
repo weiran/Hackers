@@ -270,6 +270,41 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         assertHasVisibleIntersection(app.buttons["Share"].firstMatch, in: app)
     }
 
+    func testRememberCollapsedThreadsAcrossLaunches() throws {
+        launchApp(configuration: .init(browserMode: .inAppBrowser), threadStorage: UUID())
+
+        let root = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleRootCommentID)]
+        let child = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleChildCommentID)]
+        func openStory() {
+            tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8))
+            let list = assertHasVisibleIntersection(commentsList, in: app)
+            scroll(list, untilVisible: root)
+            let row = assertHasVisibleIntersection(root, in: list)
+            if row.frame.maxY > list.frame.maxY - 140 {
+                _ = positionCommentForSwipe(row, in: list)
+            }
+        }
+        openStory()
+        XCTAssertTrue(child.exists)
+        root.tap()
+        waitForNonExistence(child, timeout: 3)
+        attachScreenshot("Collapsed before relaunch")
+        app.terminate()
+        app.launch()
+        openStory()
+        XCTAssertFalse(child.exists)
+        attachScreenshot("Collapsed after relaunch")
+        root.tap()
+        scroll(commentsList, untilVisible: child)
+        assertHasVisibleIntersection(child, in: commentsList)
+        app.terminate()
+        app.launch()
+        openStory()
+        scroll(commentsList, untilVisible: child)
+        assertHasVisibleIntersection(child, in: commentsList)
+        attachScreenshot("Expanded after relaunch")
+    }
+
     func testSwipingCommentRowCollapsesThread() throws {
         launchApp(linkBrowserMode: .inAppBrowser)
 

@@ -937,6 +937,63 @@ struct CommentsViewModelTests {
         #expect(mockCommentUseCase.submitBaselines.first == [3, 4])
     }
 
+    @Test("Remember only manual choices, even after revealing a reply and changing another thread")
+    @MainActor
+    func rememberedThreads() async {
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = CollapsedThreadsStore(file: file)
+        let model = CommentsViewModel(
+            postID: testPost.id,
+            postUseCase: mockPostUseCase,
+            commentUseCase: mockCommentUseCase,
+            voteUseCase: mockVoteUseCase,
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: bookmarksController,
+            collapsedThreads: store
+        )
+        let root = createTestComment(id: 10)
+        let child = createTestComment(id: 11, level: 1)
+        let flagged = createTestComment(id: 20).withVisibility(.compact)
+        let sibling = createTestComment(id: 30)
+        mockPostUseCase.mockPost = createPostWithComments(comments: [root, child, flagged, sibling])
+        await model.loadComments()
+        model.toggleCommentVisibility(root)
+        #expect(model.revealComment(withId: child.id))
+        #expect(model.visibleComments.map(\.id) == [10, 11, 20, 30])
+        model.toggleCommentVisibility(sibling)
+        #expect(await store.choices(for: testPost.id) == [10: true, 30: true])
+        model.toggleCommentVisibility(flagged)
+        mockPostUseCase.mockPost = createPostWithComments(comments: [
+            root, child, createTestComment(id: 12, level: 1), flagged,
+            createTestComment(id: 21, level: 1), createTestComment(id: 40)
+        ])
+        await model.refreshComments()
+        #expect(model.visibleComments.map(\.id) == [10, 20, 21, 40])
+        #expect(!model.isCommentCollapsed(withID: sibling.id))
+        #expect(await store.choices(for: testPost.id)[20] == false)
+    }
+
+    @Test("Keep the last 200 edited stories across launches and apply rapid changes in order")
+    func threadHistoryLimit() async throws {
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("bad JSON".utf8).write(to: file)
+        let store = CollapsedThreadsStore(file: file)
+        #expect(await store.choices(for: 1).isEmpty)
+        for storyID in 1 ... 200 {
+            store.setCollapsed(true, commentID: 10, storyID: storyID)
+        }
+        store.setCollapsed(false, commentID: 10, storyID: 1)
+        store.setCollapsed(true, commentID: 11, storyID: 1)
+        store.setCollapsed(true, commentID: 12, storyID: 201)
+        #expect(await store.choices(for: 1) == [10: false, 11: true])
+        let reopened = CollapsedThreadsStore(file: file)
+        #expect(await reopened.choices(for: 2).isEmpty)
+        #expect(await reopened.choices(for: 3) == [10: true])
+        #expect(await reopened.choices(for: 201) == [12: true])
+    }
+
     // MARK: - Helper Methods
 
     private func createTestComments() -> [Domain.Comment] {

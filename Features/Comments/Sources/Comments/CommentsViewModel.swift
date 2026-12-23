@@ -45,6 +45,7 @@ public final class CommentsViewModel: @unchecked Sendable {
     private var parentIndexByID: [Int: Int] = [:]
     private var visibleIndexByID: [Int: Int] = [:]
     private var visibleSignature: [VisibleCommentSignature] = []
+    private let collapsedThreads: CollapsedThreadsStore?
     private var collapsedCommentIDs: Set<Int> = []
 
     private var allComments: [Comment]
@@ -62,9 +63,11 @@ public final class CommentsViewModel: @unchecked Sendable {
         commentUseCase: any CommentUseCase = DependencyContainer.shared.getCommentUseCase(),
         voteUseCase: any VoteUseCase = DependencyContainer.shared.getVoteUseCase(),
         settingsUseCase: any SettingsUseCase = DependencyContainer.shared.getSettingsUseCase(),
-        bookmarksController: BookmarksController? = nil
+        bookmarksController: BookmarksController? = nil,
+        collapsedThreads: CollapsedThreadsStore? = nil
     ) {
         self.postID = postID
+        self.collapsedThreads = collapsedThreads
         post = initialPost
         allComments = initialPost?.comments ?? []
         self.postUseCase = postUseCase
@@ -168,8 +171,9 @@ extension CommentsViewModel {
             defer { self?.loadTask = nil }
             do {
                 let fetched = try await postUseCase.getPost(id: postID)
+                let choices = await self?.collapsedThreads?.choices(for: fetched.id)
                 try Task.checkCancellation()
-                self?.applyLoadedComments(fetched)
+                self?.applyLoadedComments(fetched, choices: choices)
                 await self?.refreshBookmarkAnnotations()
             } catch {
                 guard !Task.isCancelled else { return }
@@ -180,10 +184,18 @@ extension CommentsViewModel {
         await request.value
     }
 
-    private func applyLoadedComments(_ fetched: Post) {
+    private func applyLoadedComments(_ fetched: Post, choices: [Int: Bool]?) {
         var updatedPost = reconciledPost(fetched)
         updatedPost.isBookmarked = bookmarksController.isBookmarked(fetched.id)
-        allComments = updatedPost.comments ?? []
+        var comments = updatedPost.comments ?? []
+        if let choices {
+            collapsedCommentIDs.removeAll(keepingCapacity: true)
+            for index in comments.indices {
+                guard let collapsed = choices[comments[index].id] else { continue }
+                comments[index] = comments[index].withVisibility(collapsed ? .compact : .visible)
+            }
+        }
+        allComments = comments
         let replyCount = allComments.count(where: { $0.id >= 0 })
         updatedPost.commentsCount = max(updatedPost.commentsCount, replyCount)
         post = updatedPost
@@ -273,6 +285,7 @@ extension CommentsViewModel {
             updated = comment.withVisibility(.compact)
         }
         allComments[index] = updated
+        collapsedThreads?.setCollapsed(updated.visibility == .compact, commentID: id, storyID: post?.id ?? postID)
 
         updateVisibleComments()
         return updated

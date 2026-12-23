@@ -24,11 +24,17 @@ class HackersUITestCase: XCTestCase {
         launchApp(configuration: UITestLaunchConfiguration(browserMode: linkBrowserMode))
     }
 
-    func launchApp(configuration: UITestLaunchConfiguration, safariPort: UInt16? = nil, longThread: Bool = false) {
+    func launchApp(
+        configuration: UITestLaunchConfiguration,
+        safariPort: UInt16? = nil,
+        longThread: Bool = false,
+        threadStorage: UUID? = nil
+    ) {
         app = XCUIApplication(bundleIdentifier: "com.weiranzhang.Hackers")
         for (key, value) in configuration.environment {
             app.launchEnvironment[key] = value
         }
+        if let threadStorage { app.launchEnvironment["UITEST_THREAD_STORAGE"] = threadStorage.uuidString }
         if let safariPort {
             app.launchEnvironment[longThread ? "UITEST_THREAD_PORT" : "UITEST_SAFARI_PORT"] = String(safariPort)
         }
