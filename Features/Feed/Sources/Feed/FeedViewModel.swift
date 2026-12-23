@@ -22,7 +22,7 @@ public final class FeedViewModel: @unchecked Sendable {
     private var postIds: Set<Int> = Set()
     private var pageIndex = 1
     private var lastPostId = 0
-    private var isFetching = false
+    private var feedGeneration = 0
 
     private let postUseCase: any PostUseCase
     private let voteUseCase: any VoteUseCase
@@ -106,9 +106,12 @@ extension FeedViewModel {
         guard !isLoadingMore && !isLoading && !posts.isEmpty else { return }
         guard postType != .bookmarks else { return }
 
+        let generation = feedGeneration
         isLoadingMore = true
         paginationError = nil
-        defer { isLoadingMore = false }
+        defer {
+            if generation == feedGeneration { isLoadingMore = false }
+        }
 
         let usesCursorPagination = postType.usesCursorPagination
         let requestedPage = usesCursorPagination ? pageIndex : pageIndex + 1
@@ -123,18 +126,13 @@ extension FeedViewModel {
 
             await bookmarksController.refreshBookmarks()
             await readStatusController.refreshReadStatus()
-            let annotatedPosts = annotatedPosts(from: fetchedPosts)
-
-            let newPosts = annotatedPosts.filter { !self.postIds.contains($0.id) }
-            let newPostIds = newPosts.map(\.id)
-
-            // Update the LoadingStateManager's data with appended posts
+            guard generation == feedGeneration else { return }
+            let newPosts = annotatedPosts(from: fetchedPosts).filter { postIds.insert($0.id).inserted }
             feedLoader.data.append(contentsOf: newPosts)
-            postIds.formUnion(newPostIds)
             pageIndex = requestedPage
             lastPostId = requestedNextID
         } catch {
-            paginationError = error
+            if generation == feedGeneration { paginationError = error }
         }
     }
 
@@ -157,47 +155,26 @@ extension FeedViewModel {
     }
 
     private func fetchFeed() async throws -> [Domain.Post] {
+        let generation = feedGeneration
+        let posts: [Domain.Post]
         if postType == .bookmarks {
             let storedPosts = await bookmarksController.bookmarkedPosts()
             await readStatusController.refreshReadStatus()
-            let annotatedPosts = readStatusController.annotatedPosts(from: storedPosts)
-            return await MainActor.run {
-                postIds = Set(annotatedPosts.map(\.id))
-                return annotatedPosts
-            }
-        }
-
-        await bookmarksController.refreshBookmarks()
-        await readStatusController.refreshReadStatus()
-
-        do {
-            let fetchedPosts = try await postUseCase.getPosts(
-                type: postType,
-                page: pageIndex,
-                nextId: lastPostId > 0 ? lastPostId : nil,
+            posts = readStatusController.annotatedPosts(from: storedPosts)
+        } else {
+            await bookmarksController.refreshBookmarks()
+            await readStatusController.refreshReadStatus()
+            guard generation == feedGeneration else { return [] }
+            let fetched = try await postUseCase.getPosts(
+                type: postType, page: pageIndex, nextId: lastPostId > 0 ? lastPostId : nil
             )
-
-            return await MainActor.run {
-                // Filter duplicates by creating a new set from the fetched posts
-                var seenIds = Set<Int>()
-                let uniquePosts = fetchedPosts.filter { post in
-                    if seenIds.contains(post.id) {
-                        return false
-                    } else {
-                        seenIds.insert(post.id)
-                        return true
-                    }
-                }
-
-                let annotatedPosts = self.annotatedPosts(from: uniquePosts)
-
-                let newPostIds = annotatedPosts.map(\.id)
-                self.postIds.formUnion(newPostIds)
-                return annotatedPosts
-            }
-        } catch {
-            throw error
+            posts = annotatedPosts(from: fetched)
         }
+        // LoadingStateManager protects its data, but the ID index and cursor
+        // belong to this model and must follow the same feed refresh.
+        guard generation == feedGeneration else { return [] }
+        postIds.removeAll(keepingCapacity: true)
+        return posts.filter { postIds.insert($0.id).inserted }
     }
 
     @MainActor
@@ -218,7 +195,8 @@ extension FeedViewModel {
         postIds = Set()
         pageIndex = 1
         lastPostId = 0
-        isFetching = false
+        feedGeneration += 1
+        isLoadingMore = false
         paginationError = nil
         feedLoader.reset()
     }
@@ -342,6 +320,7 @@ extension FeedViewModel {
         if postType == .bookmarks {
             let posts = await bookmarksController.bookmarkedPosts()
             await readStatusController.refreshReadStatus()
+            guard postType == .bookmarks else { return }
             let annotatedPosts = readStatusController.annotatedPosts(from: posts)
             let updatedPostIds = Set(annotatedPosts.map(\.id))
             withAnimation(.easeInOut) {
