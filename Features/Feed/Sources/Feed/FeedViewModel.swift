@@ -45,6 +45,7 @@ public final class FeedViewModel: @unchecked Sendable {
     public var showThumbnails: Bool
     public var compactFeedDesign: Bool
     public var dimReadPosts: Bool
+    public private(set) var searchAuthor: String?
     public var searchQuery: String = ""
     public var searchResults: [Domain.Post] = []
     public var isSearchInProgress = false
@@ -55,7 +56,7 @@ public final class FeedViewModel: @unchecked Sendable {
     public var searchPage = 0
     public var canLoadMoreSearchResults = false
     public var hasActiveSearch: Bool {
-        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        searchAuthor != nil || !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     public var displayedPosts: [Domain.Post] {
         hasActiveSearch ? searchResults : posts
@@ -344,6 +345,17 @@ extension FeedViewModel {
         }
     }
 
+    func updateSearchAuthor(_ author: String?) {
+        guard author != searchAuthor else { return }
+        searchAuthor = author
+        updateSearchQuery(searchQuery)
+    }
+
+    func closeSearch() {
+        searchAuthor = nil
+        updateSearchQuery("")
+    }
+
     @MainActor
     public func updateSearchQuery(_ query: String) {
         searchTask?.cancel()
@@ -351,22 +363,14 @@ extension FeedViewModel {
         searchError = nil
         isLoadingMoreSearchResults = false
 
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            isSearchInProgress = false
-            searchResults = []
-            searchResultIds = Set()
-            searchPage = 0
-            canLoadMoreSearchResults = false
-            return
-        }
-
         searchPage = 0
         canLoadMoreSearchResults = false
-        searchResultIds = Set()
+        searchResultIds = []
         searchResults = []
-        isSearchInProgress = true
-        loadSearchPage(query: trimmed, page: 0, replaceResults: true)
+        isSearchInProgress = hasActiveSearch
+        guard hasActiveSearch else { return }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        loadSearchPage(query: trimmed, page: 0)
     }
 
     @MainActor
@@ -396,10 +400,11 @@ extension FeedViewModel {
         isLoadingMoreSearchResults = true
         searchError = nil
         let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        loadSearchPage(query: trimmed, page: searchPage + 1, replaceResults: false)
+        loadSearchPage(query: trimmed, page: searchPage + 1)
     }
 
-    private func loadSearchPage(query: String, page: Int, replaceResults: Bool) {
+    private func loadSearchPage(query: String, page: Int) {
+        let author = searchAuthor
         let currentSort = searchSort
         let currentDateRange = searchDateRange
         searchTask = Task { [weak self] in
@@ -407,6 +412,7 @@ extension FeedViewModel {
             do {
                 let resultsPage = try await self.searchUseCase.searchPosts(
                     query: query,
+                    author: author,
                     sort: currentSort,
                     dateRange: currentDateRange,
                     page: page,
@@ -415,40 +421,21 @@ extension FeedViewModel {
                 if Task.isCancelled { return }
                 await self.bookmarksController.refreshBookmarks()
                 await self.readStatusController.refreshReadStatus()
-                let annotated = await MainActor.run {
-                    self.annotatedPosts(from: resultsPage.posts)
-                }
-                await MainActor.run {
-                    if replaceResults {
-                        self.searchResultIds = Set()
-                        self.searchResults = []
-                    }
-                    let uniquePosts = annotated.filter { post in
-                        if self.searchResultIds.contains(post.id) {
-                            return false
-                        }
-                        self.searchResultIds.insert(post.id)
-                        return true
-                    }
-                    self.searchResults.append(contentsOf: uniquePosts)
-                    self.searchPage = resultsPage.page
-                    self.canLoadMoreSearchResults = resultsPage.hasMore
-                    self.isSearchInProgress = false
-                    self.isLoadingMoreSearchResults = false
-                    self.searchError = nil
-                }
+                guard !Task.isCancelled else { return }
+                let annotated = self.annotatedPosts(from: resultsPage.posts)
+                let uniquePosts = annotated.filter { self.searchResultIds.insert($0.id).inserted }
+                self.searchResults.append(contentsOf: uniquePosts)
+                self.searchPage = resultsPage.page
+                self.canLoadMoreSearchResults = resultsPage.hasMore
+                self.isSearchInProgress = false
+                self.isLoadingMoreSearchResults = false
+                self.searchError = nil
             } catch {
-                if Task.isCancelled { return }
-                await MainActor.run {
-                    if replaceResults {
-                        self.searchResults = []
-                        self.searchResultIds = Set()
-                    }
-                    self.isSearchInProgress = false
-                    self.isLoadingMoreSearchResults = false
-                    self.canLoadMoreSearchResults = false
-                    self.searchError = error
-                }
+                guard !Task.isCancelled else { return }
+                self.isSearchInProgress = false
+                self.isLoadingMoreSearchResults = false
+                self.canLoadMoreSearchResults = false
+                self.searchError = error
             }
         }
     }

@@ -84,7 +84,7 @@ and split-view navigation. Text-only posts open their discussion.
 
 Feed is the main browsing surface. `FeedViewModel` loads `PostType` feeds, deduplicates posts by ID, annotates fetched posts with bookmark/read state, and handles pagination. Top, Ask, Show, Best, and Active use page-based loading; Newest, Jobs and Pool use Hacker News `next` cursor loading. The Bookmarks feed is local/iCloud state from `BookmarksController`, not a Hacker News endpoint.
 
-Search is part of the Feed feature. Search queries use `SearchUseCase`, keep separate paginated result state, support popular/recent sorting, support date ranges, and annotate search results with bookmark/read state the same way feed results are annotated.
+Search is part of the Feed feature. Search queries use `SearchUseCase`, keep separate paginated result state, support popular/recent sorting, support date ranges and case-sensitive author filtering with or without a keyword, and annotate search results with bookmark/read state the same way feed results are annotated.
 
 Signed-in users open My Profile from the feed toolbar. Tap a comment username or choose View Profile in post and comment context menus. Feed rows and discussion headers omit post bylines. `App/ProfileView.swift` uses `Data.ProfileRepository` for the public Hacker News bio, karma and join date. The profile keeps independent paginated Algolia results for newest posts, popular posts and recent comments. Pulling to refresh reloads the profile and active history. Results are limited to indexed items.
 
@@ -198,7 +198,7 @@ Search is the exception to HN HTML scraping. `SearchRepository` uses the Algolia
 * popular search: `https://hn.algolia.com/api/v1/search`
 * recent search: `https://hn.algolia.com/api/v1/search_by_date`
 
-Search requests use `tags=story`, page/hits-per-page parameters, and optional `created_at_i` numeric filters for date ranges.
+Search requests use `tags=story` or `tags=story,author_<username>`, page/hits-per-page parameters, and optional `created_at_i` numeric filters for date ranges.
 
 ## UI Test Fixtures
 

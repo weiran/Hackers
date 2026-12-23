@@ -301,18 +301,19 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
 
     func searchPosts(
         query: String,
+        author: String?,
         sort _: SearchSort,
         dateRange _: SearchDateRange,
         page: Int,
         hitsPerPage: Int
     ) async throws -> SearchResultsPage {
         let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !normalizedQuery.isEmpty else {
+        guard !normalizedQuery.isEmpty || author != nil else {
             return SearchResultsPage(posts: [], page: page, totalPages: 0, totalResults: 0, hasMore: false)
         }
         let matches = searchPosts.filter { post in
-            post.title.lowercased().contains(normalizedQuery)
-                || post.by.lowercased().contains(normalizedQuery)
+            guard author == nil || author == post.by else { return false }
+            return normalizedQuery.isEmpty || post.title.lowercased().contains(normalizedQuery)
                 || post.url.host?.lowercased().contains(normalizedQuery) == true
         }
         let pageSize = max(hitsPerPage, 1)

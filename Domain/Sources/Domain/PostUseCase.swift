@@ -27,6 +27,7 @@ public protocol ReadStatusUseCase: Sendable {
 public protocol SearchUseCase: Sendable {
     func searchPosts(
         query: String,
+        author: String?,
         sort: SearchSort,
         dateRange: SearchDateRange,
         page: Int,

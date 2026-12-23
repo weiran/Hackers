@@ -222,6 +222,10 @@ public enum CommentVisibilityType: Int, Sendable {
 }
 
 public struct User: Sendable {
+    public static func isValidUsername(_ username: String) -> Bool {
+        !username.isEmpty && username.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+    }
+
     public let username: String
     public let karma: Int
     public let joined: Date

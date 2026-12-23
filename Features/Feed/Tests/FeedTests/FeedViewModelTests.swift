@@ -595,6 +595,7 @@ private final class StubSearchUseCase: SearchUseCase, @unchecked Sendable {
 
     func searchPosts(
         query: String,
+        author _: String?,
         sort: SearchSort,
         dateRange: SearchDateRange,
         page: Int,

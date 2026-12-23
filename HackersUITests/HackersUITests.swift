@@ -355,6 +355,60 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertFixtureArticleLoaded(text: "Swift 6.2 Migration Guide")
     }
 
+    func testSearchByAuthor() throws {
+        launchApp()
+        assertHittable(app.buttons["Search"], timeout: 8).tap()
+        let author = app.buttons[AccessibilityIdentifier.Feed.searchAuthor]
+        let clear = app.buttons[AccessibilityIdentifier.Feed.clearSearchAuthor]
+        assertHittable(author).tap()
+        let field = assertHittable(app.textFields[AccessibilityIdentifier.Feed.authorField])
+        field.tap()
+        field.typeText("swiftlang")
+        attachScreenshot("Enter author")
+        assertHittable(app.buttons["Apply"]).tap()
+
+        let results = app.collectionViews[AccessibilityIdentifier.Feed.searchResults]
+        let migration = results.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)]
+        let release = results.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
+        assertHasVisibleIntersection(migration, in: results)
+        assertHasVisibleIntersection(release, in: results)
+        attachScreenshot("Author only")
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.searchSortMenu]).tap()
+        assertHittable(app.buttons["Recent"]).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.searchDateMenu]).tap()
+        assertHittable(app.buttons["Past Week"]).tap()
+        assertHittable(clear)
+        if !app.searchFields.firstMatch.isHittable {
+            assertHittable(app.buttons["Search"]).tap()
+        }
+        let search = assertHittable(app.searchFields.firstMatch)
+        search.tap()
+        search.typeText("Migration")
+        assertHasVisibleIntersection(migration, in: results)
+        assertAbsent(release)
+        attachScreenshot("Author and keyword")
+        assertHittable(clear).tap()
+        assertAbsent(clear)
+        assertHasVisibleIntersection(migration, in: results)
+        XCTAssertEqual(search.value as? String, "Migration")
+        assertHittable(author).tap()
+        assertHittable(field).typeText("SwiftLang")
+        assertHittable(app.buttons["Apply"]).tap()
+        assertHasVisibleIntersection(app.staticTexts["Usernames are case sensitive."], in: app)
+        attachScreenshot("Case sensitive search")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            assertHittable(clear).tap()
+            assertHasVisibleIntersection(migration, in: results)
+            return
+        }
+        let dismiss = app.buttons.matching(NSPredicate(format: "label ==[c] 'close' OR label == 'Cancel'"))
+        assertHittable(dismiss.firstMatch).tap()
+        assertHittable(app.navigationBars.buttons["Top"])
+        assertHittable(app.buttons["Search"]).tap()
+        assertHittable(author)
+        assertAbsent(clear)
+    }
+
     func testCategoryMenuUsesMockedFeeds() throws {
         launchApp()
 
@@ -383,7 +437,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         tapPost(askPost)
         let comments = assertFullyContained(commentsList, in: app, timeout: 8)
         assertHasVisibleIntersection(
-            app.staticTexts["Ask HN: What are you using for iOS UI testing in 2026?"],
+            comments.staticTexts["Ask HN: What are you using for iOS UI testing in 2026?"],
             in: comments
         )
     }

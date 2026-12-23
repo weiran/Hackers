@@ -4,6 +4,9 @@ public enum AccessibilityIdentifier {
         public static let searchResults = "search.results"
         public static let settingsButton = "settings.button"
         public static let searchSortMenu = "search.sort.menu"
+        public static let searchAuthor = "search.author"
+        public static let authorField = "search.author.field"
+        public static let clearSearchAuthor = "search.author.clear"
         public static let searchDateMenu = "search.date.menu"
 
         public static func category(_ value: String) -> String {

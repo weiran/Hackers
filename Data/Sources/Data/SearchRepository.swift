@@ -33,18 +33,20 @@ public actor SearchRepository: SearchUseCase {
 
     public func searchPosts(
         query: String,
+        author: String? = nil,
         sort: SearchSort,
         dateRange: SearchDateRange,
         page: Int,
         hitsPerPage: Int
     ) async throws -> SearchResultsPage {
+        if let author, !User.isValidUsername(author) { throw HackersKitError.requestFailure }
         let endpoint = sort == .popular ? Constants.popularEndpoint : Constants.recentEndpoint
         guard var components = URLComponents(string: endpoint) else {
             throw HackersKitError.requestFailure
         }
         var queryItems = [
             URLQueryItem(name: "query", value: query),
-            URLQueryItem(name: "tags", value: "story"),
+            URLQueryItem(name: "tags", value: author.map { "story,author_\($0)" } ?? "story"),
             URLQueryItem(name: "page", value: String(page)),
             URLQueryItem(name: "hitsPerPage", value: String(hitsPerPage))
         ]

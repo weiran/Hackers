@@ -230,6 +230,7 @@ private final class StubReadStatusUseCase: ReadStatusUseCase, @unchecked Sendabl
 private final class StubSearchUseCase: SearchUseCase, @unchecked Sendable {
     func searchPosts(
         query _: String,
+        author _: String?,
         sort _: SearchSort,
         dateRange _: SearchDateRange,
         page: Int,
