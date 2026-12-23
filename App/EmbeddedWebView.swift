@@ -50,6 +50,7 @@ final class BrowserController: ObservableObject {
         #endif
         let browserWebView = ChromeAwareWebView(frame: .zero, configuration: configuration)
         webView = browserWebView
+        webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.topEdgeEffect.isHidden = true
 
         let navigationDelegate = BrowserNavigationDelegate(controller: self)
@@ -368,6 +369,12 @@ struct EmbeddedWebView: View {
         .toolbarBackground(usesStandardTopToolbar ? .visible : usesSystemBrowserLayout ? .automatic : .hidden, for: .navigationBar)
         .toolbarBackground(usesStandardTopToolbar ? Color(uiColor: .systemBackground) : .clear, for: .navigationBar)
         .toolbar { browserToolbar }
+        .background {
+            if showsToolbar {
+                NavigationBackSwipe(isEnabled: !controller.canGoBack)
+                    .frame(width: 0, height: 0)
+            }
+        }
     }
 
     private var usesStandardTopToolbar: Bool {

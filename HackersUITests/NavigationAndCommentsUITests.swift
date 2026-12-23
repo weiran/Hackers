@@ -34,6 +34,86 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         assertAbsent(browserView)
     }
 
+    func testPageHistoryTakesEdgeSwipeBeforeStoryBrowserCloses() throws {
+        try launchPageHistory(route: .story(postID: screenshotPostID, presentation: .collapsedBrowser))
+        assertPageHistoryTakesEdgeSwipe(previousPage: "Back")
+
+        edgeSwipeBack()
+        assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
+        assertAbsent(browserView)
+    }
+
+    func testPageHistoryTakesEdgeSwipeBeforePushedBrowserCloses() throws {
+        try launchPageHistory(route: .comments(postID: screenshotPostID))
+        let title = assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
+        tapAbsolutePoint(x: title.frame.midX, y: title.frame.midY)
+        assertPageHistoryTakesEdgeSwipe(previousPage: "Previous Page")
+
+        edgeSwipeBack()
+        assertFullyContained(commentsList, in: app)
+        assertAbsent(linkedPageLink)
+    }
+
+    func testEdgeSwipeClosesExpandedCommentsDespitePageHistory() throws {
+        try launchPageHistory(route: .story(postID: screenshotPostID, presentation: .collapsedBrowser))
+        openLinkedPage()
+        assertHittable(collapsedCommentsHeader).tap()
+        assertHasVisibleIntersection(
+            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)],
+            in: app
+        )
+
+        edgeSwipeBack()
+        assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
+        assertAbsent(browserView)
+    }
+
+    func testClosingBrowserWithPageHistoryKeepsSystemBackSwipe() throws {
+        try launchPageHistory(route: .comments(postID: screenshotPostID))
+        let title = assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
+        tapAbsolutePoint(x: title.frame.midX, y: title.frame.midY)
+        openLinkedPage()
+        // The explicit Back button still closes the browser, wherever the page history is.
+        tapNativeBack()
+        assertFullyContained(commentsList, in: app)
+
+        edgeSwipeBack()
+        assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
+        assertAbsent(commentsList)
+    }
+
+    private var linkedPageLink: XCUIElement {
+        app.webViews.links["Open linked page"].firstMatch
+    }
+
+    private var linkedPageHeading: XCUIElement {
+        app.webViews.staticTexts["Linked page content"].firstMatch
+    }
+
+    private func launchPageHistory(route: UITestLaunchConfiguration.Route) throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone, !isIPhoneDuoSimulator else {
+            throw XCTSkip("Requires standard iPhone browser controls")
+        }
+        XCUIDevice.shared.orientation = .portrait
+        try launchServedArticle(configuration: .init(browserMode: .customBrowser, route: route, articleSource: .live))
+    }
+
+    private func openLinkedPage() {
+        assertHasVisibleIntersection(linkedPageLink, in: app, timeout: 45)
+        assertHittable(linkedPageLink).tap()
+        assertHasVisibleIntersection(linkedPageHeading, in: app, timeout: 15)
+    }
+
+    /// Leaves the browser on its first page. XCTest drags end at zero velocity, which WebKit
+    /// cancels in Safari too, so this checks that the browser stays open rather than going back.
+    private func assertPageHistoryTakesEdgeSwipe(previousPage: String) {
+        openLinkedPage()
+        edgeSwipeBack()
+        attachScreenshot("Edge swipe with page history")
+        assertHittable(app.buttons[previousPage].firstMatch).tap()
+        assertHasVisibleIntersection(linkedPageLink, in: app, timeout: 15)
+    }
+
     func testSystemBackSwipeFromComments() throws {
         launchApp(linkBrowserMode: .inAppBrowser)
 
