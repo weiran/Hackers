@@ -474,7 +474,7 @@ private struct SettingsHeroAction: View {
 
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
                 .allowsTightening(true)
                 .layoutPriority(1)
 
