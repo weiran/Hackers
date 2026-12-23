@@ -43,6 +43,7 @@ public final class FeedViewModel: @unchecked Sendable {
     public var isLoading: Bool { feedLoader.isLoading }
     public var error: Error? { feedLoader.error }
     public var showThumbnails: Bool
+    private var tapToOpen: TapToOpen
     public var compactFeedDesign: Bool
     public var dimReadPosts: Bool
     public private(set) var searchAuthor: String?
@@ -78,6 +79,7 @@ public final class FeedViewModel: @unchecked Sendable {
         self.readStatusController = readStatusController ?? DependencyContainer.shared.makeReadStatusController()
         self.searchUseCase = searchUseCase
         showThumbnails = settingsUseCase.showThumbnails
+        tapToOpen = settingsUseCase.tapToOpen
         compactFeedDesign = settingsUseCase.compactFeedDesign
         dimReadPosts = settingsUseCase.dimReadPosts
         let rememberSetting = settingsUseCase.rememberFeedCategory
@@ -285,6 +287,10 @@ extension FeedViewModel {
         }
     }
 
+    public func opensArticle(for post: Post) -> Bool {
+        tapToOpen == .article && !HackerNewsConstants.isItemURL(post.url)
+    }
+
     /// Feed rows and widget links use the same browser preference and split-view behaviour.
     public func openPost(
         _ post: Post,
@@ -478,6 +484,7 @@ private extension FeedViewModel {
                 if self.showThumbnails != currentValue {
                     self.showThumbnails = currentValue
                 }
+                self.tapToOpen = self.settingsUseCase.tapToOpen
                 let compactValue = self.settingsUseCase.compactFeedDesign
                 if self.compactFeedDesign != compactValue {
                     self.compactFeedDesign = compactValue

@@ -25,6 +25,7 @@ struct SettingsViewModelTests {
         var rememberFeedCategory = false
         var lastFeedCategory: PostType?
         var textSize: TextSize = .medium
+        var tapToOpen: TapToOpen = .comments
         var compactFeedDesign = false
         var dimReadPosts = true
         var swipeCollapseThreads = true

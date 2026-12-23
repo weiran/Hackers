@@ -35,6 +35,8 @@ FULL_TESTS=(
   FeedAndSettingsUITests/testSearchUsesMockedAlgoliaResults
   FeedAndSettingsUITests/testSearchByAuthor
   FeedAndSettingsUITests/testCategoryMenuUsesMockedFeeds
+  FeedAndSettingsUITests/testTapToOpen
+  FeedAndSettingsUITests/testArticlePreferenceAcrossStoryLists
   FeedAndSettingsUITests/testBookmarkedTextPostThumbnailOpensDiscussion
   FeedAndSettingsUITests/testLoginFailureAndSuccessUseMockedAuthentication
   BrowserCommentsUITests/testBrowserControlsAdaptToVerticalBar

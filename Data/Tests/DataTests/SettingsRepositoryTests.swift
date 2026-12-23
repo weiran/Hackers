@@ -237,6 +237,18 @@ struct SettingsRepositoryTests {
 
     // MARK: - Link Browser Mode Tests
 
+    @Test("Tap to Open defaults to comments and persists independently of the link browser")
+    func tapToOpen() {
+        let repository = settingsRepository
+        #expect(repository.tapToOpen == .comments)
+        repository.linkBrowserMode = .systemBrowser
+        repository.tapToOpen = .article
+        #expect(settingsRepository.tapToOpen == .article)
+        #expect(settingsRepository.linkBrowserMode == .systemBrowser)
+        mockUserDefaults.set("unknown", forKey: "tapToOpen")
+        #expect(settingsRepository.tapToOpen == .comments)
+    }
+
     @Test("Link browser mode default value")
     func linkBrowserModeDefaultValue() {
         #expect(settingsRepository.linkBrowserMode == .customBrowser)

@@ -28,6 +28,10 @@ public final class SettingsViewModel: @unchecked Sendable {
         didSet { propagateChangesIfNeeded(\.showThumbnails, showThumbnails) }
     }
 
+    public var tapToOpen: TapToOpen = .comments {
+        didSet { if hasLoadedSettings { settingsUseCase.tapToOpen = tapToOpen } }
+    }
+
     public var rememberFeedCategory: Bool = false {
         didSet { propagateChangesIfNeeded(\.rememberFeedCategory, rememberFeedCategory) }
     }
@@ -64,6 +68,7 @@ public final class SettingsViewModel: @unchecked Sendable {
         safariReaderMode = settingsUseCase.safariReaderMode
         linkBrowserMode = settingsUseCase.linkBrowserMode
         showThumbnails = settingsUseCase.showThumbnails
+        tapToOpen = settingsUseCase.tapToOpen
         rememberFeedCategory = settingsUseCase.rememberFeedCategory
         textSize = settingsUseCase.textSize
         compactFeedDesign = settingsUseCase.compactFeedDesign

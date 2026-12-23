@@ -442,6 +442,118 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
     }
 
+    func testTapToOpen() throws {
+        launchApp()
+        let feed = app.collectionViews[AccessibilityIdentifier.Feed.list]
+        let title = feed.staticTexts["Swift 6.2 Released"]
+        let count = feed.buttons["202 comments"]
+        let settings = app.buttons[AccessibilityIdentifier.Feed.settingsButton]
+        let form = app.collectionViews[AccessibilityIdentifier.Settings.form]
+        let preference = app.buttons[AccessibilityIdentifier.Settings.tapToOpen]
+        let compact = app.switches[AccessibilityIdentifier.Settings.compactFeed]
+        let close = app.buttons[AccessibilityIdentifier.Settings.close]
+        let sidebar = UIDevice.current.userInterfaceIdiom == .pad
+
+        func openPicker() {
+            assertHittable(settings, timeout: 8).tap()
+            assertHittable(close)
+            scroll(form, untilVisible: preference, horizontalOffset: 0.08)
+            assertHittable(preference).tap()
+        }
+
+        func checkDiscussion() {
+            if sidebar {
+                assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
+            } else {
+                assertFullyContained(expandedCommentsTitle, in: app, timeout: 8)
+                edgeSwipeBack()
+            }
+        }
+
+        func checkArticleAndCount(_ layout: String) {
+            // On iPad the middle of the title text sits directly above the comment count.
+            let frame = assertHittable(title, timeout: 8).frame
+            tapAbsolutePoint(x: frame.minX + frame.width / 3, y: frame.midY)
+            assertFixtureArticleLoaded()
+            attachScreenshot("\(layout) article")
+            if !sidebar { edgeSwipeBack() }
+            let target = assertHittable(count, timeout: 8)
+            attachScreenshot("\(layout) count")
+            target.tap()
+            checkDiscussion()
+        }
+
+        assertHittable(title, timeout: 8).tap()
+        checkDiscussion()
+        openPicker()
+        assertHittable(app.buttons["Article"]).tap()
+        assertHittable(preference).tap()
+        assertHittable(app.buttons["Article"])
+        attachScreenshot("Tap to Open article selected")
+        app.buttons["Article"].tap()
+        assertHittable(close).tap()
+        checkArticleAndCount("Standard")
+
+        assertHittable(settings).tap()
+        assertHittable(close)
+        scroll(form, untilVisible: compact, horizontalOffset: 0.08)
+        assertHittable(compact).coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(compact.value as? String, "1")
+        assertHittable(close).tap()
+        checkArticleAndCount("Compact")
+        assertHittable(app.navigationBars.buttons["Top"]).tap()
+        assertHittable(app.buttons["Ask"]).tap()
+        assertHittable(feed.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.askPostID)]).tap()
+        assertHasVisibleIntersection(
+            commentsList.staticTexts["Ask HN: What are you using for iOS UI testing in 2026?"], in: commentsList
+        )
+        if !sidebar { edgeSwipeBack() }
+        assertHittable(app.navigationBars.buttons["Ask"]).tap()
+        assertHittable(app.buttons["Top"]).tap()
+        openPicker()
+        assertHittable(app.buttons["Comments"]).tap()
+        assertHittable(close).tap()
+        assertHittable(title).tap()
+        checkDiscussion()
+    }
+
+    func testArticlePreferenceAcrossStoryLists() throws {
+        launchApp()
+        let settings = app.buttons[AccessibilityIdentifier.Feed.settingsButton]
+        assertHittable(settings, timeout: 8).tap()
+        let picker = app.buttons[AccessibilityIdentifier.Settings.tapToOpen]
+        let form = app.collectionViews[AccessibilityIdentifier.Settings.form]
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close])
+        scroll(form, untilVisible: picker, horizontalOffset: 0.08)
+        assertHittable(picker).tap()
+        assertHittable(app.buttons["Article"]).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
+
+        let story = app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
+        assertHittable(story).press(forDuration: 0.8)
+        assertHittable(app.buttons["Save Bookmark"]).tap()
+        assertHittable(app.navigationBars.buttons["Top"]).tap()
+        assertHittable(app.buttons["Bookmarks"]).tap()
+        assertHittable(app.navigationBars.buttons["Bookmarks"])
+        assertHittable(app.staticTexts["Swift 6.2 Released"]).tap()
+        assertFixtureArticleLoaded()
+        edgeSwipeBack()
+        assertHittable(app.buttons["Search"]).tap()
+        let field = assertHittable(app.searchFields.firstMatch)
+        field.tap()
+        field.typeText("Migration")
+        let result = app.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)]
+        assertHittable(result).press(forDuration: 0.8)
+        assertHittable(app.buttons["View Profile"]).tap()
+        assertHittable(app.buttons["profile.item.48400101"]).tap()
+        assertFixtureArticleLoaded(text: "Swift 6.2 Migration Guide")
+        edgeSwipeBack()
+        assertHittable(app.buttons["profile.item.48400101"])
+        edgeSwipeBack()
+        assertHittable(result).tap()
+        assertFixtureArticleLoaded(text: "Swift 6.2 Migration Guide")
+    }
+
     func testBookmarkedTextPostThumbnailOpensDiscussion() throws {
         launchApp(linkBrowserMode: .inAppBrowser)
         let story = app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]

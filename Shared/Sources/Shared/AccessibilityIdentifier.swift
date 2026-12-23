@@ -26,6 +26,7 @@ public enum AccessibilityIdentifier {
         public static let account = "settings.account"
         public static let close = "settings.close"
         public static let showThumbnails = "settings.showThumbnails"
+        public static let tapToOpen = "settings.tapToOpen"
         public static let compactFeed = "settings.compactFeed"
         public static let linkBrowserMode = "settings.linkBrowserMode"
         public static let safariReaderMode = "settings.safariReaderMode"

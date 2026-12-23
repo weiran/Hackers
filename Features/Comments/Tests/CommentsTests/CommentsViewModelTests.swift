@@ -1116,6 +1116,7 @@ final class StubSettingsUseCase: SettingsUseCase, @unchecked Sendable {
     private var storedRememberFeedCategory: Bool = false
     private var storedLastFeedCategory: PostType?
     var textSize: TextSize = .medium
+    var tapToOpen: TapToOpen = .comments
     var compactFeedDesign: Bool = false
     var dimReadPosts: Bool = true
     private var storedSwipeCollapseThreads: Bool = true

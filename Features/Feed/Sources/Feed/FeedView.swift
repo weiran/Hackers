@@ -308,8 +308,16 @@ private extension FeedView {
             showThumbnails: viewModel.showThumbnails,
             compactMode: viewModel.compactFeedDesign,
             dimReadPost: viewModel.dimReadPosts,
+            opensArticle: viewModel.opensArticle(for: post),
+            onRowTap: {
+                if viewModel.opensArticle(for: post) {
+                    handleLinkTap(post: post)
+                } else {
+                    handleCommentsTap(post: post)
+                }
+            },
             onLinkTap: { handleLinkTap(post: post) },
-            onCommentsTap: { handlePostTap(post: post) },
+            onCommentsTap: { handleCommentsTap(post: post) },
             onPostUpdated: { updatedPost in
                 viewModel.replacePost(updatedPost)
             },
@@ -512,7 +520,7 @@ private extension FeedView {
         .accessibilityIdentifier(AccessibilityIdentifier.Feed.category(postType.rawValue))
     }
 
-    private func handlePostTap(post: Domain.Post) {
+    private func handleCommentsTap(post: Domain.Post) {
         viewModel.openPost(post, presentation: .expandedComments, in: navigationStore, isSidebar: isSidebar)
     }
 
