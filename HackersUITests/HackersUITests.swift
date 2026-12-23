@@ -86,6 +86,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         attachScreenshot("Unread inbox")
         edgeSwipeBack()
         assertHittable(profile)
+        XCTAssertEqual(profile.value as? String, "2 unread replies")
         attachScreenshot("Reply badge")
         profile.tap()
         assertHittable(app.buttons["reply.104"])
@@ -100,6 +101,10 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         edgeSwipeBack()
         XCTAssertNotEqual(assertHittable(direct).value as? String, "Unread")
         XCTAssertEqual(assertHittable(app.buttons["reply.104"]).value as? String, "Unread")
+        edgeSwipeBack()
+        XCTAssertEqual(assertHittable(profile).value as? String, "1 unread reply")
+        attachScreenshot("One unread reply")
+        profile.tap()
         assertHittable(app.buttons["Reply options"]).tap()
         assertHittable(app.buttons["Mark All as Read"]).tap()
         XCTAssertNotEqual(assertHittable(app.buttons["reply.104"]).value as? String, "Unread")
@@ -114,6 +119,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons["All Comments"]).tap()
         assertHittable(tabs.buttons["Replies"]).tap()
         assertHittable(app.buttons["reply.102"])
+        edgeSwipeBack()
+        XCTAssertTrue((assertHittable(profile).value as? String ?? "").isEmpty)
+        attachScreenshot("Cleared reply badge")
     }
 
     func testProfileVotesAndBookmarks() throws {

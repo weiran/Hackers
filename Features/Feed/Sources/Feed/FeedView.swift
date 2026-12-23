@@ -42,6 +42,14 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
         self.whatsNewPanel = whatsNewPanel
     }
 
+    private var unreadReplyDescription: String {
+        switch unreadReplies {
+        case 0: ""
+        case 1: "1 unread reply"
+        default: "\(unreadReplies) unread replies"
+        }
+    }
+
     public var body: some View {
         contentView
             .navigationTitle(navigationTitle)
@@ -64,7 +72,7 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                             }
                         }
                         .badge(unreadReplies)
-                        .accessibilityValue(unreadReplies > 0 ? "\(unreadReplies) unread replies" : "")
+                        .accessibilityValue(unreadReplyDescription)
                     }
                 }
                 if #available(iOS 27.1, *), isSidebar, UIDevice.current.userInterfaceIdiom == .phone {
