@@ -622,6 +622,22 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             evaluatedWith: accountButton
         )
         waitForExpectations(timeout: 12)
+        // iOS can still offer to save a password with credential AutoFill disabled.
+        let notNow = app.sheets["Save Password?"].buttons["Not Now"]
+        if notNow.waitForExistence(timeout: 3) {
+            notNow.tap()
+            waitForNonExistence(notNow, timeout: 3)
+        }
+        attachScreenshot("Signed in")
+        assertHittable(accountButton).tap()
+        assertHittable(app.buttons["Sign Out"]).tap()
+        assertHittable(app.textFields[AccessibilityIdentifier.Login.username])
+        assertHittable(app.buttons[AccessibilityIdentifier.Login.close]).tap()
+        assertHittable(app.buttons["Login"])
+        attachScreenshot("Signed out")
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton])
+        XCTAssertFalse(app.buttons["My Profile"].exists)
     }
 }
 

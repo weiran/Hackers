@@ -388,7 +388,8 @@ final class BrowserCommentsUITests: HackersUITestCase {
         parent = assertHasVisibleIntersection(parent, in: app)
         assertHasVisibleIntersection(firstChild, in: app)
 
-        tapAbsolutePoint(x: parent.frame.minX + 8, y: parent.frame.minY + 8)
+        // The author link in the header opens a profile. Tap the body to collapse.
+        tapAbsolutePoint(x: parent.frame.midX, y: parent.frame.minY + 54)
 
         waitForNonExistence(firstChild, timeout: 2)
         assertHasVisibleIntersection(parent, in: app, timeout: 2)
@@ -460,7 +461,8 @@ final class BrowserCommentsUITests: HackersUITestCase {
         }) else {
             return XCTFail("Expected the parent comment to settle inside the comments viewport: \(parent.frame)")
         }
-        tapAbsolutePoint(x: parent.frame.minX + 8, y: parent.frame.minY + 8)
+        // The author link in the header opens a profile. Tap the body to collapse.
+        tapAbsolutePoint(x: parent.frame.midX, y: parent.frame.minY + 54)
 
         waitForNonExistence(firstChild, timeout: 2)
         guard let collapsedFrame = waitForStableFrame(of: parent, timeout: 5, condition: {
@@ -470,6 +472,7 @@ final class BrowserCommentsUITests: HackersUITestCase {
         }
         parent = assertHasVisibleIntersection(parent, in: app)
         XCTAssertEqual(collapsedFrame.minY, frameBeforeCollapse.minY, accuracy: 4)
+        attachScreenshot("Collapsed branch")
 
         parent.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -496,9 +499,6 @@ final class BrowserCommentsUITests: HackersUITestCase {
             4,
             "Expansion moved the comment viewport: \(expansionMinYs)"
         )
-        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screenshot.name = "Expanded comment preserves scroll position"
-        screenshot.lifetime = .deleteOnSuccess
-        add(screenshot)
+        attachScreenshot("Expanded comment preserves scroll position")
     }
 }
