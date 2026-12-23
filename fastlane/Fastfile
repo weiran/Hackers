@@ -354,6 +354,13 @@ def latest_build_number(api_key, version)
   [testflight, app_store].max
 end
 
+def require_new_build_number!(api_key, version, build)
+  latest = latest_build_number(api_key, version)
+  return if build > latest
+
+  UI.user_error!("Build #{build} must be greater than the latest available build (#{latest}) for #{version}")
+end
+
 def log_app_store_versions(api_key)
   Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(**api_key)
   app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
@@ -582,8 +589,7 @@ platform :ios do
     api_key = app_store_connect_key
     version = marketing_version
     source_build = source_build_number
-    latest = latest_build_number(api_key, version)
-    UI.user_error!("CURRENT_PROJECT_VERSION (#{source_build}) must be greater than latest available build (#{latest}) for #{version}") if source_build <= latest
+    require_new_build_number!(api_key, version, source_build)
     next_build = source_build
     validate_release_tag_build_number!(tag, next_build)
 
@@ -662,8 +668,10 @@ platform :ios do
 
     groups = testflight_external_groups
     UI.user_error!("At least one external TestFlight group is required") if groups.empty?
+    api_key = app_store_connect_key
+    require_new_build_number!(api_key, parts[:version], parts[:build_number])
     upload_options = {
-      api_key: app_store_connect_key,
+      api_key: api_key,
       app_identifier: APP_IDENTIFIER,
       ipa: ipa_path,
       changelog: notes,
