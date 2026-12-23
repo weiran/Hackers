@@ -107,7 +107,7 @@ extension FeedViewModel {
         paginationError = nil
         defer { isLoadingMore = false }
 
-        let usesCursorPagination = postType == .newest || postType == .jobs
+        let usesCursorPagination = postType.usesCursorPagination
         let requestedPage = usesCursorPagination ? pageIndex : pageIndex + 1
         let requestedNextID = usesCursorPagination ? (posts.last?.id ?? lastPostId) : lastPostId
 

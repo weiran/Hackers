@@ -167,10 +167,16 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
     }
 
     func getPosts(type: PostType, page: Int, nextId: Int?) async throws -> [Post] {
-        guard page == 1, nextId == nil else { return [] }
+        guard page == 1 else { return [] }
+        if let nextId {
+            guard type == .pool, nextId == UITestFixtureReference.screenshotPostID else { return [] }
+            return [try feedPost(id: nextId), try feedPost(id: Self.searchOnlyPostID)]
+        }
         switch type {
         case .news, .best, .active:
             return posts
+        case .pool:
+            return [try feedPost(id: UITestFixtureReference.screenshotPostID)]
         case .newest:
             return posts.reversed()
         case .ask:

@@ -162,7 +162,7 @@ private extension FeedView {
     }
 
     var primaryPostTypes: [Domain.PostType] {
-        [.news, .ask, .show, .jobs, .newest, .best, .active]
+        [.news, .ask, .show, .jobs, .newest, .best, .active, .pool]
     }
 
     var secondaryPostTypes: [Domain.PostType] {

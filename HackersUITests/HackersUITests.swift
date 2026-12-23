@@ -361,6 +361,17 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app, timeout: 8)
         let categoryMenu = assertHittable(app.navigationBars.buttons["Top"])
         categoryMenu.tap()
+        let pool = assertHittable(app.buttons["Pool"])
+        XCTAssertLessThan(app.buttons["Active"].frame.midY, pool.frame.midY)
+        XCTAssertLessThan(pool.frame.midY, app.buttons["Bookmarks"].frame.midY)
+        attachScreenshot("Pool in feed menu")
+        pool.tap()
+        let list = app.collectionViews[AccessibilityIdentifier.Feed.list]
+        assertHittable(app.navigationBars.buttons["Pool"])
+        assertHasVisibleIntersection(list.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)], in: list)
+        XCTAssertEqual(list.buttons.matching(identifier: AccessibilityIdentifier.Feed.post(screenshotPostID)).count, 1)
+        attachScreenshot("Pool second page")
+        app.navigationBars.buttons["Pool"].tap()
         let askButton = assertHittable(app.buttons["Ask"])
         askButton.tap()
 

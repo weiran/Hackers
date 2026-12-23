@@ -117,7 +117,12 @@ public enum PostType: String, CaseIterable, Sendable {
     case newest
     case best
     case active
+    case pool
     case bookmarks
+
+    public var usesCursorPagination: Bool {
+        self == .newest || self == .jobs || self == .pool
+    }
 }
 
 /// An immutable, parsed Hacker News comment.
@@ -269,6 +274,7 @@ public extension PostType {
         case .newest: "New"
         case .best: "Best"
         case .active: "Active"
+        case .pool: "Pool"
         case .bookmarks: "Bookmarks"
         }
     }

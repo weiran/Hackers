@@ -23,8 +23,7 @@ struct StoryWidgetContent: View {
         switch entry.source {
         case .news, .best, .newest: "\(entry.source.title) stories"
         case .ask, .show: "\(entry.source.title) HN"
-        case .active: "Active"
-        case .jobs, .bookmarks: entry.source.title
+        case .active, .pool, .jobs, .bookmarks: entry.source.title
         }
     }
 

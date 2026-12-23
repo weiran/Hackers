@@ -82,7 +82,7 @@ and split-view navigation. Text-only posts open their discussion.
 
 ## Feature Workflows
 
-Feed is the main browsing surface. `FeedViewModel` loads `PostType` feeds, deduplicates posts by ID, annotates fetched posts with bookmark/read state, and handles pagination. Top, Ask, Show, Best, and Active use page-based loading; Newest and Jobs use Hacker News `next` cursor loading. The Bookmarks feed is local/iCloud state from `BookmarksController`, not a Hacker News endpoint.
+Feed is the main browsing surface. `FeedViewModel` loads `PostType` feeds, deduplicates posts by ID, annotates fetched posts with bookmark/read state, and handles pagination. Top, Ask, Show, Best, and Active use page-based loading; Newest, Jobs and Pool use Hacker News `next` cursor loading. The Bookmarks feed is local/iCloud state from `BookmarksController`, not a Hacker News endpoint.
 
 Search is part of the Feed feature. Search queries use `SearchUseCase`, keep separate paginated result state, support popular/recent sorting, support date ranges, and annotate search results with bookmark/read state the same way feed results are annotated.
 
@@ -185,7 +185,7 @@ Common integration areas:
 Endpoint patterns:
 
 * Feed pages use `https://news.ycombinator.com/<postType>?p=<page>` for most categories.
-* Newest and Jobs use `https://news.ycombinator.com/<postType>?next=<lastPostId>`.
+* Newest, Jobs and Pool use `https://news.ycombinator.com/<postType>?next=<lastPostId>`.
 * Active uses `https://news.ycombinator.com/active?p=<page>`.
 * Story/comment pages use `https://news.ycombinator.com/item?id=<id>`.
 * Login posts to `https://news.ycombinator.com/login`.
