@@ -117,7 +117,12 @@ public enum PostType: String, CaseIterable, Sendable {
     case newest
     case best
     case active
+    case pool
     case bookmarks
+
+    public var usesCursorPagination: Bool {
+        self == .newest || self == .jobs || self == .pool
+    }
 }
 
 /// An immutable, parsed Hacker News comment.
@@ -217,6 +222,10 @@ public enum CommentVisibilityType: Int, Sendable {
 }
 
 public struct User: Sendable {
+    public static func isValidUsername(_ username: String) -> Bool {
+        !username.isEmpty && username.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+    }
+
     public let username: String
     public let karma: Int
     public let joined: Date
@@ -269,6 +278,7 @@ public extension PostType {
         case .newest: "New"
         case .best: "Best"
         case .active: "Active"
+        case .pool: "Pool"
         case .bookmarks: "Bookmarks"
         }
     }

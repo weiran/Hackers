@@ -94,6 +94,11 @@ public final class SettingsRepository: SettingsUseCase, @unchecked Sendable {
         }
     }
 
+    public var tapToOpen: TapToOpen {
+        get { userDefaults.string(forKey: "tapToOpen").flatMap(TapToOpen.init(rawValue:)) ?? .comments }
+        set { userDefaults.set(newValue.rawValue, forKey: "tapToOpen") }
+    }
+
     public var rememberFeedCategory: Bool {
         get {
             userDefaults.bool(forKey: "RememberFeedCategory")

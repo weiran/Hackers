@@ -58,6 +58,32 @@ struct FeedViewModelTests {
     }
 
     @MainActor
+    @Test("A late Pool page cannot change the new feed or its cursor", arguments: [false, true])
+    func switchingFeedsWhilePaging(failure: Bool) async {
+        let posts = StubPostUseCase()
+        posts.enqueue(.success([SampleData.post(id: 10)]))
+        posts.enqueue(failure ? .failure(StubError.network) : .success([SampleData.post(id: 9)]))
+        posts.enqueue(.success([SampleData.post(id: 20)]))
+        posts.enqueue(.success([SampleData.post(id: 21), SampleData.post(id: 21)]))
+        let model = FeedViewModel(
+            postUseCase: posts, voteUseCase: StubVoteUseCase(),
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase())
+        )
+        await model.changePostType(.pool)
+        posts.beforeResponse = { [weak model] type, cursor in
+            if type == .pool, cursor == 10 { await model?.changePostType(.ask) }
+        }
+
+        await model.loadNextPage()
+        #expect(model.posts.map(\.id) == [20])
+        #expect(model.paginationError == nil)
+        #expect(!model.isLoadingMore)
+        await model.loadNextPage()
+        #expect(model.posts.map(\.id) == [20, 21])
+        #expect(posts.requestedPages == [1, 1, 1, 2])
+    }
+
+    @MainActor
     @Test("Failed next page is retried instead of skipped")
     func failedNextPageRetriesSamePage() async {
         let postUseCase = StubPostUseCase()
@@ -476,6 +502,7 @@ private enum StubError: Error {
 
 private final class StubPostUseCase: PostUseCase, @unchecked Sendable {
     private var responses: [Result<[Post], Error>] = []
+    var beforeResponse: (@Sendable (PostType, Int?) async -> Void)?
     private(set) var requestedTypes: [PostType] = []
     private(set) var requestedPages: [Int] = []
 
@@ -483,11 +510,12 @@ private final class StubPostUseCase: PostUseCase, @unchecked Sendable {
         responses.append(result)
     }
 
-    func getPosts(type: PostType, page: Int, nextId _: Int?) async throws -> [Post] {
+    func getPosts(type: PostType, page: Int, nextId: Int?) async throws -> [Post] {
         requestedTypes.append(type)
         requestedPages.append(page)
         guard !responses.isEmpty else { return [] }
         let result = responses.removeFirst()
+        await beforeResponse?(type, nextId)
         switch result {
         case let .success(posts):
             return posts
@@ -595,6 +623,7 @@ private final class StubSearchUseCase: SearchUseCase, @unchecked Sendable {
 
     func searchPosts(
         query: String,
+        author _: String?,
         sort: SearchSort,
         dateRange: SearchDateRange,
         page: Int,
@@ -643,6 +672,7 @@ private final class StubSettingsUseCase: SettingsUseCase, @unchecked Sendable {
     private var storedRememberFeedCategory: Bool
     private var storedLastFeedCategory: PostType?
     var textSize: TextSize = .medium
+    var tapToOpen: TapToOpen = .comments
     var compactFeedDesign: Bool = false
     private var storedDimReadPosts: Bool
     var swipeCollapseThreads: Bool = true

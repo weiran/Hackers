@@ -82,9 +82,9 @@ and split-view navigation. Text-only posts open their discussion.
 
 ## Feature Workflows
 
-Feed is the main browsing surface. `FeedViewModel` loads `PostType` feeds, deduplicates posts by ID, annotates fetched posts with bookmark/read state, and handles pagination. Top, Ask, Show, Best, and Active use page-based loading; Newest and Jobs use Hacker News `next` cursor loading. The Bookmarks feed is local/iCloud state from `BookmarksController`, not a Hacker News endpoint.
+Feed is the main browsing surface. `FeedViewModel` loads `PostType` feeds, deduplicates posts by ID, annotates fetched posts with bookmark/read state, and handles pagination. Top, Ask, Show, Best and Active use page numbers. New, Jobs and [Pool](images/pool-feed.png) use the Hacker News `next` cursor. `BookmarksController` supplies the Bookmarks feed from local and iCloud data.
 
-Search is part of the Feed feature. Search queries use `SearchUseCase`, keep separate paginated result state, support popular/recent sorting, support date ranges, and annotate search results with bookmark/read state the same way feed results are annotated.
+Search uses `SearchUseCase` and keeps its own pagination state. Readers can sort by popularity or date, select a date range and [filter by author](images/author-search.png) with or without keywords. Usernames are case sensitive. Search results show the same bookmark and read state as the feed.
 
 Signed-in users open My Profile from the feed toolbar. Tap a comment username or choose View Profile in post and comment context menus. Feed rows and discussion headers omit post bylines. `App/ProfileView.swift` uses `Data.ProfileRepository` for the public Hacker News bio, karma and join date. The profile keeps independent paginated Algolia results for newest posts, popular posts and recent comments. Pulling to refresh reloads the profile and active history. Results are limited to indexed items.
 
@@ -96,13 +96,15 @@ Only the signed-in user’s own profile has a Replies tab. When the profile butt
 
 Comments are loaded through `CommentsViewModel`. If a post is already available from the feed, it is passed as the initial post; otherwise comments load by post ID. The repository resolves comment permalink pages back to their parent story, inserts story text as a synthetic top comment with a negative ID, builds comment-tree indexes, and keeps a `visibleComments` projection for collapse/expand behavior.
 
+`CollapsedThreadsStore` persists explicit collapse and expand actions locally for the last 200 edited stories. The model restores [collapsed threads](images/collapsed-threads.png) before rebuilding the comment tree. Following a direct link or revealing a submitted reply only expands ancestors for the current view. Flagged comments keep their default state until the reader changes it.
+
 Commenting and replies submit through the HN website forms. `PostRepository` fetches the item or `/reply` page form (hidden `parent`, `goto`, `hmac` fields), posts it with the shared form encoder, handles at most one `commconfirm` round, and classifies `/x` message pages and auth failures. Read-back and server-ID resolution re-use the same HN item and `threads` pages the app already parses — no Firebase or other third-party API. HMACs are fetched per submission and never persisted. Only a server-confirmed comment is inserted into the in-memory tree (no full refresh, no optimistic rows); ambiguous transport outcomes reconcile without ever re-POSTing. The feature is gated by `AppRuntimePolicy.allowsCommenting` (off in release builds; DEBUG builds enable it by default, with a `disableCommenting` launch argument to opt out) plus an authenticated session, drafts are view-local in `CommentComposerModel`, and HTML-contract fixtures plus live verification are required before the production gate is enabled.
 
 Voting is optimistic in the UI and link-driven in the data layer. Hacker News vote/unvote URLs are parsed from HTML into `VoteLinks`; upvoted state can come from explicit `unvote` links or hidden `nosee` upvote arrows. Post and comment voting should go through the shared voting use cases/providers so score, upvoted state, and authentication failure handling stay consistent.
 
 Authentication is HN-cookie based. `AuthenticationRepository` posts credentials to `/login`, stores the username in `UserDefaults` under `hn_username`, and treats authentication as valid only when both a cookie named exactly `user` for the HN origin and a stored username exist; login responses that do not set that cookie are rejected. Logout clears cookies and the stored username.
 
-Settings are immediate-write preferences backed by `SettingsUseCase`. They control browser mode, Safari reader mode, thumbnails, remembered feed category, text size, compact feed layout, dimming read posts, swipe-to-collapse comment threads (iOS 27+), and cache clearing/usage display. Feed and comments observe defaults changes so visual settings update without recreating the app.
+Settings are immediate-write preferences backed by `SettingsUseCase`. They control browser mode, Safari reader mode, thumbnails, [Tap to Open](images/tap-to-open.png) for comments or articles, remembered feed category, text size, compact feed layout, dimming read posts, swipe-to-collapse comment threads (iOS 27+), and cache clearing/usage display. Feed and comments observe defaults changes so visual settings update without recreating the app.
 
 WhatsNew is version-gated by `WhatsNewUseCase`. First launch stores the current version without showing the sheet, minor/major version increases can show it, and `disableWhatsNew` suppresses it for automated runs unless force-show is requested.
 
@@ -129,7 +131,7 @@ Keep the action extension's `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` al
 
 ## Data And Persistence
 
-Settings use `UserDefaults` through `UserDefaultsProtocol` for testability. Current keys include `safariReaderMode`, `linkBrowserMode`, `ShowThumbnails`, `RememberFeedCategory`, `LastFeedCategory`, `textSize`, `compactFeedDesign`, `DimReadPosts`, and `SwipeToCollapseThreads`. `openInDefaultBrowser` is a legacy key migrated into `linkBrowserMode`.
+Settings use `UserDefaults` through `UserDefaultsProtocol` for testability. Current keys include `tapToOpen`, `safariReaderMode`, `linkBrowserMode`, `ShowThumbnails`, `RememberFeedCategory`, `LastFeedCategory`, `textSize`, `compactFeedDesign`, `DimReadPosts`, and `SwipeToCollapseThreads`. `openInDefaultBrowser` is a legacy key migrated into `linkBrowserMode`.
 
 Bookmarks use `NSUbiquitousKeyValueStore` under `Bookmarks.posts`. Stored bookmark entries include enough post metadata to render the Bookmarks feed offline from HN feed pages, plus optional vote links and the bookmark timestamp used for recency ordering.
 
@@ -185,7 +187,7 @@ Common integration areas:
 Endpoint patterns:
 
 * Feed pages use `https://news.ycombinator.com/<postType>?p=<page>` for most categories.
-* Newest and Jobs use `https://news.ycombinator.com/<postType>?next=<lastPostId>`.
+* Newest, Jobs and Pool use `https://news.ycombinator.com/<postType>?next=<lastPostId>`.
 * Active uses `https://news.ycombinator.com/active?p=<page>`.
 * Story/comment pages use `https://news.ycombinator.com/item?id=<id>`.
 * Login posts to `https://news.ycombinator.com/login`.
@@ -198,7 +200,7 @@ Search is the exception to HN HTML scraping. `SearchRepository` uses the Algolia
 * popular search: `https://hn.algolia.com/api/v1/search`
 * recent search: `https://hn.algolia.com/api/v1/search_by_date`
 
-Search requests use `tags=story`, page/hits-per-page parameters, and optional `created_at_i` numeric filters for date ranges.
+Search requests use `tags=story` or `tags=story,author_<username>`, page/hits-per-page parameters, and optional `created_at_i` numeric filters for date ranges.
 
 ## UI Test Fixtures
 

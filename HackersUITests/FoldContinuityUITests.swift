@@ -50,6 +50,17 @@ final class FoldContinuityUITests: HackersUITestCase {
         assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
 
         dragUp(commentsList, count: 3)
+        if isIPhoneDuoSimulator {
+            // Leave the trailing lines of a comment above the first visible
+            // author. Restoring that clipped row can push the reader back.
+            let first = try XCTUnwrap(topVisibleElement(prefix: "comments.comment.", in: commentsList))
+            let viewport = commentsList.frame
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let offset = viewport.minY + 60 - first.minY
+            let start = origin.withOffset(CGVector(dx: viewport.midX, dy: viewport.midY))
+            let end = start.withOffset(CGVector(dx: 0, dy: offset))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
+        }
         let reference = try XCTUnwrap(topVisibleElement(prefix: "comments.comment.", in: commentsList))
         attachScreenshot("Comments before unfold")
 
@@ -58,6 +69,7 @@ final class FoldContinuityUITests: HackersUITestCase {
             let unfolded = try XCTUnwrap(
                 waitForStableFrame(of: element(reference.identifier), timeout: 3) { _ in true }
             )
+            if cycle == 1 { attachScreenshot("Comments unfolded") }
             XCTAssertLessThanOrEqual(
                 abs(unfolded.minY - reference.minY),
                 maxShift,

@@ -35,10 +35,16 @@ public enum TextSize: Int, CaseIterable, Sendable {
     }
 }
 
+public enum TapToOpen: String, Sendable {
+    case comments
+    case article
+}
+
 public protocol SettingsUseCase: AnyObject, Sendable {
     var safariReaderMode: Bool { get set }
     var linkBrowserMode: LinkBrowserMode { get set }
     var showThumbnails: Bool { get set }
+    var tapToOpen: TapToOpen { get set }
     var rememberFeedCategory: Bool { get set }
     var lastFeedCategory: PostType? { get set }
     var textSize: TextSize { get set }

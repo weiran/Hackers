@@ -29,7 +29,7 @@ extension PostRepository {
 
     func fetchPostsHtml(type: PostType, page: Int, nextId: Int) async throws -> String {
         let url: URL
-        if type == .newest || type == .jobs {
+        if type.usesCursorPagination {
             guard let constructedURL = URL(
                 string: "https://news.ycombinator.com/\(type.rawValue)?next=\(nextId)",
             ) else {

@@ -5,12 +5,12 @@ import Foundation
 import WidgetKit
 
 enum FeedChoice: String, AppEnum {
-    case news, best, newest, ask, show, active, jobs
+    case news, best, newest, ask, show, active, pool, jobs
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Feed"
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
         .news: "Top", .best: "Best", .newest: "New", .ask: "Ask", .show: "Show",
-        .active: "Active", .jobs: "Jobs"
+        .active: "Active", .pool: "Pool", .jobs: "Jobs"
     ]
 }
 

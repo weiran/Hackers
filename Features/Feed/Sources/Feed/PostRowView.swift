@@ -13,62 +13,18 @@ import SwiftUI
 struct PostRowView: View {
     let post: Domain.Post
     let votingViewModel: VotingViewModel
-    let onLinkTap: (() -> Void)?
-    let onCommentsTap: (() -> Void)?
     let showThumbnails: Bool
     let compactMode: Bool
     let dimReadPost: Bool
-    let onPostUpdated: ((Domain.Post) -> Void)?
-    let onBookmarkToggle: (() async -> Bool)?
-
-    init(
-        post: Domain.Post,
-        votingViewModel: VotingViewModel,
-        showThumbnails: Bool = true,
-        compactMode: Bool = false,
-        dimReadPost: Bool = false,
-        onLinkTap: (() -> Void)? = nil,
-        onCommentsTap: (() -> Void)? = nil,
-        onPostUpdated: ((Domain.Post) -> Void)? = nil,
-        onBookmarkToggle: (() async -> Bool)? = nil
-    ) {
-        self.post = post
-        self.votingViewModel = votingViewModel
-        self.onLinkTap = onLinkTap
-        self.onCommentsTap = onCommentsTap
-        self.showThumbnails = showThumbnails
-        self.compactMode = compactMode
-        self.dimReadPost = dimReadPost
-        self.onPostUpdated = onPostUpdated
-        self.onBookmarkToggle = onBookmarkToggle
-    }
+    let opensArticle: Bool
+    let onRowTap: () -> Void
+    let onLinkTap: () -> Void
+    let onCommentsTap: () -> Void
+    let onPostUpdated: (Domain.Post) -> Void
+    let onBookmarkToggle: () async -> Bool
 
     var body: some View {
-        if let onCommentsTap {
-            Button(action: onCommentsTap) {
-                PostDisplayView(
-                    post: post,
-                    votingState: votingViewModel.votingState(for: post),
-                    showPostText: false,
-                    showThumbnails: showThumbnails,
-                    compactMode: compactMode,
-                    dimReadPost: dimReadPost,
-                    onThumbnailTap: onLinkTap,
-                    onUpvoteTap: { await handleUpvoteTap() },
-                    onUnvoteTap: { await handleUnvoteTap() },
-                    onBookmarkTap: {
-                        guard let onBookmarkToggle else { return post.isBookmarked }
-                        return await onBookmarkToggle()
-                    },
-                    onCommentsTap: onCommentsTap
-                )
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier(AccessibilityIdentifier.Feed.post(post.id))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Open comments")
-        } else {
+        Button(action: onRowTap) {
             PostDisplayView(
                 post: post,
                 votingState: votingViewModel.votingState(for: post),
@@ -76,18 +32,19 @@ struct PostRowView: View {
                 showThumbnails: showThumbnails,
                 compactMode: compactMode,
                 dimReadPost: dimReadPost,
+                onTitleTap: onRowTap,
                 onThumbnailTap: onLinkTap,
                 onUpvoteTap: { await handleUpvoteTap() },
                 onUnvoteTap: { await handleUnvoteTap() },
-                onBookmarkTap: {
-                    guard let onBookmarkToggle else { return post.isBookmarked }
-                    return await onBookmarkToggle()
-                },
+                onBookmarkTap: onBookmarkToggle,
                 onCommentsTap: onCommentsTap
             )
             .contentShape(Rectangle())
-            .accessibilityIdentifier(AccessibilityIdentifier.Feed.post(post.id))
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(AccessibilityIdentifier.Feed.post(post.id))
+        .accessibilityHint(opensArticle ? Text("Open article") : Text("Open comments"))
+        .accessibilityAction(named: "Open Comments", onCommentsTap)
     }
 
     private func handleUpvoteTap() async -> Bool {
@@ -99,7 +56,7 @@ struct PostRowView: View {
 
         if wasUpvoted {
             await MainActor.run {
-                onPostUpdated?(mutablePost)
+                onPostUpdated(mutablePost)
             }
         }
 
@@ -118,7 +75,7 @@ struct PostRowView: View {
                 mutablePost.voteLinks = VoteLinks(upvote: existingLinks.upvote, unvote: nil)
             }
             await MainActor.run {
-                onPostUpdated?(mutablePost)
+                onPostUpdated(mutablePost)
             }
         }
 

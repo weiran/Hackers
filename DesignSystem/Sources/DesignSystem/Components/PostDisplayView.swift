@@ -21,6 +21,7 @@ public struct PostDisplayView: View {
     let titleLineLimit: Int?
     let showsTitle: Bool
     let thumbnailSize: CGFloat
+    let onTitleTap: (() -> Void)?
     let onThumbnailTap: (() -> Void)?
     let onUpvoteTap: (() async -> Bool)?
     let onUnvoteTap: (() async -> Bool)?
@@ -46,6 +47,7 @@ public struct PostDisplayView: View {
         titleLineLimit: Int? = nil,
         showsTitle: Bool = true,
         thumbnailSize: CGFloat = 55,
+        onTitleTap: (() -> Void)? = nil,
         onThumbnailTap: (() -> Void)? = nil,
         onUpvoteTap: (() async -> Bool)? = nil,
         onUnvoteTap: (() async -> Bool)? = nil,
@@ -64,6 +66,7 @@ public struct PostDisplayView: View {
         self.titleLineLimit = titleLineLimit
         self.showsTitle = showsTitle
         self.thumbnailSize = thumbnailSize
+        self.onTitleTap = onTitleTap
         self.onThumbnailTap = onThumbnailTap
         self.onUpvoteTap = onUpvoteTap
         self.onUnvoteTap = onUnvoteTap
@@ -147,11 +150,18 @@ public struct PostDisplayView: View {
 
                     // Title
                     if showsTitle {
-                        Text(post.title)
+                        let title = Text(post.title)
                             .scaledFont(.headline)
                             .foregroundStyle(.primary)
                             .lineLimit(titleLineLimit)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        // Give the title its own hit area so a nearby count cannot
+                        // capture taps on the title in a narrow sidebar.
+                        if let onTitleTap {
+                            title.contentShape(Rectangle()).onTapGesture(perform: onTitleTap)
+                        } else {
+                            title
+                        }
                     }
 
                     // Metadata row (only in normal mode)

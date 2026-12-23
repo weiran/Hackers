@@ -175,6 +175,15 @@ public struct SettingsView: View {
                 }
 
                 Section(header: Text("Feed")) {
+                    Picker(selection: $viewModel.tapToOpen) {
+                        Text("Comments").tag(TapToOpen.comments)
+                        Text("Article").tag(TapToOpen.article)
+                    } label: {
+                        Label("Tap to Open", systemImage: "hand.tap")
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.tapToOpen)
+
                     Toggle(isOn: $viewModel.rememberFeedCategory) {
                         Label("Remember Feed Category", systemImage: "list.bullet")
                     }
@@ -465,7 +474,7 @@ private struct SettingsHeroAction: View {
 
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
                 .allowsTightening(true)
                 .layoutPriority(1)
 

@@ -1,6 +1,6 @@
 # Offline regression coverage; the Fastlane DSL records lanes without running them.
 require 'minitest/autorun'
-require 'open3'
+require 'tempfile'
 
 module UI
   def self.user_error!(message) = raise(ArgumentError, message)
@@ -19,12 +19,31 @@ class ReleaseTagTests < Minitest::Test
   TAG = 'v5.5.0+166'
 
   def setup
-    @release_environment = %w[TESTFLIGHT_GROUPS BUILD_NUMBER CANCEL_PENDING_VERSION REPLACE_REVIEW_BUILD].to_h do |key|
+    @release_environment = %w[TESTFLIGHT_GROUPS SUBMIT_BETA_REVIEW BUILD_NUMBER CANCEL_PENDING_VERSION REPLACE_REVIEW_BUILD].to_h do |key|
       [key, ENV[key]]
     end
     ENV.delete('BUILD_NUMBER')
     ENV.delete('CANCEL_PENDING_VERSION')
     ENV.delete('REPLACE_REVIEW_BUILD')
+    ENV['SUBMIT_BETA_REVIEW'] = 'true'
+    # Historical releases predate the widget. Give the fixture all current targets
+    # and pin their versions independently of the checkout being tested.
+    @project = File.read(File.join(PROJECT, 'project.pbxproj'))
+      .gsub(/MARKETING_VERSION = [^;]+;/, 'MARKETING_VERSION = 5.5.0;')
+      .gsub(/CURRENT_PROJECT_VERSION = [^;]+;/, 'CURRENT_PROJECT_VERSION = 166;')
+    @original_project = Object.instance_method(:release_tag_project)
+    @original_latest = Object.instance_method(:latest_build_number)
+    project = @project
+    Object.send(:define_method, :release_tag_project) do |tag|
+      UI.user_error!('Unknown tag') unless tag == ReleaseTagTests::TAG
+      project
+    end
+    @latest = 165
+    latest = -> { @latest }
+    Object.send(:define_method, :latest_build_number) do |key, version|
+      raise 'Wrong build lookup' unless key == :offline_key && version == '5.5.0'
+      latest.call
+    end
     @uploads = []
     uploads = @uploads
     Object.send(:define_method, :app_store_connect_key) { :offline_key }
@@ -38,6 +57,8 @@ class ReleaseTagTests < Minitest::Test
   end
 
   def teardown
+    Object.send(:define_method, :release_tag_project, @original_project)
+    Object.send(:define_method, :latest_build_number, @original_latest)
     @release_environment.each { |key, value| ENV[key] = value }
   end
 
@@ -61,15 +82,40 @@ class ReleaseTagTests < Minitest::Test
     assert_raises(ArgumentError) { validate_release_tag!('v9.9.9+999999', source: :tag) }
   end
 
-  def test_existing_tag_with_mismatched_target_metadata_is_rejected
-    source, = Open3.capture2('git', 'show', "refs/tags/#{TAG}:Hackers.xcodeproj/project.pbxproj", chdir: REPO_ROOT)
-    changed = source.gsub('MARKETING_VERSION = 5.5.0', 'MARKETING_VERSION = 9.9.9')
-    refute_equal source, changed
-    original = Object.instance_method(:release_tag_project)
-    Object.send(:define_method, :release_tag_project) { |_| changed }
-    assert_raises(ArgumentError) { validate_release_tag!(TAG, source: :tag) }
-  ensure
-    Object.send(:define_method, :release_tag_project, original) if original
+  def test_widget_metadata_must_match_the_tag
+    @project.gsub!(/MARKETING_VERSION = 5\.5\.0;(?=[^}]*PRODUCT_BUNDLE_IDENTIFIER = com\.weiranzhang\.Hackers\.Widgets;)/,
+                   'MARKETING_VERSION = 9.9.9;')
+    error = assert_raises(ArgumentError) { validate_release_tag!(TAG, source: :tag) }
+    assert_match(/HackersWidgets version/, error.message)
+  end
+
+  def test_missing_widget_is_rejected
+    @project.sub!('name = HackersWidgets;', 'name = Other;')
+    error = assert_raises(ArgumentError) { validate_release_tag!(TAG, source: :tag) }
+    assert_match(/HackersWidgets is missing/, error.message)
+  end
+
+  def test_local_upload_checks_for_an_existing_build_before_uploading
+    Tempfile.create('Hackers.ipa') do |ipa|
+      [166, 167].each do |number|
+        @latest = number
+        assert_raises(ArgumentError) { LANES[:upload_existing_testflight].call(release_tag: TAG, ipa_path: ipa.path) }
+        assert_empty @uploads
+      end
+    end
+  end
+
+  def test_local_upload_distributes_to_external_testers
+    Tempfile.create('Hackers.ipa') do |ipa|
+      LANES[:upload_existing_testflight].call(release_tag: TAG, ipa_path: ipa.path)
+      upload = @uploads.fetch(0)
+      assert_equal ipa.path, upload[:ipa]
+      assert_equal 'Improves comment reliability.', upload[:changelog]
+      assert_equal ['External Testers'], upload[:groups]
+      assert upload[:distribute_external]
+      assert upload[:submit_beta_review]
+      refute upload[:skip_waiting_for_build_processing]
+    end
   end
 
   def test_requested_build_cannot_override_tag

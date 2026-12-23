@@ -95,7 +95,7 @@ public actor ProfileRepository {
     }
 
     static func valid(_ username: String) -> Bool {
-        !username.isEmpty && username.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        User.isValidUsername(username)
     }
 
     static func text(_ html: String) -> String {

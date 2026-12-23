@@ -22,7 +22,7 @@ public final class FeedViewModel: @unchecked Sendable {
     private var postIds: Set<Int> = Set()
     private var pageIndex = 1
     private var lastPostId = 0
-    private var isFetching = false
+    private var feedGeneration = 0
 
     private let postUseCase: any PostUseCase
     private let voteUseCase: any VoteUseCase
@@ -43,8 +43,10 @@ public final class FeedViewModel: @unchecked Sendable {
     public var isLoading: Bool { feedLoader.isLoading }
     public var error: Error? { feedLoader.error }
     public var showThumbnails: Bool
+    private var tapToOpen: TapToOpen
     public var compactFeedDesign: Bool
     public var dimReadPosts: Bool
+    public private(set) var searchAuthor: String?
     public var searchQuery: String = ""
     public var searchResults: [Domain.Post] = []
     public var isSearchInProgress = false
@@ -55,7 +57,7 @@ public final class FeedViewModel: @unchecked Sendable {
     public var searchPage = 0
     public var canLoadMoreSearchResults = false
     public var hasActiveSearch: Bool {
-        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        searchAuthor != nil || !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     public var displayedPosts: [Domain.Post] {
         hasActiveSearch ? searchResults : posts
@@ -77,6 +79,7 @@ public final class FeedViewModel: @unchecked Sendable {
         self.readStatusController = readStatusController ?? DependencyContainer.shared.makeReadStatusController()
         self.searchUseCase = searchUseCase
         showThumbnails = settingsUseCase.showThumbnails
+        tapToOpen = settingsUseCase.tapToOpen
         compactFeedDesign = settingsUseCase.compactFeedDesign
         dimReadPosts = settingsUseCase.dimReadPosts
         let rememberSetting = settingsUseCase.rememberFeedCategory
@@ -103,11 +106,14 @@ extension FeedViewModel {
         guard !isLoadingMore && !isLoading && !posts.isEmpty else { return }
         guard postType != .bookmarks else { return }
 
+        let generation = feedGeneration
         isLoadingMore = true
         paginationError = nil
-        defer { isLoadingMore = false }
+        defer {
+            if generation == feedGeneration { isLoadingMore = false }
+        }
 
-        let usesCursorPagination = postType == .newest || postType == .jobs
+        let usesCursorPagination = postType.usesCursorPagination
         let requestedPage = usesCursorPagination ? pageIndex : pageIndex + 1
         let requestedNextID = usesCursorPagination ? (posts.last?.id ?? lastPostId) : lastPostId
 
@@ -120,18 +126,13 @@ extension FeedViewModel {
 
             await bookmarksController.refreshBookmarks()
             await readStatusController.refreshReadStatus()
-            let annotatedPosts = annotatedPosts(from: fetchedPosts)
-
-            let newPosts = annotatedPosts.filter { !self.postIds.contains($0.id) }
-            let newPostIds = newPosts.map(\.id)
-
-            // Update the LoadingStateManager's data with appended posts
+            guard generation == feedGeneration else { return }
+            let newPosts = annotatedPosts(from: fetchedPosts).filter { postIds.insert($0.id).inserted }
             feedLoader.data.append(contentsOf: newPosts)
-            postIds.formUnion(newPostIds)
             pageIndex = requestedPage
             lastPostId = requestedNextID
         } catch {
-            paginationError = error
+            if generation == feedGeneration { paginationError = error }
         }
     }
 
@@ -154,47 +155,26 @@ extension FeedViewModel {
     }
 
     private func fetchFeed() async throws -> [Domain.Post] {
+        let generation = feedGeneration
+        let posts: [Domain.Post]
         if postType == .bookmarks {
             let storedPosts = await bookmarksController.bookmarkedPosts()
             await readStatusController.refreshReadStatus()
-            let annotatedPosts = readStatusController.annotatedPosts(from: storedPosts)
-            return await MainActor.run {
-                postIds = Set(annotatedPosts.map(\.id))
-                return annotatedPosts
-            }
-        }
-
-        await bookmarksController.refreshBookmarks()
-        await readStatusController.refreshReadStatus()
-
-        do {
-            let fetchedPosts = try await postUseCase.getPosts(
-                type: postType,
-                page: pageIndex,
-                nextId: lastPostId > 0 ? lastPostId : nil,
+            posts = readStatusController.annotatedPosts(from: storedPosts)
+        } else {
+            await bookmarksController.refreshBookmarks()
+            await readStatusController.refreshReadStatus()
+            guard generation == feedGeneration else { return [] }
+            let fetched = try await postUseCase.getPosts(
+                type: postType, page: pageIndex, nextId: lastPostId > 0 ? lastPostId : nil
             )
-
-            return await MainActor.run {
-                // Filter duplicates by creating a new set from the fetched posts
-                var seenIds = Set<Int>()
-                let uniquePosts = fetchedPosts.filter { post in
-                    if seenIds.contains(post.id) {
-                        return false
-                    } else {
-                        seenIds.insert(post.id)
-                        return true
-                    }
-                }
-
-                let annotatedPosts = self.annotatedPosts(from: uniquePosts)
-
-                let newPostIds = annotatedPosts.map(\.id)
-                self.postIds.formUnion(newPostIds)
-                return annotatedPosts
-            }
-        } catch {
-            throw error
+            posts = annotatedPosts(from: fetched)
         }
+        // LoadingStateManager protects its data, but the ID index and cursor
+        // belong to this model and must follow the same feed refresh.
+        guard generation == feedGeneration else { return [] }
+        postIds.removeAll(keepingCapacity: true)
+        return posts.filter { postIds.insert($0.id).inserted }
     }
 
     @MainActor
@@ -215,7 +195,8 @@ extension FeedViewModel {
         postIds = Set()
         pageIndex = 1
         lastPostId = 0
-        isFetching = false
+        feedGeneration += 1
+        isLoadingMore = false
         paginationError = nil
         feedLoader.reset()
     }
@@ -284,6 +265,10 @@ extension FeedViewModel {
         }
     }
 
+    public func opensArticle(for post: Post) -> Bool {
+        tapToOpen == .article && !HackerNewsConstants.isItemURL(post.url)
+    }
+
     /// Feed rows and widget links use the same browser preference and split-view behaviour.
     public func openPost(
         _ post: Post,
@@ -335,6 +320,7 @@ extension FeedViewModel {
         if postType == .bookmarks {
             let posts = await bookmarksController.bookmarkedPosts()
             await readStatusController.refreshReadStatus()
+            guard postType == .bookmarks else { return }
             let annotatedPosts = readStatusController.annotatedPosts(from: posts)
             let updatedPostIds = Set(annotatedPosts.map(\.id))
             withAnimation(.easeInOut) {
@@ -344,6 +330,17 @@ extension FeedViewModel {
         }
     }
 
+    func updateSearchAuthor(_ author: String?) {
+        guard author != searchAuthor else { return }
+        searchAuthor = author
+        updateSearchQuery(searchQuery)
+    }
+
+    func closeSearch() {
+        searchAuthor = nil
+        updateSearchQuery("")
+    }
+
     @MainActor
     public func updateSearchQuery(_ query: String) {
         searchTask?.cancel()
@@ -351,22 +348,14 @@ extension FeedViewModel {
         searchError = nil
         isLoadingMoreSearchResults = false
 
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            isSearchInProgress = false
-            searchResults = []
-            searchResultIds = Set()
-            searchPage = 0
-            canLoadMoreSearchResults = false
-            return
-        }
-
         searchPage = 0
         canLoadMoreSearchResults = false
-        searchResultIds = Set()
+        searchResultIds = []
         searchResults = []
-        isSearchInProgress = true
-        loadSearchPage(query: trimmed, page: 0, replaceResults: true)
+        isSearchInProgress = hasActiveSearch
+        guard hasActiveSearch else { return }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        loadSearchPage(query: trimmed, page: 0)
     }
 
     @MainActor
@@ -396,10 +385,11 @@ extension FeedViewModel {
         isLoadingMoreSearchResults = true
         searchError = nil
         let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        loadSearchPage(query: trimmed, page: searchPage + 1, replaceResults: false)
+        loadSearchPage(query: trimmed, page: searchPage + 1)
     }
 
-    private func loadSearchPage(query: String, page: Int, replaceResults: Bool) {
+    private func loadSearchPage(query: String, page: Int) {
+        let author = searchAuthor
         let currentSort = searchSort
         let currentDateRange = searchDateRange
         searchTask = Task { [weak self] in
@@ -407,6 +397,7 @@ extension FeedViewModel {
             do {
                 let resultsPage = try await self.searchUseCase.searchPosts(
                     query: query,
+                    author: author,
                     sort: currentSort,
                     dateRange: currentDateRange,
                     page: page,
@@ -415,40 +406,21 @@ extension FeedViewModel {
                 if Task.isCancelled { return }
                 await self.bookmarksController.refreshBookmarks()
                 await self.readStatusController.refreshReadStatus()
-                let annotated = await MainActor.run {
-                    self.annotatedPosts(from: resultsPage.posts)
-                }
-                await MainActor.run {
-                    if replaceResults {
-                        self.searchResultIds = Set()
-                        self.searchResults = []
-                    }
-                    let uniquePosts = annotated.filter { post in
-                        if self.searchResultIds.contains(post.id) {
-                            return false
-                        }
-                        self.searchResultIds.insert(post.id)
-                        return true
-                    }
-                    self.searchResults.append(contentsOf: uniquePosts)
-                    self.searchPage = resultsPage.page
-                    self.canLoadMoreSearchResults = resultsPage.hasMore
-                    self.isSearchInProgress = false
-                    self.isLoadingMoreSearchResults = false
-                    self.searchError = nil
-                }
+                guard !Task.isCancelled else { return }
+                let annotated = self.annotatedPosts(from: resultsPage.posts)
+                let uniquePosts = annotated.filter { self.searchResultIds.insert($0.id).inserted }
+                self.searchResults.append(contentsOf: uniquePosts)
+                self.searchPage = resultsPage.page
+                self.canLoadMoreSearchResults = resultsPage.hasMore
+                self.isSearchInProgress = false
+                self.isLoadingMoreSearchResults = false
+                self.searchError = nil
             } catch {
-                if Task.isCancelled { return }
-                await MainActor.run {
-                    if replaceResults {
-                        self.searchResults = []
-                        self.searchResultIds = Set()
-                    }
-                    self.isSearchInProgress = false
-                    self.isLoadingMoreSearchResults = false
-                    self.canLoadMoreSearchResults = false
-                    self.searchError = error
-                }
+                guard !Task.isCancelled else { return }
+                self.isSearchInProgress = false
+                self.isLoadingMoreSearchResults = false
+                self.canLoadMoreSearchResults = false
+                self.searchError = error
             }
         }
     }
@@ -491,6 +463,7 @@ private extension FeedViewModel {
                 if self.showThumbnails != currentValue {
                     self.showThumbnails = currentValue
                 }
+                self.tapToOpen = self.settingsUseCase.tapToOpen
                 let compactValue = self.settingsUseCase.compactFeedDesign
                 if self.compactFeedDesign != compactValue {
                     self.compactFeedDesign = compactValue

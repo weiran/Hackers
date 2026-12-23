@@ -167,10 +167,16 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
     }
 
     func getPosts(type: PostType, page: Int, nextId: Int?) async throws -> [Post] {
-        guard page == 1, nextId == nil else { return [] }
+        guard page == 1 else { return [] }
+        if let nextId {
+            guard type == .pool, nextId == UITestFixtureReference.screenshotPostID else { return [] }
+            return [try feedPost(id: nextId), try feedPost(id: Self.searchOnlyPostID)]
+        }
         switch type {
         case .news, .best, .active:
             return posts
+        case .pool:
+            return [try feedPost(id: UITestFixtureReference.screenshotPostID)]
         case .newest:
             return posts.reversed()
         case .ask:
@@ -295,18 +301,19 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
 
     func searchPosts(
         query: String,
+        author: String?,
         sort _: SearchSort,
         dateRange _: SearchDateRange,
         page: Int,
         hitsPerPage: Int
     ) async throws -> SearchResultsPage {
         let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !normalizedQuery.isEmpty else {
+        guard !normalizedQuery.isEmpty || author != nil else {
             return SearchResultsPage(posts: [], page: page, totalPages: 0, totalResults: 0, hasMore: false)
         }
         let matches = searchPosts.filter { post in
-            post.title.lowercased().contains(normalizedQuery)
-                || post.by.lowercased().contains(normalizedQuery)
+            guard author == nil || author == post.by else { return false }
+            return normalizedQuery.isEmpty || post.title.lowercased().contains(normalizedQuery)
                 || post.url.host?.lowercased().contains(normalizedQuery) == true
         }
         let pageSize = max(hitsPerPage, 1)
