@@ -54,6 +54,38 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         assertAbsent(linkedPageLink)
     }
 
+    func testPageHistorySwipesStartAtScreenEdgeInLandscape() throws {
+        // The page itself stops short of the camera, and of an iPhone Duo's vertical bar.
+        let orientations = [UIDeviceOrientation.landscapeLeft, .landscapeRight]
+        try launchPageHistory(
+            route: .story(postID: screenshotPostID, presentation: .collapsedBrowser),
+            orientation: orientations[0]
+        )
+        openLinkedPage()
+        guard !hasVisibleIntersection(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app) else {
+            throw XCTSkip("Requires compact width")
+        }
+        for orientation in orientations {
+            XCUIDevice.shared.orientation = orientation
+            waitForFrameToSettle(linkedPageHeading, timeout: 5)
+            if !isIPhoneDuoSimulator {
+                assertPageIgnoresSideMargin()
+            }
+            assertEdgeSwipeUncovers(.article)
+        }
+        assertHittable(app.webViews.links["Return to article"].firstMatch).tap()
+        assertHasVisibleIntersection(linkedPageLink, in: app, timeout: 15)
+        for orientation in orientations {
+            XCUIDevice.shared.orientation = orientation
+            waitForFrameToSettle(linkedPageLink, timeout: 5)
+            assertEdgeSwipeUncovers(.linked)
+        }
+
+        edgeSwipeBack()
+        assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
+        assertAbsent(browserView)
+    }
+
     func testEdgeSwipeClosesExpandedCommentsDespitePageHistory() throws {
         try launchPageHistory(route: .story(postID: screenshotPostID, presentation: .collapsedBrowser))
         openLinkedPage()
@@ -90,11 +122,15 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         app.webViews.staticTexts["Linked page content"].firstMatch
     }
 
-    private func launchPageHistory(route: UITestLaunchConfiguration.Route) throws {
-        guard UIDevice.current.userInterfaceIdiom == .phone, !isIPhoneDuoSimulator else {
+    private func launchPageHistory(
+        route: UITestLaunchConfiguration.Route,
+        orientation: UIDeviceOrientation = .portrait
+    ) throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone, !isIPhoneDuoSimulator || orientation.isLandscape else {
             throw XCTSkip("Requires standard iPhone browser controls")
         }
-        XCUIDevice.shared.orientation = .portrait
+        XCUIDevice.shared.orientation = orientation
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
         try launchServedArticle(configuration: .init(browserMode: .customBrowser, route: route, articleSource: .live))
     }
 
@@ -104,14 +140,85 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         assertHasVisibleIntersection(linkedPageHeading, in: app, timeout: 15)
     }
 
-    /// Leaves the browser on its first page. XCTest drags end at zero velocity, which WebKit
-    /// cancels in Safari too, so this checks that the browser stays open rather than going back.
+    /// Leaves the browser on its first page.
     private func assertPageHistoryTakesEdgeSwipe(previousPage: String) {
         openLinkedPage()
-        edgeSwipeBack()
-        attachScreenshot("Edge swipe with page history")
+        assertEdgeSwipeUncovers(.article)
         assertHittable(app.buttons[previousPage].firstMatch).tap()
         assertHasVisibleIntersection(linkedPageLink, in: app, timeout: 15)
+        assertEdgeSwipeUncovers(.linked)
+    }
+
+    private func assertPageIgnoresSideMargin() {
+        let margin = app.webViews.firstMatch.frame.minX - app.frame.minX
+        guard margin > 10 else { return }
+        let startY = linkedPageHeading.frame.minY
+        let edge = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: margin / 2, dy: 0))
+        let link = app.webViews.links["Return to article"].firstMatch
+        edge.withOffset(CGVector(dx: 0, dy: link.frame.midY - app.frame.minY)).tap()
+        let height = app.frame.height
+        edge.withOffset(CGVector(dx: 0, dy: height * 0.65)).press(
+            forDuration: 0.1, thenDragTo: edge.withOffset(CGVector(dx: 0, dy: height * 0.35))
+        )
+        assertHasVisibleIntersection(linkedPageHeading, in: app)
+        XCTAssertEqual(linkedPageHeading.frame.minY, startY, accuracy: 2)
+    }
+
+    private enum ServedPage: String {
+        case article, linked
+    }
+
+    /// XCTest drags end at rest, which WebKit cancels in Safari too, so a test can't finish this
+    /// swipe. Look for the page it uncovers while the finger is still down.
+    private func assertEdgeSwipeUncovers(
+        _ page: ServedPage,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertLessThan(visibleShare(of: page, in: XCUIScreen.main.screenshot()), 0.05, file: file, line: line)
+        var screenshots: [XCUIScreenshot] = []
+        let timer = Timer(timeInterval: 0.25, repeats: true) { _ in
+            MainActor.assumeIsolated { screenshots.append(XCUIScreen.main.screenshot()) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        let isBack = page == .article
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: isBack ? 0 : 1, dy: 0.5))
+            .withOffset(CGVector(dx: isBack ? 0 : -1, dy: 0))
+        edge.press(
+            forDuration: 0.1,
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: isBack ? 0.75 : 0.25, dy: 0.5)),
+            withVelocity: .slow,
+            thenHoldForDuration: 1
+        )
+        timer.invalidate()
+
+        let frames = screenshots.map { (screenshot: $0, share: visibleShare(of: page, in: $0)) }
+        let furthest = frames.max { $0.share < $1.share }
+        if let furthest {
+            let attachment = XCTAttachment(screenshot: furthest.screenshot)
+            attachment.name = "Swipe to \(page.rawValue) page"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCTAssertGreaterThan(
+            furthest?.share ?? 0, 0.25,
+            "Expected the swipe to uncover the \(page.rawValue) page", file: file, line: line
+        )
+    }
+
+    /// How much of the screen a served page's background fills: yellow for the article, blue for the linked page.
+    private func visibleShare(of page: ServedPage, in screenshot: XCUIScreenshot) -> Double {
+        let side = 64
+        guard let image = screenshot.image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                  space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else { return 0 }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return 0 }
+        let missingChannel = page == .article ? 2 : 0
+        let matches = (0 ..< side * side).count { pixels[$0 * 4 + missingChannel] < 80 && pixels[$0 * 4 + 1] > 120 }
+        return Double(matches) / Double(side * side)
     }
 
     func testSystemBackSwipeFromComments() throws {

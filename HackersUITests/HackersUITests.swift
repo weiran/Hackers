@@ -196,6 +196,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let scrollView = app.scrollViews.firstMatch
         assertHasVisibleIntersection(app.staticTexts["Public profiles"], in: scrollView)
         attachScreenshot("Whats New 5.7")
+        let gestures = app.staticTexts["Browser gestures"]
+        scroll(scrollView, untilVisible: gestures)
+        assertHasVisibleIntersection(gestures, in: scrollView)
         let last = app.staticTexts["Reading discussions"]
         scroll(scrollView, untilVisible: last)
         assertHasVisibleIntersection(last, in: scrollView)
@@ -667,6 +670,7 @@ extension HackersUITestCase {
     }
 
     /// Serves linked pages over loopback, because in-process HTML fixtures have no page history.
+    /// Each has its own background color so a screenshot shows which one is visible.
     func launchServedArticle(configuration: UITestLaunchConfiguration, longThread: Bool = false) throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
@@ -679,14 +683,15 @@ extension HackersUITestCase {
         let html = """
         <!doctype html><html lang="en"><head><title>Swift 6.2 Released</title>
         <meta name="viewport" content="width=device-width, initial-scale=1"></head>
-        <body><nav><button>Fixture site menu</button></nav><article><h1>Swift 6.2 Released</h1>
+        <body style="background:#fc0"><nav><button>Fixture site menu</button></nav><article><h1>Swift 6.2 Released</h1>
         <p><a href="/linked">Open linked page</a></p>
         \(String(repeating: paragraph, count: 20))</article></body></html>
         """
         let linkedHTML = """
         <!doctype html><html lang="en"><head><title>Linked page</title>
         <meta name="viewport" content="width=device-width, initial-scale=1"></head>
-        <body><h1>Linked page content</h1>\(String(repeating: paragraph, count: 20))</body></html>
+        <body style="background:#0cf"><h1>Linked page content</h1><p><a href="javascript:history.back()">Return to article</a></p>
+        \(String(repeating: paragraph, count: 20))</body></html>
         """
         let responses = [html, linkedHTML].map { page in
             let headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(page.utf8.count)\r\n"

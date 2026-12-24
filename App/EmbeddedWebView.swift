@@ -265,6 +265,37 @@ private final class ChromeAwareWebView: WKWebView {
     }
 }
 
+/// Keeps the page in the safe area but gives WebKit touches from the full width. Its history
+/// swipes start at the edge of the screen, which a page doesn't reach beside the camera in
+/// landscape or an iPhone Duo's vertical bar.
+private final class BrowserContainerView: UIView {
+    private let webView: WKWebView
+
+    init(webView: WKWebView) {
+        self.webView = webView
+        super.init(frame: .zero)
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: topAnchor),
+            webView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let view = super.hitTest(point, with: event)
+        // A cached web view may already have moved to a newer container.
+        return view === self && webView.superview === self ? webView : view
+    }
+}
+
 private final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate {
     weak var controller: BrowserController?
 
@@ -355,7 +386,7 @@ struct EmbeddedWebView: View {
         Group {
             if usesSystemBrowserLayout {
                 content
-                    .ignoresSafeArea(.container, edges: verticalControlsEdge == nil ? .bottom : [.top, .bottom])
+                    .ignoresSafeArea(.container, edges: verticalControlsEdge == nil ? [.bottom, .horizontal] : .all)
                     .background {
                         if let verticalControlsEdge {
                             Color(uiColor: controller.pageBackgroundColor)
@@ -388,7 +419,7 @@ struct EmbeddedWebView: View {
     private var extendedBrowserContent: some View {
         GeometryReader { proxy in
             content
-                .ignoresSafeArea(edges: .top)
+                .ignoresSafeArea(edges: [.top, .horizontal])
                 .frame(
                     width: proxy.size.width,
                     height: max(proxy.size.height - bottomPanelInsetHeight, 0),
@@ -637,17 +668,17 @@ private struct BrowserWebView: UIViewRepresentable {
         Coordinator()
     }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> BrowserContainerView {
         context.coordinator.requestedURL = url
         controller.setReloadOverride(nil)
         controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
         if controller.currentURL == nil {
             context.coordinator.scheduleLoad(controller: controller, url: url)
         }
-        return controller.webView
+        return BrowserContainerView(webView: controller.webView)
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
+    func updateUIView(_ container: BrowserContainerView, context: Context) {
         controller.setReloadOverride(nil)
         controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
         guard context.coordinator.requestedURL != url else { return }
@@ -688,7 +719,7 @@ private struct UITestArticleView: UIViewRepresentable {
         Coordinator()
     }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> BrowserContainerView {
         let webView = controller.webView
         controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
         webView.isOpaque = false
@@ -705,17 +736,17 @@ private struct UITestArticleView: UIViewRepresentable {
             coordinator.loadedArticle = article
             coordinator.loadedURL = url
         }
-        return webView
+        return BrowserContainerView(webView: webView)
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
+    func updateUIView(_ container: BrowserContainerView, context: Context) {
         controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
         guard context.coordinator.loadedArticle != article
             || context.coordinator.loadedURL != url else { return }
         let coordinator = context.coordinator
         coordinator.scheduleLoad { [self, weak coordinator] in
             guard let coordinator else { return }
-            loadArticle(in: webView, coordinator: coordinator)
+            loadArticle(in: controller.webView, coordinator: coordinator)
         }
     }
 
