@@ -206,7 +206,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         try launchSafariArticle(route: .comments(postID: screenshotPostID))
         setHorizontalSizeClass(regular: false)
         let title = assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
-        tapAbsolutePoint(x: title.frame.midX, y: title.frame.midY)
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         try dismissSafariArticle {
             // Safari obscures the underlying columns until it is dismissed.
             requestHorizontalSizeClass(regular: true)
@@ -220,18 +220,64 @@ final class FoldContinuityUITests: HackersUITestCase {
         assertHasVisibleIntersection(title, in: commentsList)
     }
 
+    // Failure modes: Safari covers the feed, a second navigation bar appears above it, Close
+    // does nothing or loses the comments underneath, the feed stops responding while an
+    // article is open, or a second article is stacked on the first one.
     func testWideInAppArticleKeepsFeedVisible() throws {
-        launchApp(linkBrowserMode: .inAppBrowser)
+        guard #available(iOS 27.3, *) else {
+            throw XCTSkip("Safari fills the detail column on iOS 27.3 or later")
+        }
+        try launchSafariArticle()
         let row = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8)
         guard row.frame.width < app.frame.width * 0.75 else {
             throw XCTSkip("Requires a visible sidebar and detail column")
         }
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
-        assertFixtureArticleLoaded()
-        let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
+        try dismissSafariArticle {
+            assertSafariArticle(isBeside: row)
+            attachScreenshot("In-App Browser beside the feed")
+        }
         assertHittable(row)
-        XCTAssertLessThanOrEqual(row.frame.maxX, article.frame.minX + 1)
-        attachScreenshot("In-App Browser beside the feed")
+        let title = assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        try dismissSafariArticle { assertSafariArticle(isBeside: row) }
+        assertHasVisibleIntersection(title, in: commentsList)
+        assertHittable(row)
+        attachScreenshot("Comments after closing the article")
+    }
+
+    // Failure modes: the article reloads, goes blank or disappears when the window changes
+    // width, or Close stops working afterwards.
+    func testWideSafariArticleSurvivesFolding() throws {
+        guard #available(iOS 27.3, *) else {
+            throw XCTSkip("Safari fills the detail column on iOS 27.3 or later")
+        }
+        try launchSafariArticle(route: .comments(postID: screenshotPostID))
+        setHorizontalSizeClass(regular: true)
+        let title = assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        try dismissSafariArticle {
+            let article = app.webViews.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@", "Swift brings improvements to concurrency")
+            ).firstMatch
+            for regular in [false, true, false, true] {
+                requestHorizontalSizeClass(regular: regular)
+                XCTAssertNotNil(waitForStableFrame(of: article, timeout: 8) { $0.width > 0 })
+                assertHasVisibleIntersection(article, in: app)
+                attachScreenshot("Article at \(regular ? "regular" : "compact") width")
+            }
+            XCTAssertEqual(
+                safariArticleSent.wait(timeout: .now() + 2), .timedOut,
+                "Changing width must not reload the article"
+            )
+        }
+        assertHasVisibleIntersection(title, in: commentsList)
+    }
+
+    private func assertSafariArticle(isBeside row: XCUIElement) {
+        let article = app.webViews.firstMatch
+        XCTAssertTrue(row.isHittable, "The feed must stay usable while an article is open")
+        XCTAssertGreaterThanOrEqual(article.frame.minX + 1, row.frame.maxX)
     }
 
     func testWideStoryUsesDetailBrowserAndNativeSidebar() throws {

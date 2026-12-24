@@ -28,6 +28,8 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     var selectedPostType: Domain.PostType = .news
     var detailRoot: NavigationDetailDestination?
     var detailPath: [NavigationDetailDestination] = []
+    /// A web link that Safari shows over the detail column of a wide window.
+    var safariURL: URL?
     /// Which column a collapsed (compact-width) split view shows.
     var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
     var showingLogin = false
@@ -75,6 +77,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         selectedPostId = nil
         detailRoot = nil
         detailPath.removeAll()
+        safariURL = nil
         preferredCompactColumn = .sidebar
         commentScrollAnchors.removeAll()
     }
@@ -128,10 +131,12 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
             guard mode != .systemBrowser else { return false }
             if LinkOpener.supportsSafariReader(in: mode) {
                 if settings.safariReaderMode { return false }
-                // Safari owns Adaptive Dark Mode. Keep the detail column on wide
-                // windows, where presenting Safari would cover the feed.
-                if #available(iOS 27.3, *), !DeviceLayout.usesRegularWidthLayout {
-                    return false
+                // Safari owns Adaptive Dark Mode. Wide windows show it over the detail
+                // column, so it doesn't cover the feed.
+                if #available(iOS 27.3, *) {
+                    guard DeviceLayout.usesRegularWidthLayout || DeviceLayout.isIPhoneDuo else { return false }
+                    safariURL = url
+                    return true
                 }
             }
             destination = .web(url)
@@ -168,6 +173,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     private func showDetailRoot(_ destination: NavigationDetailDestination) {
         widgetRequest = nil
         detailPath.removeAll()
+        safariURL = nil
         detailRoot = destination
         preferredCompactColumn = .detail
     }
