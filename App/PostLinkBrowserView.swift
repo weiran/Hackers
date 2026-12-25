@@ -4,10 +4,16 @@ import Shared
 import SwiftUI
 import UIKit
 
+/// Chooses which system gesture owns the leading edge. Disable it while WebKit has page
+/// history to swipe through, because UIKit and WebKit don't resolve the conflict themselves.
 @MainActor
-private struct NavigationBackSwipeRestorer: UIViewControllerRepresentable {
+struct NavigationBackSwipe: UIViewControllerRepresentable {
+    let isEnabled: Bool
+    /// UIKit refuses its pop gestures while the navigation bar is hidden.
+    var worksWithHiddenBar = false
+
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        Coordinator(isEnabled: isEnabled, worksWithHiddenBar: worksWithHiddenBar)
     }
 
     func makeUIViewController(context: Context) -> ProbeViewController {
@@ -21,6 +27,7 @@ private struct NavigationBackSwipeRestorer: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ viewController: ProbeViewController, context: Context) {
+        context.coordinator.isEnabled = isEnabled
         viewController.onLifecycle = { [weak coordinator = context.coordinator] viewController in
             coordinator?.installIfPossible(from: viewController)
         }
@@ -59,19 +66,32 @@ private struct NavigationBackSwipeRestorer: UIViewControllerRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isEnabled: Bool
+        private let worksWithHiddenBar: Bool
         private weak var navigationController: UINavigationController?
         private weak var edgeGesture: UIGestureRecognizer?
         private weak var contentGesture: UIGestureRecognizer?
         private weak var originalEdgeDelegate: UIGestureRecognizerDelegate?
         private weak var originalContentDelegate: UIGestureRecognizerDelegate?
 
+        init(isEnabled: Bool, worksWithHiddenBar: Bool) {
+            self.isEnabled = isEnabled
+            self.worksWithHiddenBar = worksWithHiddenBar
+        }
+
         func installIfPossible(from viewController: UIViewController) {
             guard let navigationController = viewController.nearestNavigationController else { return }
+            // A browser covered by a pushed screen must not change that screen's gestures.
+            if viewController.viewIfLoaded?.window != nil {
+                navigationController.interactivePopGestureRecognizer?.isEnabled = isEnabled
+                navigationController.interactiveContentPopGestureRecognizer?.isEnabled = isEnabled
+            }
             install(on: navigationController)
         }
 
         private func install(on navigationController: UINavigationController) {
             self.navigationController = navigationController
+            guard worksWithHiddenBar else { return }
 
             if let gesture = navigationController.interactivePopGestureRecognizer {
                 if edgeGesture !== gesture {
@@ -80,7 +100,6 @@ private struct NavigationBackSwipeRestorer: UIViewControllerRepresentable {
                 } else if gesture.delegate !== self {
                     originalEdgeDelegate = gesture.delegate
                 }
-                gesture.isEnabled = true
                 gesture.delegate = self
             }
 
@@ -92,12 +111,14 @@ private struct NavigationBackSwipeRestorer: UIViewControllerRepresentable {
                 } else if gesture.delegate !== self {
                     originalContentDelegate = gesture.delegate
                 }
-                gesture.isEnabled = true
                 gesture.delegate = self
             }
         }
 
         func restore() {
+            // The navigation controller outlives the browser.
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+            navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = true
             if edgeGesture?.delegate === self {
                 edgeGesture?.delegate = originalEdgeDelegate
             }
@@ -307,8 +328,11 @@ struct PostLinkBrowserView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .background {
-            NavigationBackSwipeRestorer()
-                .frame(width: 0, height: 0)
+            NavigationBackSwipe(
+                isEnabled: !browserController.canGoBack || commentsAreExpanded,
+                worksWithHiddenBar: true
+            )
+            .frame(width: 0, height: 0)
         }
         .task {
             guard !showingCommentsPane else { return }
