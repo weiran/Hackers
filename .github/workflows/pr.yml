@@ -16,7 +16,7 @@ concurrency:
 jobs:
   lint:
     name: lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,6 +40,10 @@ jobs:
 
       - name: Install SwiftLint
         run: |
+          if ! ldconfig -p | grep -q 'libxml2\.so\.2'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq libxml2
+          fi
           version="0.65.1"
           sha256="caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d"
           archive="${RUNNER_TEMP}/swiftlint.zip"
