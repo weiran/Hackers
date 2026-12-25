@@ -264,6 +264,31 @@ private final class ChromeAwareWebView: WKWebView {
     }
 }
 
+/// Takes the cached web view when it reaches the window, not when SwiftUI creates it. When the
+/// window changes width, SwiftUI can build two copies of the page and keep either one, but the
+/// copy it keeps reaches the window last.
+private final class BrowserContainerView: UIView {
+    private let webView: WKWebView
+
+    init(webView: WKWebView) {
+        self.webView = webView
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, webView.superview !== self else { return }
+        webView.frame = bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(webView)
+    }
+}
+
 private final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate {
     weak var controller: BrowserController?
 
@@ -630,17 +655,17 @@ private struct BrowserWebView: UIViewRepresentable {
         Coordinator()
     }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> BrowserContainerView {
         context.coordinator.requestedURL = url
         controller.setReloadOverride(nil)
         controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
         if controller.currentURL == nil {
             context.coordinator.scheduleLoad(controller: controller, url: url)
         }
-        return controller.webView
+        return BrowserContainerView(webView: controller.webView)
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
+    func updateUIView(_ container: BrowserContainerView, context: Context) {
         controller.setReloadOverride(nil)
         controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
         guard context.coordinator.requestedURL != url else { return }
@@ -681,7 +706,7 @@ private struct UITestArticleView: UIViewRepresentable {
         Coordinator()
     }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> BrowserContainerView {
         let webView = controller.webView
         controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
         webView.isOpaque = false
@@ -698,17 +723,17 @@ private struct UITestArticleView: UIViewRepresentable {
             coordinator.loadedArticle = article
             coordinator.loadedURL = url
         }
-        return webView
+        return BrowserContainerView(webView: webView)
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
+    func updateUIView(_ container: BrowserContainerView, context: Context) {
         controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
         guard context.coordinator.loadedArticle != article
             || context.coordinator.loadedURL != url else { return }
         let coordinator = context.coordinator
         coordinator.scheduleLoad { [self, weak coordinator] in
             guard let coordinator else { return }
-            loadArticle(in: webView, coordinator: coordinator)
+            loadArticle(in: controller.webView, coordinator: coordinator)
         }
     }
 
