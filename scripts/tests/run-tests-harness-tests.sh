@@ -34,6 +34,7 @@ run_case() {
         cd "$work_dir" && \
         HARNESS_OUTPUT="$output" HARNESS_EXIT_CODE="$exit_code" \
             UNIT_TEST_RESULT_BUNDLE_PATH="$TMP_DIR/$name.xcresult" \
+            APP_TEST_RESULT_BUNDLE_PATH="$TMP_DIR/$name-app.xcresult" \
             PATH="$TMP_DIR:$PATH" CI_DESTINATION="stub" \
             bash "$RUN_TESTS_SCRIPT" "${extra_args[@]}" >"$TMP_DIR/$name.log" 2>&1
     ); then
@@ -136,13 +137,18 @@ mkdir -p "$sentinel_dir"
 if (
     cd "$REPO_ROOT" && \
     UNIT_TEST_RESULT_BUNDLE_PATH="$sentinel_dir" \
+        APP_TEST_RESULT_BUNDLE_PATH="$sentinel_dir" \
         PATH="$TMP_DIR:$PATH" CI_DESTINATION="stub" \
-        bash "$RUN_TESTS_SCRIPT" Domain >"$TMP_DIR/reject_non_xcresult.log" 2>&1
+        bash "$RUN_TESTS_SCRIPT" App >"$TMP_DIR/reject_non_xcresult.log" 2>&1
 ); then
     echo "FAIL: reject_non_xcresult (expected non-zero exit)"
     failures=$((failures + 1))
 elif [ ! -d "$sentinel_dir" ]; then
     echo "FAIL: reject_non_xcresult (deleted sentinel directory)"
+    failures=$((failures + 1))
+elif ! grep -Fq "APP_TEST_RESULT_BUNDLE_PATH must end with .xcresult" "$TMP_DIR/reject_non_xcresult.log"; then
+    echo "FAIL: reject_non_xcresult (missing diagnostic message)"
+    sed 's/^/  /' "$TMP_DIR/reject_non_xcresult.log"
     failures=$((failures + 1))
 else
     echo "PASS: reject_non_xcresult"

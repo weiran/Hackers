@@ -125,6 +125,7 @@ struct NavigationStoreTests {
     func handleOpenURLCancelsSupersededLinksAndValidatesParameters() async throws {
         let bundleID = try #require(Bundle.main.bundleIdentifier)
         var dismissCount = 0
+        var firstTaskFinished = false
         var firstContinuation: CheckedContinuation<Void, Never>?
 
         let store = NavigationStore(
@@ -134,16 +135,25 @@ struct NavigationStoreTests {
                     await withCheckedContinuation { continuation in
                         firstContinuation = continuation
                     }
+                    firstTaskFinished = true
                 }
             }
         )
+        defer {
+            if let pending = firstContinuation {
+                firstContinuation = nil
+                pending.resume()
+            }
+        }
 
-        // Wrong scheme and invalid IDs are ignored.
+        // Wrong scheme and invalid IDs are ignored even after yielding to main-actor tasks.
         store.handleOpenURL(try #require(URL(string: "other.scheme://widget?id=10&source=news&open=article")))
         store.handleOpenURL(try #require(URL(string: "\(bundleID)://widget?id=0&source=news")))
         store.handleOpenURL(try #require(URL(string: "\(bundleID)://item?id=-5")))
+        try? await Task.sleep(for: .milliseconds(20))
         #expect(dismissCount == 0)
         #expect(store.widgetRequest == nil)
+        #expect(store.detailRoot == nil)
 
         store.showingSettings = true
         store.showingLogin = true
@@ -154,21 +164,28 @@ struct NavigationStoreTests {
         #expect(!store.showingSettings)
         #expect(!store.showingLogin)
 
-        // Yield until the first task reaches dismissInAppBrowser.
-        while firstContinuation == nil {
-            await Task.yield()
+        let startDeadline = ContinuousClock.now + .seconds(2)
+        while firstContinuation == nil && ContinuousClock.now < startDeadline && !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(5))
         }
+        let pending = try #require(firstContinuation, "Expected first deep link to suspend in dismissInAppBrowser")
+        firstContinuation = nil
 
         // Second item deep link supersedes the first.
         let secondURL = try #require(URL(string: "\(bundleID)://item?id=200"))
         store.handleOpenURL(secondURL)
 
-        // Release the cancelled first task and let both tasks settle.
-        firstContinuation?.resume()
-        for _ in 0..<20 where store.detailRoot != .comments(postID: 200) {
+        // Release the cancelled first task and wait for BOTH tasks to settle.
+        pending.resume()
+        let settleDeadline = ContinuousClock.now + .seconds(2)
+        while (!firstTaskFinished || store.detailRoot != .comments(postID: 200))
+            && ContinuousClock.now < settleDeadline
+            && !Task.isCancelled
+        {
             try? await Task.sleep(for: .milliseconds(5))
         }
 
+        #expect(firstTaskFinished, "Cancelled first task should have finished running")
         #expect(store.widgetRequest == nil, "Cancelled first widget request should not overwrite second deep link")
         #expect(store.detailRoot == .comments(postID: 200))
     }

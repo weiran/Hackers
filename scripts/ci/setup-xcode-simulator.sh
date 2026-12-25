@@ -305,8 +305,13 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
   if [[ "$MODE" == "prepare-ui-tests" ]]; then
     if [[ "${CI_DISABLE_POSTERBOARD:-0}" == "1" ]]; then
       echo "Disabling PosterBoard on $DEVICE_UDID (skipping wallpaper prewarm wait)"
-      xcrun simctl spawn "$DEVICE_UDID" launchctl disable user/foreground/com.apple.PosterBoard || true
-      xcrun simctl spawn "$DEVICE_UDID" launchctl bootout user/foreground/com.apple.PosterBoard || true
+      if xcrun simctl spawn "$DEVICE_UDID" launchctl disable user/foreground/com.apple.PosterBoard && \
+         xcrun simctl spawn "$DEVICE_UDID" launchctl bootout user/foreground/com.apple.PosterBoard; then
+        echo "PosterBoard disabled on $DEVICE_UDID"
+      else
+        echo "::warning::Failed to disable PosterBoard on $DEVICE_UDID; falling back to wallpaper prewarm wait"
+        wait_for_wallpaper_prewarm "$DEVICE_UDID" "$RUNTIME_ID"
+      fi
     else
       wait_for_wallpaper_prewarm "$DEVICE_UDID" "$RUNTIME_ID"
     fi

@@ -5,6 +5,7 @@
 //  Copyright © 2025 Weiran Zhang. All rights reserved.
 //
 
+import Data
 import Shared
 import SwiftUI
 
@@ -12,7 +13,7 @@ import SwiftUI
 struct HackersApp: App {
     @Environment(\.scenePhase) private var phase
     @State private var wasBackgrounded = false
-    @State private var inbox = ReplyInbox()
+    @State private var inbox: ReplyInbox
     @State private var navigationStore: NavigationStore
     @State private var sessionService: SessionService
     @State private var toastPresenter: ToastPresenter
@@ -33,7 +34,7 @@ struct HackersApp: App {
         #endif
     }
 
-    private static var isRunningUnitTests: Bool {
+    static var isRunningUnitTests: Bool {
         #if DEBUG
         !UITestingBootstrap.isEnabled
             && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -46,6 +47,11 @@ struct HackersApp: App {
         #if DEBUG
         UITestingBootstrap.configureIfNeeded()
         #endif
+        if Self.isRunningUnitTests {
+            _inbox = State(initialValue: ReplyInbox(repository: ProfileRepository { _ in "" }, cloud: nil))
+        } else {
+            _inbox = State(initialValue: ReplyInbox())
+        }
         _navigationStore = State(initialValue: NavigationStore())
         _sessionService = State(initialValue: DependencyContainer.shared.makeSessionService())
         _toastPresenter = State(initialValue: DependencyContainer.shared.makeToastPresenter())

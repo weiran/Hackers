@@ -306,7 +306,7 @@ validate_bundle_path() {
         path="$CALLER_DIR/$path"
     fi
     if [[ "$path" != *.xcresult ]]; then
-        print_status $RED "Error: ${var_name} must end with .xcresult (got: $path)"
+        print_status $RED "Error: ${var_name} must end with .xcresult (got: $path)" >&2
         exit 2
     fi
     printf '%s' "$path"

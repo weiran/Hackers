@@ -92,7 +92,7 @@ Do not use `swift test` as the project validation command. Packages target iOS a
 
 ## UI Tests And Screenshots
 
-PR smoke tests cover feed launch, browser settings, Reader, draft reopening and thread collapse. Run them with
+UI smoke tests cover feed launch and settings, browser media autoplay blocking, sheet gestures, WebKit edge swipes, thread collapse, and comment reply/draft posting. Run them with
 
 ```bash
 ./run_ui_tests.sh smoke

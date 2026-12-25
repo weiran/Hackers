@@ -29,10 +29,15 @@ struct ReplyInboxTests {
             firstRefreshGate = nil
         }
 
-        func waitUntilRefreshHeld() async {
+        func waitUntilRefreshHeld(timeout: Duration = .seconds(2)) async -> Bool {
+            let deadline = ContinuousClock.now + timeout
             while firstRefreshGate == nil {
+                if ContinuousClock.now >= deadline || Task.isCancelled {
+                    return false
+                }
                 try? await Task.sleep(for: .milliseconds(5))
             }
+            return true
         }
 
         func fetch(_ url: URL) async throws -> String {
@@ -156,7 +161,11 @@ struct ReplyInboxTests {
         inbox.select("alice")
 
         let staleTask = Task { await inbox.refresh() }
-        await server.waitUntilRefreshHeld()
+        let held = await server.waitUntilRefreshHeld()
+        if !held {
+            staleTask.cancel()
+        }
+        #expect(held, "Expected first refresh to suspend on /threads")
 
         inbox.select("bob")
         await server.releaseHeldRefresh()

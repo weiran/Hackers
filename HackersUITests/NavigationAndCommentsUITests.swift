@@ -5,25 +5,22 @@ import XCTest
 @MainActor
 final class NavigationAndCommentsUITests: HackersUITestCase {
     func testPageHistoryEdgeSwipesInBrowser() throws {
-        // 1. Story browser: first-page edge swipe closes to feed; with history, edge swipe
-        // navigates page history before closing, and expanded comments still close.
+        // 1. Story browser: first-page collapsed edge swipe closes to feed; with history,
+        // edge swipe navigates page history before closing, and expanded comments still close.
         try launchPageHistory(route: .story(postID: screenshotPostID, presentation: .collapsedBrowser))
-        assertPageHistoryTakesEdgeSwipe(previousPage: "Back")
-        openLinkedPage()
-        assertHittable(collapsedCommentsHeader).tap()
-        assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)],
-            in: app
-        )
+        assertHasVisibleIntersection(linkedPageLink, in: app, timeout: 45)
         edgeSwipeBack()
         assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
         assertAbsent(browserView)
 
-        // First-page collapsed browser edge swipe on a fresh story closes back to feed.
-        tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8))
+        tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8))
         assertFullyContained(browserView, in: app)
         collapseCommentsByTappingTitle()
-        assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
+        assertPageHistoryTakesEdgeSwipe(previousPage: "Back")
+        openLinkedPage()
+        assertHittable(collapsedCommentsHeader).tap()
+        assertHasVisibleIntersection(expandedCommentsTitle, in: app)
+        assertHasVisibleIntersection(commentsList, in: app)
         edgeSwipeBack()
         assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
         assertAbsent(browserView)
@@ -229,14 +226,6 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         let missingChannel = page == .article ? 2 : 0
         let matches = (0 ..< side * side).count { pixels[$0 * 4 + missingChannel] < 80 && pixels[$0 * 4 + 1] > 120 }
         return Double(matches) / Double(side * side)
-    }
-
-    private func launchInAppThread() throws {
-        if #available(iOS 27.3, *) {
-            try launchSafariArticle(longThread: true)
-        } else {
-            launchApp(linkBrowserMode: .inAppBrowser)
-        }
     }
 
     private func tapNativeBack() {

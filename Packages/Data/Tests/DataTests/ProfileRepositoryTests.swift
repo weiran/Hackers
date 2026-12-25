@@ -47,7 +47,8 @@ struct ProfileRepositoryTests {
         let postsPage = try await repository.history(for: "alice", kind: .posts, sort: .recent, page: 0)
         #expect(postsPage.items.count == 1)
         #expect(postsPage.nextPage == 1)
-        if case let .post(post) = postsPage.items[0] {
+        let firstPostItem = try #require(postsPage.items.first)
+        if case let .post(post) = firstPostItem {
             #expect(post.id == 101)
             #expect(post.title == "Swift 6.4")
             #expect(post.score == 42)
@@ -58,7 +59,8 @@ struct ProfileRepositoryTests {
         let commentsPage = try await repository.history(for: "alice", kind: .comments, sort: .recent, page: 0)
         #expect(commentsPage.items.count == 1)
         #expect(commentsPage.nextPage == nil)
-        if case let .comment(id, storyID, title, _, text) = commentsPage.items[0] {
+        let firstCommentItem = try #require(commentsPage.items.first)
+        if case let .comment(id, storyID, title, _, text) = firstCommentItem {
             #expect(id == 202)
             #expect(storyID == 101)
             #expect(title == "Swift 6.4")
