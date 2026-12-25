@@ -72,6 +72,7 @@ nonisolated private struct ReplyCache: Codable {
 final class ReplyInbox {
     private let repository: ProfileRepository
     private let cloud: NSUbiquitousKeyValueStore?
+    private let now: () -> Date
     private var cache = ReplyCache()
     private var cursor: ReplyCursor?
     private var generation = 0
@@ -84,18 +85,27 @@ final class ReplyInbox {
     private(set) var emptyPages = 0
     var hasMore: Bool { cursor?.hasMore == true }
 
-    init() {
+    init(
+        repository: ProfileRepository,
+        cloud: NSUbiquitousKeyValueStore? = nil,
+        now: @escaping () -> Date = Date.init
+    ) {
+        self.repository = repository
+        self.cloud = cloud
+        self.now = now
+    }
+
+    convenience init() {
         #if DEBUG
         if UITestingBootstrap.isEnabled {
             let fixture = ReplyFixture()
-            repository = ProfileRepository { try await fixture.fetch($0) }
-            cloud = nil
+            self.init(repository: ProfileRepository { try await fixture.fetch($0) }, cloud: nil)
             return
         }
         #endif
-        repository = ProfileRepository()
-        cloud = .default
-        cloud?.synchronize()
+        let cloud = NSUbiquitousKeyValueStore.default
+        cloud.synchronize()
+        self.init(repository: ProfileRepository(), cloud: cloud)
     }
 
     func select(_ name: String?) {
@@ -137,7 +147,7 @@ final class ReplyInbox {
             cache.items[reply.id] = reply
         }
         if cache.started == nil, !batch.incomplete || !batch.replies.isEmpty {
-            cache.started = Date()
+            cache.started = now()
         }
         let previousCount = replies.count
         update()
@@ -151,7 +161,7 @@ final class ReplyInbox {
     }
 
     func markAllRead() {
-        cache.reads.through = Date()
+        cache.reads.through = now()
         cache.reads.ids.formUnion(unread)
         update(sync: true)
     }

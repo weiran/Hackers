@@ -13,12 +13,6 @@ final class CommentingUITests: HackersUITestCase {
             .firstMatch
     }
 
-    private var composerError: XCUIElement {
-        app.descendants(matching: .any)
-            .matching(identifier: AccessibilityIdentifier.Comments.composerError)
-            .firstMatch
-    }
-
     private var nextCommentButton: XCUIElement {
         app.buttons.matching(identifier: AccessibilityIdentifier.Comments.nextCommentButton).firstMatch
     }
@@ -31,19 +25,6 @@ final class CommentingUITests: HackersUITestCase {
         app.buttons
             .matching(identifier: AccessibilityIdentifier.Comments.comment(UITestFixtureReference.submittedCommentID))
             .firstMatch
-    }
-
-    private func launchComments(
-        authenticated: Bool,
-        commenting: Bool,
-        submission: UITestLaunchConfiguration.CommentSubmissionFixture = .success
-    ) {
-        launchApp(configuration: UITestLaunchConfiguration(
-            route: .comments(postID: screenshotPostID),
-            authenticated: authenticated,
-            commentingEnabled: commenting,
-            commentSubmission: submission
-        ))
     }
 
     private func openComposer(expectedPreview: String? = nil) -> XCUIElement {
@@ -119,90 +100,12 @@ final class CommentingUITests: HackersUITestCase {
             composerCollapsed.waitForExistence(timeout: 10),
             "The composer should collapse after a successful post"
         )
+        waitForNonExistence(app.keyboards.firstMatch, timeout: 5)
         let submittedRow = submittedCommentRow()
         scroll(commentsList, untilVisible: submittedRow, maxDrags: 30)
         XCTAssertTrue(
             submittedRow.waitForExistence(timeout: 10),
             "The server-confirmed comment should be inserted into the tree"
         )
-    }
-
-    func testDelayedPostingLocksControlsThenDismissesKeyboard() {
-        launchComments(authenticated: true, commenting: true, submission: .delayedSuccess)
-        openComposer().typeText("Delayed fixture draft.")
-
-        let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
-        XCTAssertTrue(post.waitForExistence(timeout: 5))
-        post.tap()
-
-        let postingDeadline = Date().addingTimeInterval(3)
-        var editorLocked = false
-        while Date() < postingDeadline {
-            if composerEditor.exists, !composerEditor.isEnabled, !post.isEnabled {
-                editorLocked = true
-                break
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-        XCTAssertTrue(editorLocked, "Posting should lock the editor and Post control")
-        assertAbsent(submittedCommentRow(), timeout: 2)
-
-        XCTAssertTrue(
-            composerCollapsed.waitForExistence(timeout: 15),
-            "The delayed success should eventually collapse the composer"
-        )
-        waitForNonExistence(app.keyboards.firstMatch, timeout: 5)
-        let submittedRow = submittedCommentRow()
-        scroll(commentsList, untilVisible: submittedRow, maxDrags: 30)
-        XCTAssertTrue(submittedRow.waitForExistence(timeout: 10))
-    }
-
-    func testOutcomeUnknownAlertCheckAgainResolvesOnce() {
-        launchComments(authenticated: true, commenting: true, submission: .outcomeUnknown)
-        openComposer().typeText("Uncertain outcome draft.")
-
-        let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
-        XCTAssertTrue(post.waitForExistence(timeout: 5))
-        post.tap()
-
-        let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 10), "An unconfirmed outcome should present the warning")
-        XCTAssertTrue(alert.buttons["Check Again"].exists)
-        XCTAssertTrue(alert.buttons["Keep Draft"].exists)
-        XCTAssertTrue(composerEditor.exists, "The draft stays in the expanded composer")
-        assertAbsent(submittedCommentRow(), timeout: 2)
-
-        alert.buttons["Check Again"].tap()
-
-        XCTAssertTrue(
-            composerCollapsed.waitForExistence(timeout: 10),
-            "A successful Check Again should insert the comment and clear the composer"
-        )
-        let submittedRow = submittedCommentRow()
-        scroll(commentsList, untilVisible: submittedRow, maxDrags: 30)
-        XCTAssertTrue(
-            submittedRow.waitForExistence(timeout: 10),
-            "The reconciled comment should be inserted exactly once"
-        )
-    }
-
-    func testFailureShowsInlineErrorAndKeepsDraft() {
-        launchComments(authenticated: true, commenting: true, submission: .failure)
-        openComposer().typeText("Draft that will fail.")
-
-        let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
-        XCTAssertTrue(post.waitForExistence(timeout: 5))
-        post.tap()
-
-        XCTAssertTrue(
-            composerError.waitForExistence(timeout: 10),
-            "A definite failure should show an inline error"
-        )
-        XCTAssertTrue(composerEditor.exists, "The composer stays expanded with the draft")
-        XCTAssertTrue(
-            (composerEditor.value as? String)?.contains("Draft that will fail.") == true,
-            "The draft text should remain in the editor after failure"
-        )
-        assertAbsent(submittedCommentRow())
     }
 }

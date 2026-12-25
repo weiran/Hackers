@@ -35,6 +35,36 @@ struct LoginViewModelTests {
         #expect(!viewModel.isAuthenticating, "Activity indicator should stop animating")
     }
 
+    @Test("Successful login updates authentication state and blank credentials are rejected")
+    func successfulLogin() async {
+        var receivedCredentials: (username: String, password: String)?
+        let viewModel = LoginViewModel(
+            isAuthenticated: false,
+            currentUsername: nil,
+            onLogin: { username, password in
+                receivedCredentials = (username, password)
+            },
+            onLogout: {}
+        )
+
+        #expect(!viewModel.isLoginEnabled)
+        #expect(await viewModel.performLogin() == false)
+
+        viewModel.username = "tester"
+        viewModel.password = "secret"
+        #expect(viewModel.isLoginEnabled)
+
+        let didSucceed = await viewModel.performLogin()
+
+        #expect(didSucceed)
+        #expect(receivedCredentials?.username == "tester")
+        #expect(receivedCredentials?.password == "secret")
+        #expect(viewModel.isAuthenticated)
+        #expect(viewModel.currentUsername == "tester")
+        #expect(!viewModel.showAlert)
+        #expect(!viewModel.isAuthenticating)
+    }
+
     @Test("Logout clears authentication state")
     func logoutClearsState() async {
         var didLogout = false

@@ -4,64 +4,6 @@ import XCTest
 
 @MainActor
 final class BrowserCommentsUITests: HackersUITestCase {
-    func testBrowserControlsAdaptToVerticalBar() throws {
-        if isIPhoneDuoSimulator {
-            XCUIDevice.shared.orientation = .landscapeRight
-        }
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .customBrowser,
-            route: .story(postID: screenshotPostID, presentation: .collapsedBrowser)
-        ))
-        assertFixtureArticleLoaded()
-        let leading = assertHittable(
-            isIPhoneDuoSimulator
-                ? app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
-                : app.buttons["Close"]
-        )
-        if isIPhoneDuoSimulator {
-            let toggle = assertHittable(app.buttons["Show Comments"])
-            let share = assertHittable(app.buttons["Share"])
-            XCTAssertGreaterThan(leading.frame.midX, app.frame.width * 0.8)
-            for control in [toggle, share] {
-                XCTAssertEqual(control.frame.midX, leading.frame.midX, accuracy: 2)
-                XCTAssertGreaterThan(control.frame.minY, leading.frame.minY)
-            }
-        } else {
-            let handle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
-            let controls = [leading, app.buttons["Reload"], app.buttons["Share"], app.buttons["Open in Safari"]]
-            for control in controls {
-                assertHittable(control)
-                XCTAssertGreaterThan(control.frame.minY, app.frame.midY)
-                XCTAssertLessThanOrEqual(control.frame.maxY, handle.frame.minY + 1)
-            }
-        }
-        assertHittable(collapsedCommentsHeader).tap()
-        assertHasVisibleIntersection(commentsList, in: app)
-    }
-
-    func testArticleCommentsToggleIsOnlyOnDuo() throws {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Requires an iPhone") }
-        XCUIDevice.shared.orientation = isIPhoneDuoSimulator ? .landscapeRight : .portrait
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .customBrowser,
-            route: .story(postID: screenshotPostID, presentation: .expandedComments)
-        ))
-        assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
-
-        if isIPhoneDuoSimulator {
-            assertHittable(app.buttons["Show Article"]).tap()
-            assertFixtureArticleLoaded()
-            assertHittable(app.buttons["Show Comments"]).tap()
-            assertHasVisibleIntersection(commentsList, in: app)
-            assertHittable(app.buttons["Show Article"])
-        } else {
-            assertAbsent(app.buttons["Show Article"].firstMatch)
-            collapseCommentsByTappingTitle()
-            assertFixtureArticleLoaded()
-            assertAbsent(app.buttons["Show Comments"].firstMatch)
-        }
-    }
-
     func testCustomBrowserExpandedCommentsBlockMediaAutoplay() throws {
         launchMediaAutoplayFixture(presentation: .expandedComments)
 

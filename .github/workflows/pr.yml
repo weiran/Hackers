@@ -59,7 +59,7 @@ jobs:
       - name: Select Xcode and compile app + UI tests
         run: scripts/ci/setup-xcode-simulator.sh --unit-tests
 
-      - name: Run unit tests
+      - name: Run unit tests (packages + HackersAppTests)
         timeout-minutes: 15
         run: |
           set -o pipefail

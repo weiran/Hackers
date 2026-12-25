@@ -48,7 +48,7 @@ For UI smoke coverage, use:
 
 * Write tests before implementation whenever adding or changing behavior; list plausible failure modes first.
 * Choose the fastest test layer that catches the regression:
-  * **Unit tests (`./run_tests.sh`, Swift Testing)** for parsing, repositories, ViewModels, routing, state machines, and concurrency.
+  * **Unit tests (`./run_tests.sh`, Swift Testing)** for package logic (`Packages/**`) and app-hosted tests (`HackersAppTests`, runnable via `./run_tests.sh App`) covering `NavigationStore`, `PostCommentsSheetPresentation`, `ReplyInbox`, `ProfileModel`, and `BrowserController`.
   * **End-to-end UI tests (`HackersUITests`)** only for real OS/UIKit integration and cohesive user journeys (`WKWebView` gestures/autoplay, `SFSafariViewController`, sheet drags, keyboard/composer, real navigation/hittability). Avoid creating a separate simulator launch for every minor tweak or duplicating logic already covered by unit tests.
 * PR CI runs `lint` + app/UI-test compilation + unit tests (no XCUITest execution on PRs). When changing UI or OS-integration code, run the matching local UI test(s) on your Mac before handing off or merging and record the command and result:
   * `App/PostCommentsSheet*` → `./run_ui_tests.sh single BrowserCommentsUITests/testBrowserSheetGesturesAndChrome` (and `testBrowserScrollPreservationAndReturnToTop` for scroll/anchor changes)

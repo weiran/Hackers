@@ -50,7 +50,7 @@ MODE="${1:-smoke}"
 
 SMOKE_TESTS=(
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
-  FeedAndSettingsUITests/testSafariReaderSettingAndPresentation
+  BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
   BrowserCommentsUITests/testBrowserSheetGesturesAndChrome
   NavigationAndCommentsUITests/testPageHistoryEdgeSwipesInBrowser
   NavigationAndCommentsUITests/testSwipeToCollapseThread
@@ -58,40 +58,24 @@ SMOKE_TESTS=(
 )
 
 SHARD1_TESTS=(
-  FeedAndSettingsUITests/testPublicProfiles
-  FeedAndSettingsUITests/testRepliesInbox
-  FeedAndSettingsUITests/testProfileVotesAndBookmarks
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
   FeedAndSettingsUITests/testWidgetRoutingAndInAppBrowserDismissal
   FeedAndSettingsUITests/testSafariReaderSettingAndPresentation
   FeedAndSettingsUITests/testSearchByKeywordAndAuthor
   FeedAndSettingsUITests/testFeedsAndTapToOpen
-  FeedAndSettingsUITests/testLoginFailureAndSuccessUseMockedAuthentication
-  BrowserCommentsUITests/testBrowserControlsAdaptToVerticalBar
-  BrowserCommentsUITests/testArticleCommentsToggleIsOnlyOnDuo
   BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
   BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
   BrowserCommentsUITests/testBrowserSheetGesturesAndChrome
-  BrowserCommentsUITests/testBrowserScrollPreservationAndReturnToTop
-  BrowserCommentsUITests/testBrowserLargeThreadBranchCollapseAndReturnToTop
 )
 
 SHARD2_TESTS=(
-  CommentVotingUITests/testUpvotingCommentShowsUpvotedStateAfterVotingCompletes
-  NavigationAndCommentsUITests/testSystemBackSwipes
+  BrowserCommentsUITests/testBrowserScrollPreservationAndReturnToTop
+  BrowserCommentsUITests/testBrowserLargeThreadBranchCollapseAndReturnToTop
   NavigationAndCommentsUITests/testPageHistoryEdgeSwipesInBrowser
   NavigationAndCommentsUITests/testPageHistorySwipesStartAtScreenEdgeInLandscape
-  NavigationAndCommentsUITests/testArticleNavigationAndScrollRestoration
-  NavigationAndCommentsUITests/testCommentsReadingNavigationAndLinks
-  NavigationAndCommentsUITests/testRememberCollapsedThreadsAcrossLaunches
   NavigationAndCommentsUITests/testSwipeToCollapseThread
   NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
-  NavigationAndCommentsUITests/testCommentsRecoverFromInterruptedPageWithoutInteraction
-  NavigationAndCommentsUITests/testEmptyThreadShowsNoCommentsAndHidesComposerWhenSignedOut
   CommentingUITests/testComposerReplyDraftAndPosting
-  CommentingUITests/testDelayedPostingLocksControlsThenDismissesKeyboard
-  CommentingUITests/testOutcomeUnknownAlertCheckAgainResolvesOnce
-  CommentingUITests/testFailureShowsInlineErrorAndKeepsDraft
 )
 
 ADAPTIVE_TESTS=(
@@ -108,6 +92,8 @@ ADAPTIVE_TESTS=(
   FoldContinuityUITests/testWideCommentsUseDetailWithoutCustomSheet
   FoldContinuityUITests/testWideBrowserSwitchesToCommentsAndPreservesPage
   FoldContinuityUITests/testWideSearchStaysInFeedHeader
+  FoldContinuityUITests/testBrowserControlsAdaptToVerticalBar
+  FoldContinuityUITests/testArticleCommentsToggleIsOnlyOnDuo
 )
 
 FULL_TESTS=(
@@ -118,7 +104,6 @@ FULL_TESTS=(
 FUNCTIONAL_TEST_SOURCES=(
   HackersUITests/HackersUITests.swift
   HackersUITests/BrowserCommentsUITests.swift
-  HackersUITests/CommentVotingUITests.swift
   HackersUITests/NavigationAndCommentsUITests.swift
   HackersUITests/CommentingUITests.swift
 )

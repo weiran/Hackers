@@ -4,40 +4,23 @@ import XCTest
 
 @MainActor
 final class NavigationAndCommentsUITests: HackersUITestCase {
-    func testSystemBackSwipes() throws {
-        launchApp(linkBrowserMode: .customBrowser)
-
-        // Back-swipe from expanded comments returns to the feed.
-        tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8))
-        assertFullyContained(browserView, in: app)
-        assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)],
-            in: app
-        )
+    func testPageHistoryEdgeSwipesInBrowser() throws {
+        // 1. Story browser: first-page collapsed edge swipe closes to feed; with history,
+        // edge swipe navigates page history before closing, and expanded comments still close.
+        try launchPageHistory(route: .story(postID: screenshotPostID, presentation: .collapsedBrowser))
+        assertHasVisibleIntersection(linkedPageLink, in: app, timeout: 45)
         edgeSwipeBack()
         assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
         assertAbsent(browserView)
 
-        // Back-swipe from collapsed browser returns to the feed.
         tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8))
         assertFullyContained(browserView, in: app)
         collapseCommentsByTappingTitle()
-        assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
-        edgeSwipeBack()
-        assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
-        assertAbsent(browserView)
-    }
-
-    func testPageHistoryEdgeSwipesInBrowser() throws {
-        // 1. Story browser: edge swipe navigates page history before closing, and expanded comments still close.
-        try launchPageHistory(route: .story(postID: screenshotPostID, presentation: .collapsedBrowser))
         assertPageHistoryTakesEdgeSwipe(previousPage: "Back")
         openLinkedPage()
         assertHittable(collapsedCommentsHeader).tap()
-        assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)],
-            in: app
-        )
+        assertHasVisibleIntersection(expandedCommentsTitle, in: app)
+        assertHasVisibleIntersection(commentsList, in: app)
         edgeSwipeBack()
         assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
         assertAbsent(browserView)
@@ -85,142 +68,6 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         edgeSwipeBack()
         assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
         assertAbsent(browserView)
-    }
-
-    func testArticleNavigationAndScrollRestoration() throws {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Requires compact iPhone navigation") }
-        XCUIDevice.shared.orientation = .portrait
-        try launchInAppThread()
-
-        let top = app.navigationBars.buttons["Top"]
-        let storyA = app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
-        let storyB = app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)]
-        assertHittable(top)
-
-        // Viewing a thread, returning to feed, and opening another story's article returns to feed cleanly.
-        tapPost(assertHittable(storyA))
-        assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)],
-            in: commentsList
-        )
-        tapNativeBack()
-        assertHittable(top)
-
-        let row = assertHittable(storyB)
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
-        if #available(iOS 27.3, *) {
-            try dismissSafariArticle()
-        } else {
-            assertFixtureArticleLoaded(text: "Cloudflare Turnstile requiring fingerprintable WebGL")
-            tapNativeBack()
-        }
-        assertHittable(top)
-        assertAbsent(commentsList)
-
-        // Scrolling a thread, opening its article, and dismissing restores the exact scroll position.
-        tapPost(assertHittable(storyB))
-        let anchor = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleRootCommentID)]
-        assertFullyContained(commentsList, in: app)
-        scroll(commentsList, untilVisible: anchor)
-        let title = "Cloudflare Turnstile requiring fingerprintable WebGL"
-        let titleButton = assertHittable(app.navigationBars.buttons[title])
-        let before = try XCTUnwrap(waitForStableFrame(of: anchor, timeout: 5) { _ in true })
-        titleButton.tap()
-        if #available(iOS 27.3, *) {
-            try dismissSafariArticle()
-        } else {
-            assertFixtureArticleLoaded(text: title)
-            tapNativeBack()
-        }
-        assertHasVisibleIntersection(anchor, in: commentsList)
-        XCTAssertNotNil(waitForStableFrame(of: anchor, timeout: 5) { abs($0.minY - before.minY) <= 4 })
-    }
-
-    func testCommentsReadingNavigationAndLinks() throws {
-        // 1. Tap comment author -> opens profile without collapsing the thread; tap body -> collapses.
-        launchApp(configuration: .init(route: .comments(postID: screenshotPostID)))
-        let row = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.secondReplyTargetCommentID)]
-        let reply = app.staticTexts["tinythinkpad"]
-        assertHasVisibleIntersection(reply, in: commentsList, timeout: 8)
-        assertHittable(app.staticTexts["lexicality"]).tap()
-        assertHittable(app.segmentedControls["profile.history"].buttons["Posts"])
-        XCTAssertTrue(app.staticTexts["lexicality"].exists)
-        edgeSwipeBack()
-        assertHasVisibleIntersection(reply, in: commentsList)
-        assertHittable(row)
-        tapAbsolutePoint(x: row.frame.midX, y: row.frame.minY + 54)
-        waitForNonExistence(reply, timeout: 3)
-        assertHasVisibleIntersection(row, in: commentsList)
-        // Collapsed root still exposes its context menu.
-        row.press(forDuration: 1)
-        assertHittable(app.buttons["Copy"].firstMatch)
-        assertHasVisibleIntersection(app.buttons["Share"].firstMatch, in: app)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
-
-        // 2. Next-comment button starts at first comment then advances.
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .customBrowser,
-            route: .story(postID: longCommentsPostID, presentation: .expandedComments)
-        ))
-        let nextCommentButton = assertHittable(app.buttons[AccessibilityIdentifier.Comments.nextCommentButton], timeout: 8)
-        let firstComment = assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)],
-            in: app
-        )
-        let secondComment = assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.secondLongRootCommentID)],
-            in: app
-        )
-        let initialFirstMinY = firstComment.frame.minY
-        nextCommentButton.tap()
-        XCTAssertNotNil(waitForStableFrame(of: firstComment, timeout: 5) { $0.minY < initialFirstMinY - 40 })
-        assertFullyContained(firstComment, in: app)
-        let initialSecondMinY = secondComment.frame.minY
-        nextCommentButton.tap()
-        XCTAssertNotNil(waitForStableFrame(of: secondComment, timeout: 5) { $0.minY < initialSecondMinY - 40 })
-
-        // 3. Plain HN URL inside Ask HN submission opens the linked discussion.
-        let postID = UITestFixtureReference.askPostID
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .inAppBrowser,
-            route: .comments(postID: postID)
-        ))
-        let body = assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(-postID)])
-        tapAbsolutePoint(x: body.frame.minX + 80, y: body.frame.minY + 54)
-        let linked = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)]
-        assertHasVisibleIntersection(linked, in: commentsList, timeout: 8)
-    }
-
-    func testRememberCollapsedThreadsAcrossLaunches() throws {
-        launchApp(configuration: .init(browserMode: .inAppBrowser), threadStorage: UUID())
-
-        let root = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleRootCommentID)]
-        let child = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleChildCommentID)]
-        func openStory() {
-            tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8))
-            let list = assertHasVisibleIntersection(commentsList, in: app)
-            scroll(list, untilVisible: root)
-            let row = assertHasVisibleIntersection(root, in: list)
-            if row.frame.maxY > list.frame.maxY - 140 {
-                _ = positionCommentForSwipe(row, in: list)
-            }
-        }
-        openStory()
-        XCTAssertTrue(child.exists)
-        root.tap()
-        waitForNonExistence(child, timeout: 3)
-        app.terminate()
-        app.launch()
-        openStory()
-        XCTAssertFalse(child.exists)
-        root.tap()
-        scroll(commentsList, untilVisible: child)
-        assertHasVisibleIntersection(child, in: commentsList)
-        app.terminate()
-        app.launch()
-        openStory()
-        scroll(commentsList, untilVisible: child)
-        assertHasVisibleIntersection(child, in: commentsList)
     }
 
     func testSwipeToCollapseThread() throws {
@@ -281,37 +128,6 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         swipeToCollapse(reply, id: UITestFixtureReference.largeDeepReplyID)
         waitForNonExistence(reply, timeout: 3)
         assertThreadAtTop(root, in: list)
-    }
-
-    func testCommentsRecoverFromInterruptedPageWithoutInteraction() throws {
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .inAppBrowser,
-            failFirstCommentLoad: true
-        ))
-        tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]))
-
-        let secondPage = app.staticTexts["lexicality"].firstMatch
-        XCTAssertTrue(secondPage.waitForExistence(timeout: 8), "The second page should appear without tapping Retry.")
-        assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)],
-            in: commentsList
-        )
-        assertHasVisibleIntersection(secondPage, in: commentsList)
-        assertAbsent(app.buttons["Retry"])
-        assertAbsent(app.staticTexts["No comments yet"].firstMatch)
-    }
-
-    func testEmptyThreadShowsNoCommentsAndHidesComposerWhenSignedOut() throws {
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .inAppBrowser,
-            route: .comments(postID: UITestFixtureReference.jobPostID),
-            authenticated: false,
-            commentingEnabled: true
-        ))
-
-        assertHasVisibleIntersection(app.staticTexts["No comments yet"].firstMatch, in: commentsList)
-        assertAbsent(app.buttons["Retry"])
-        assertAbsent(app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerCollapsed).firstMatch)
     }
 
     // MARK: - Helpers
@@ -410,14 +226,6 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         let missingChannel = page == .article ? 2 : 0
         let matches = (0 ..< side * side).count { pixels[$0 * 4 + missingChannel] < 80 && pixels[$0 * 4 + 1] > 120 }
         return Double(matches) / Double(side * side)
-    }
-
-    private func launchInAppThread() throws {
-        if #available(iOS 27.3, *) {
-            try launchSafariArticle(longThread: true)
-        } else {
-            launchApp(linkBrowserMode: .inAppBrowser)
-        }
     }
 
     private func tapNativeBack() {

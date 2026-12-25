@@ -36,12 +36,14 @@ struct PostRepositoryTests {
         private var postResponses: [PendingResponse] = []
         var getCallCount = 0
         var postCallCount = 0
+        var requestedGetURLs: [URL] = []
         var lastGetURL: URL?
         var lastPostURL: URL?
         var lastPostBody: String?
 
         func getResponse(url: URL) async throws -> NetworkResponse {
             getCallCount += 1
+            requestedGetURLs.append(url)
             lastGetURL = url
             if !getResponses.isEmpty {
                 let response = getResponses.removeFirst()
@@ -622,6 +624,33 @@ struct PostRepositoryTests {
         #expect(mockNetworkManager.getCallCount == 2, "Should fetch both comment pages")
         #expect(comments.count == 4, "Should merge comments across pages")
         #expect(comments.map(\.id) == [601, 602, 603, 604])
+    }
+
+    @Test("Interrupted second comment page retries only page 2 and merges without error")
+    func getCommentsRetriesInterruptedSecondPage() async throws {
+        let storyID = 556
+        mockNetworkManager.enqueueGetResponse(
+            createMockSinglePostWithCommentsHTML(
+                storyID: storyID, commentIDs: [611, 612], morelink: true
+            )
+        )
+        mockNetworkManager.enqueueGetError(URLError(.networkConnectionLost))
+        mockNetworkManager.enqueueGetResponse(
+            createMockCommentsPageHTML(storyID: storyID, commentIDs: [613, 614], morelink: false)
+        )
+
+        let post = try await postRepository.getPost(id: storyID)
+        let comments = try #require(post.comments)
+
+        #expect(
+            mockNetworkManager.requestedGetURLs.map(\.absoluteString) == [
+                "https://news.ycombinator.com/item?id=556",
+                "https://news.ycombinator.com/item?id=556&p=2",
+                "https://news.ycombinator.com/item?id=556&p=2"
+            ],
+            "Should fetch page 1 once and retry only the interrupted page 2"
+        )
+        #expect(comments.map(\.id) == [611, 612, 613, 614])
     }
 
     @Test("Does not fetch additional pages when there is no morelink")

@@ -260,18 +260,32 @@ if [[ -z "$DEVICE_UDID" ]]; then
 fi
 
 # Keep the compiler and a cold simulator from competing for runner memory.
-if [[ "$MODE" == "prepare-ui-tests" || "$MODE" == "unit-tests" ]]; then
+if [[ "$MODE" == "prepare-ui-tests" ]]; then
   mkdir -p artifacts/logs
   build_dir="${RUNNER_TEMP:-$PWD/artifacts}/HackersUITests"
-  # Compiles the app, Action Extension, Widgets, and HackersUITests in one pass.
+  # Only functional UI results are consumed here. Leave module coverage unchanged.
   xcodebuild build-for-testing -enableCodeCoverage NO -derivedDataPath "$build_dir" -project Hackers.xcodeproj -scheme Hackers \
     -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
     -onlyUsePackageVersionsFromResolvedFile \
     -only-testing:HackersUITests 2>&1 | tee artifacts/logs/build-ui-tests.log
+elif [[ "$MODE" == "unit-tests" ]]; then
+  mkdir -p artifacts/logs
+  build_dir="${RUNNER_TEMP:-$PWD/artifacts}/HackersAppTests"
+  # Compiles Hackers.app, Action Extension, Widgets, HackersAppTests, and HackersUITests in one pass.
+  xcodebuild build-for-testing -enableCodeCoverage NO -derivedDataPath "$build_dir" -project Hackers.xcodeproj -scheme Hackers \
+    -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+    -onlyUsePackageVersionsFromResolvedFile 2>&1 | tee artifacts/logs/build-app-tests.log
 fi
 
 if [[ "$MODE" == "unit-tests" ]]; then
   if [[ -n "${GITHUB_ENV:-}" ]]; then
+    plans=("$build_dir"/Build/Products/Hackers_*iphonesimulator*.xctestrun)
+    if [[ ${#plans[@]} -ne 1 || ! -f "${plans[0]}" ]]; then
+      echo "Expected one simulator test plan in $build_dir/Build/Products" >&2
+      ls -la "$build_dir/Build/Products" >&2 || true
+      exit 1
+    fi
+    echo "CI_APP_TEST_PLAN=${plans[0]}" >> "$GITHUB_ENV"
     echo "CI_DEVICE_UDID=$DEVICE_UDID" >> "$GITHUB_ENV"
     echo "CI_RUNTIME_ID=$RUNTIME_ID" >> "$GITHUB_ENV"
     echo "CI_DESTINATION=platform=iOS Simulator,id=$DEVICE_UDID" >> "$GITHUB_ENV"
@@ -289,7 +303,18 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
   run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
 
   if [[ "$MODE" == "prepare-ui-tests" ]]; then
-    wait_for_wallpaper_prewarm "$DEVICE_UDID" "$RUNTIME_ID"
+    if [[ "${CI_DISABLE_POSTERBOARD:-0}" == "1" ]]; then
+      echo "Disabling PosterBoard on $DEVICE_UDID (skipping wallpaper prewarm wait)"
+      if xcrun simctl spawn "$DEVICE_UDID" launchctl disable user/foreground/com.apple.PosterBoard && \
+         xcrun simctl spawn "$DEVICE_UDID" launchctl bootout user/foreground/com.apple.PosterBoard; then
+        echo "PosterBoard disabled on $DEVICE_UDID"
+      else
+        echo "::warning::Failed to disable PosterBoard on $DEVICE_UDID; falling back to wallpaper prewarm wait"
+        wait_for_wallpaper_prewarm "$DEVICE_UDID" "$RUNTIME_ID"
+      fi
+    else
+      wait_for_wallpaper_prewarm "$DEVICE_UDID" "$RUNTIME_ID"
+    fi
   fi
 } 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
 
