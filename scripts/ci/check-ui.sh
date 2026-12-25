@@ -6,39 +6,40 @@ case "${1:-}" in
   single) cases=("${SINGLE_TEST:?Expected ClassName/testMethod}") ;;
   comments)
     cases=(
-      CommentingUITests/testReplyShowsTargetUsernameAndFocusedEditor
-      CommentingUITests/testDraftPersistsAcrossCollapseAndReopen
-      FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
-      CommentingUITests/testCustomBrowserComposerRemainsAboveKeyboard
+      CommentingUITests/testComposerReplyDraftAndPosting
       CommentingUITests/testDelayedPostingLocksControlsThenDismissesKeyboard
+      CommentingUITests/testOutcomeUnknownAlertCheckAgainResolvesOnce
+      CommentVotingUITests/testUpvotingCommentShowsUpvotedStateAfterVotingCompletes
     ) ;;
   swipes)
     cases=(
-      NavigationAndCommentsUITests/testSwipingCommentRowCollapsesThread
+      NavigationAndCommentsUITests/testSwipeToCollapseThread
       NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
-      NavigationAndCommentsUITests/testSwipingNearEndAlignsCollapsedThread
-      BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
+      NavigationAndCommentsUITests/testPageHistoryEdgeSwipesInBrowser
+      NavigationAndCommentsUITests/testPageHistorySwipesStartAtScreenEdgeInLandscape
     ) ;;
   navigation)
     cases=(
-      NavigationAndCommentsUITests/testArticleBackRestoresScrolledComments
-      NavigationAndCommentsUITests/testFeedArticleBackReturnsToTopAfterViewingAnotherThread
-      NavigationAndCommentsUITests/testLaunchesDirectCollapsedStoryRoute
-      BrowserCommentsUITests/testCustomBrowserExpandedCommentPreservesScrollPosition
+      NavigationAndCommentsUITests/testSystemBackSwipes
+      NavigationAndCommentsUITests/testArticleNavigationAndScrollRestoration
+      NavigationAndCommentsUITests/testCommentsReadingNavigationAndLinks
+      NavigationAndCommentsUITests/testRememberCollapsedThreadsAcrossLaunches
     ) ;;
   browser)
     cases=(
-      BrowserCommentsUITests/testCustomBrowserCommentsSheetCollapsedPreview
-      BrowserCommentsUITests/testCustomBrowserTitlePillTapCollapsesExpandedComments
+      BrowserCommentsUITests/testBrowserSheetGesturesAndChrome
+      BrowserCommentsUITests/testBrowserScrollPreservationAndReturnToTop
       BrowserCommentsUITests/testBrowserControlsAdaptToVerticalBar
+      BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
       BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
     ) ;;
   feed)
     cases=(
-      FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
-      FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
+      FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
+      FeedAndSettingsUITests/testSafariReaderSettingAndPresentation
       FeedAndSettingsUITests/testLoginFailureAndSuccessUseMockedAuthentication
-      CommentingUITests/testPostingFlowWithSuccessFixture
+      FeedAndSettingsUITests/testRepliesInbox
+      FeedAndSettingsUITests/testWidgetRoutingAndInAppBrowserDismissal
     ) ;;
   *) echo "Unknown focused UI group: ${1:-}" >&2; exit 2 ;;
 esac

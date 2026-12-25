@@ -1,98 +1,96 @@
 #!/bin/bash
 set -euo pipefail
 
-if [[ -n "${DESTINATION:-}" ]]; then
-  TEST_DESTINATION="$DESTINATION"
-elif [[ -n "${CI_DEVICE_UDID:-}" ]]; then
-  TEST_DESTINATION="platform=iOS Simulator,id=$CI_DEVICE_UDID"
-elif [[ -n "${CI_DESTINATION:-}" ]]; then
-  TEST_DESTINATION="$CI_DESTINATION"
-else
-  TEST_DESTINATION="platform=iOS Simulator,name=iPhone 17 Pro"
-fi
+resolve_default_destination() {
+  if [[ -n "${DESTINATION:-}" ]]; then
+    printf '%s' "$DESTINATION"
+    return
+  fi
+  if [[ -n "${CI_DEVICE_UDID:-}" ]]; then
+    printf 'platform=iOS Simulator,id=%s' "$CI_DEVICE_UDID"
+    return
+  fi
+  if [[ -n "${CI_DESTINATION:-}" ]]; then
+    printf '%s' "$CI_DESTINATION"
+    return
+  fi
+  local detected=""
+  if command -v xcrun >/dev/null 2>&1; then
+    detected="$(xcrun simctl list devices available -j 2>/dev/null | /usr/bin/python3 -c '
+import json, re, sys
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+candidates = []
+for runtime, devices in data.get("devices", {}).items():
+    if "iOS" not in runtime:
+        continue
+    ver = tuple(int(n) for n in re.findall(r"\d+", runtime))
+    for d in devices:
+        if not d.get("isAvailable", True):
+            continue
+        name = d.get("name", "")
+        m = re.fullmatch(r"iPhone (\d+) Pro", name)
+        if m:
+            candidates.append((ver, int(m.group(1)), name))
+if candidates:
+    candidates.sort()
+    print(candidates[-1][2])
+' 2>/dev/null || true)"
+  fi
+  printf 'platform=iOS Simulator,name=%s' "${detected:-iPhone 17 Pro}"
+}
+
+TEST_DESTINATION="$(resolve_default_destination)"
 MODE="${1:-smoke}"
 
 SMOKE_TESTS=(
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
-  FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
-  FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
-  FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
-  NavigationAndCommentsUITests/testSwipingCommentRowCollapsesThread
-  NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
-  NavigationAndCommentsUITests/testSwipingNearEndAlignsCollapsedThread
-  CommentingUITests/testDraftPersistsAcrossCollapseAndReopen
+  FeedAndSettingsUITests/testSafariReaderSettingAndPresentation
+  BrowserCommentsUITests/testBrowserSheetGesturesAndChrome
+  NavigationAndCommentsUITests/testPageHistoryEdgeSwipesInBrowser
+  NavigationAndCommentsUITests/testSwipeToCollapseThread
+  CommentingUITests/testComposerReplyDraftAndPosting
 )
 
-FULL_TESTS=(
+SHARD1_TESTS=(
   FeedAndSettingsUITests/testPublicProfiles
   FeedAndSettingsUITests/testRepliesInbox
-  FeedAndSettingsUITests/testReplyRefreshesCachedThread
   FeedAndSettingsUITests/testProfileVotesAndBookmarks
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
-  FeedAndSettingsUITests/testWhatsNewFromSettings
-  FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
-  FeedAndSettingsUITests/testWidgetOpensInSelectedBrowser
-  FeedAndSettingsUITests/testWidgetReplacesOpenInAppBrowser
-  FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
-  FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
-  FeedAndSettingsUITests/testSearchUsesMockedAlgoliaResults
-  FeedAndSettingsUITests/testSearchByAuthor
-  FeedAndSettingsUITests/testCategoryMenuUsesMockedFeeds
-  FeedAndSettingsUITests/testTapToOpen
-  FeedAndSettingsUITests/testArticlePreferenceAcrossStoryLists
-  FeedAndSettingsUITests/testBookmarkedTextPostThumbnailOpensDiscussion
+  FeedAndSettingsUITests/testWidgetRoutingAndInAppBrowserDismissal
+  FeedAndSettingsUITests/testSafariReaderSettingAndPresentation
+  FeedAndSettingsUITests/testSearchByKeywordAndAuthor
+  FeedAndSettingsUITests/testFeedsAndTapToOpen
   FeedAndSettingsUITests/testLoginFailureAndSuccessUseMockedAuthentication
   BrowserCommentsUITests/testBrowserControlsAdaptToVerticalBar
   BrowserCommentsUITests/testArticleCommentsToggleIsOnlyOnDuo
   BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
   BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
-  BrowserCommentsUITests/testCustomBrowserCommentsSheetCollapsedPreview
-  BrowserCommentsUITests/testCustomBrowserExpandedCommentsChrome
-  BrowserCommentsUITests/testCustomBrowserTitlePillTapCollapsesExpandedComments
-  BrowserCommentsUITests/testCustomBrowserTitlePillDragCollapsesExpandedComments
-  BrowserCommentsUITests/testCustomBrowserTopChromeDragCollapsesExpandedComments
-  BrowserCommentsUITests/testCustomBrowserSheetContentDragCollapsesExpandedComments
-  BrowserCommentsUITests/testCustomBrowserCollapsedHandleDragExpandsComments
-  BrowserCommentsUITests/testCustomBrowserPreservesCommentScrollPositionAcrossCollapse
-  BrowserCommentsUITests/testCustomBrowserCommentsReturnToTopAfterLongScroll
-  BrowserCommentsUITests/testCustomBrowserLargeCommentListReturnsToTopAfterLongScroll
-  BrowserCommentsUITests/testCustomBrowserLargeCommentBranchCollapsesAndExpands
-  BrowserCommentsUITests/testCustomBrowserExpandedCommentPreservesScrollPosition
+  BrowserCommentsUITests/testBrowserSheetGesturesAndChrome
+  BrowserCommentsUITests/testBrowserScrollPreservationAndReturnToTop
+)
+
+SHARD2_TESTS=(
   CommentVotingUITests/testUpvotingCommentShowsUpvotedStateAfterVotingCompletes
-  NavigationAndCommentsUITests/testSystemBackSwipeFromCustomBrowserCollapsedComments
-  NavigationAndCommentsUITests/testSystemBackSwipeFromCustomBrowserExpandedComments
-  NavigationAndCommentsUITests/testPageHistoryTakesEdgeSwipeBeforeStoryBrowserCloses
-  NavigationAndCommentsUITests/testPageHistoryTakesEdgeSwipeBeforePushedBrowserCloses
+  NavigationAndCommentsUITests/testSystemBackSwipes
+  NavigationAndCommentsUITests/testPageHistoryEdgeSwipesInBrowser
   NavigationAndCommentsUITests/testPageHistorySwipesStartAtScreenEdgeInLandscape
-  NavigationAndCommentsUITests/testEdgeSwipeClosesExpandedCommentsDespitePageHistory
-  NavigationAndCommentsUITests/testClosingBrowserWithPageHistoryKeepsSystemBackSwipe
-  NavigationAndCommentsUITests/testSystemBackSwipeFromComments
-  NavigationAndCommentsUITests/testFeedArticleBackReturnsToTopAfterViewingAnotherThread
-  NavigationAndCommentsUITests/testArticleBackRestoresScrolledComments
-  NavigationAndCommentsUITests/testOpenCommentsFromFeed
-  NavigationAndCommentsUITests/testTapCommentAuthorOpensProfileWithoutCollapsingThread
-  NavigationAndCommentsUITests/testCommentsRecoverFromInterruptedPageWithoutInteraction
-  NavigationAndCommentsUITests/testSuccessfulEmptyThreadShowsNoComments
-  NavigationAndCommentsUITests/testLaunchesDirectCommentsRoute
-  NavigationAndCommentsUITests/testLaunchesDirectCollapsedStoryRoute
-  NavigationAndCommentsUITests/testLaunchesDirectExpandedStoryRoute
-  NavigationAndCommentsUITests/testNextCommentButtonStartsAtFirstCommentThenAdvances
-  NavigationAndCommentsUITests/testCollapsingCommentKeepsRootContextAvailable
+  NavigationAndCommentsUITests/testArticleNavigationAndScrollRestoration
+  NavigationAndCommentsUITests/testCommentsReadingNavigationAndLinks
   NavigationAndCommentsUITests/testRememberCollapsedThreadsAcrossLaunches
-  NavigationAndCommentsUITests/testSwipingCommentRowCollapsesThread
+  NavigationAndCommentsUITests/testSwipeToCollapseThread
   NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
-  NavigationAndCommentsUITests/testSwipingNearEndAlignsCollapsedThread
-  NavigationAndCommentsUITests/testPlainURLInSubmissionOpensLinkedDiscussion
-  CommentingUITests/testCommentingHiddenWhenFeatureDisabledAndAuthenticated
-  CommentingUITests/testCommentingHiddenWhenEnabledAndLoggedOut
-  CommentingUITests/testPostingFlowWithSuccessFixture
-  CommentingUITests/testPostingFailureKeepsDraft
-  CommentingUITests/testDraftPersistsAcrossCollapseAndReopen
-  CommentingUITests/testReplyShowsTargetUsernameAndFocusedEditor
-  CommentingUITests/testDirtyReplySwitchPreservesDraftWithoutConfirmation
+  NavigationAndCommentsUITests/testCommentsRecoverFromInterruptedPageWithoutInteraction
+  CommentingUITests/testComposerReplyDraftAndPosting
   CommentingUITests/testDelayedPostingLocksControlsThenDismissesKeyboard
   CommentingUITests/testOutcomeUnknownAlertCheckAgainResolvesOnce
-  CommentingUITests/testCustomBrowserComposerRemainsAboveKeyboard
+)
+
+FULL_TESTS=(
+  "${SHARD1_TESTS[@]}"
+  "${SHARD2_TESTS[@]}"
 )
 
 FUNCTIONAL_TEST_SOURCES=(
@@ -107,6 +105,12 @@ case "$MODE" in
   smoke)
     SELECTED_TESTS=("${SMOKE_TESTS[@]}")
     ;;
+  shard1)
+    SELECTED_TESTS=("${SHARD1_TESTS[@]}")
+    ;;
+  shard2)
+    SELECTED_TESTS=("${SHARD2_TESTS[@]}")
+    ;;
   single)
     if [[ $# -ne 2 ]]; then
       echo "Usage: $0 single ClassName/testMethod" >&2
@@ -119,7 +123,7 @@ case "$MODE" in
     SELECTED_TESTS=("${FULL_TESTS[@]}")
     ;;
   *)
-    echo "Unknown UI test mode: $MODE (expected smoke, full or single)" >&2
+    echo "Unknown UI test mode: $MODE (expected smoke, full, shard1, shard2, or single)" >&2
     exit 2
     ;;
 esac
@@ -173,15 +177,20 @@ done
 if [[ "$MODE" == "single" ]]; then
   RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/${2//\//-}.xcresult}"
 else
-  RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/Hackers-UITests.xcresult}"
+  RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/Hackers-UITests-${MODE}.xcresult}"
 fi
 rm -rf "$RESULT_BUNDLE_PATH"
 mkdir -p "$(dirname "$RESULT_BUNDLE_PATH")"
 
-if [[ -n "${CI_UI_TEST_PLAN:-}" ]]; then
-  COMMAND=(xcodebuild test-without-building -xctestrun "$CI_UI_TEST_PLAN")
+XCTESTRUN_PATH="${CI_TEST_PLAN:-${CI_UI_TEST_PLAN:-}}"
+if [[ -n "$XCTESTRUN_PATH" ]]; then
+  COMMAND=(xcodebuild test-without-building -xctestrun "$XCTESTRUN_PATH")
 else
   COMMAND=(xcodebuild test -project Hackers.xcodeproj -scheme Hackers)
+  if [[ -z "${GITHUB_ACTIONS:-}" ]]; then
+    SPM_CACHE="${HACKERS_SPM_CACHE:-$HOME/Library/Caches/Hackers/SourcePackages}"
+    COMMAND+=(-clonedSourcePackagesDirPath "$SPM_CACHE")
+  fi
 fi
 COMMAND+=(
   -destination "$TEST_DESTINATION"
@@ -192,11 +201,15 @@ COMMAND+=(
   -resultBundlePath "$RESULT_BUNDLE_PATH"
 )
 
+if [[ "${UI_TEST_RETRY:-0}" == "1" ]]; then
+  COMMAND+=(-retry-tests-on-failure -test-iterations 2)
+fi
+
 COMMAND+=("${TEST_SELECTION[@]}")
 
 {
   xcodebuild -version
-  echo "Mode: $MODE. Functional fixtures with per-test overrides. Safari uses loopback."
+  echo "Mode: $MODE. Destination: $TEST_DESTINATION. Retry: ${UI_TEST_RETRY:-0}."
   git rev-parse HEAD
   printf '%q ' "${COMMAND[@]}"
   printf '\n'
@@ -228,6 +241,14 @@ def visit(node):
 visit(root)
 identifiers = [test.get("nodeIdentifier", test["name"]) for test in cases]
 failures = [test["name"] for test in cases if test.get("result") != "Passed"]
+flaky = [
+    test.get("nodeIdentifier", test["name"])
+    for test in cases
+    if test.get("result") == "Passed"
+    and any(child.get("result") == "Failed" for child in test.get("children", []))
+]
+for name in flaky:
+    print(f"::warning::Flaky UI test passed on retry: {name}")
 if failures:
     raise SystemExit("UI test result bundle contains non-passing cases: {}".format(", ".join(failures)))
 

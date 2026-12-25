@@ -765,4 +765,101 @@ extension FeedViewModelTests {
         #expect(viewModel.posts.first?.isBookmarked == false)
         #expect(viewModel.searchResults.first?.isBookmarked == false)
     }
+
+    @MainActor
+    @Test("Tap-to-Open opens articles only for external URLs and routes discussions directly")
+    func openPostRoutesAccordingToBrowserPreferenceAndURL() {
+        let settings = StubSettingsUseCase(showThumbnails: true)
+        settings.tapToOpen = .article
+        settings.linkBrowserMode = .customBrowser
+        let readUseCase = StubReadStatusUseCase()
+        let viewModel = FeedViewModel(
+            postUseCase: StubPostUseCase(),
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settings,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readUseCase),
+            searchUseCase: StubSearchUseCase()
+        )
+        let externalPost = SampleData.post(id: 10)
+        let textPost = Post(
+            id: 11,
+            url: URL(string: "https://news.ycombinator.com/item?id=11")!,
+            title: "Ask HN: Testing",
+            age: "1h",
+            commentsCount: 5,
+            by: "author",
+            score: 12,
+            postType: .ask,
+            upvoted: false
+        )
+
+        #expect(viewModel.opensArticle(for: externalPost) == true)
+        #expect(viewModel.opensArticle(for: textPost) == false)
+
+        let navigation = RecordingNavigationStore()
+        viewModel.openPost(textPost, presentation: .collapsedBrowser, in: navigation, isSidebar: false)
+        #expect(navigation.shownPosts.map(\.id) == [11])
+        #expect(navigation.shownLinks.isEmpty)
+
+        viewModel.openPost(externalPost, presentation: .collapsedBrowser, in: navigation, isSidebar: false)
+        #expect(navigation.shownLinks.count == 1)
+        #expect(navigation.shownLinks.first?.post.id == 10)
+        #expect(navigation.shownLinks.first?.presentation == .collapsedBrowser)
+
+        // In sidebar mode with custom browser, expandedComments opens comments directly.
+        viewModel.openPost(externalPost, presentation: .expandedComments, in: navigation, isSidebar: true)
+        #expect(navigation.shownPosts.map(\.id) == [11, 10])
+
+        // In-App Browser routes external article links through primary context when accepted.
+        settings.linkBrowserMode = .inAppBrowser
+        navigation.primaryContextHandlesURLs = true
+        viewModel.openPost(externalPost, presentation: .collapsedBrowser, in: navigation, isSidebar: true)
+        #expect(navigation.openedPrimaryURLs == [externalPost.url])
+    }
+}
+
+@MainActor
+private final class RecordingNavigationStore: NavigationStoreProtocol {
+    var selectedPost: Post?
+    var selectedPostId: Int?
+    var selectedPostType: PostType = .news
+    var showingLogin = false
+    var showingSettings = false
+    var shownPosts: [Post] = []
+    var shownLinks: [(post: Post, presentation: PostLinkPresentation)] = []
+    var openedPrimaryURLs: [URL] = []
+    var primaryContextHandlesURLs = false
+
+    func showPost(_ post: Post) {
+        selectedPost = post
+        selectedPostId = post.id
+        shownPosts.append(post)
+    }
+
+    func showPost(withId id: Int) {
+        selectedPostId = id
+    }
+
+    func showPostLink(_ post: Post, presentation: PostLinkPresentation) {
+        selectedPost = post
+        selectedPostId = post.id
+        shownLinks.append((post, presentation))
+    }
+
+    func showLogin() { showingLogin = true }
+    func showSettings() { showingSettings = true }
+    func selectPostType(_ type: PostType) { selectedPostType = type }
+    func clearSelection() { selectedPost = nil; selectedPostId = nil }
+    func showInbox(_: String) {}
+    func showProfile(_: String, fromFeed _: Bool) {}
+    func openURLInPrimaryContext(_ url: URL, pushOntoDetailStack _: Bool) -> Bool {
+        if primaryContextHandlesURLs {
+            openedPrimaryURLs.append(url)
+            return true
+        }
+        return false
+    }
+    func commentScrollAnchor(for _: Int) -> Int? { nil }
+    func setCommentScrollAnchor(_: Int?, for _: Int) {}
 }
