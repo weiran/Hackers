@@ -46,6 +46,11 @@ public struct WhatsNewData: Sendable {
                     systemImage: "hand.tap"
                 ),
                 WhatsNewItem(
+                    title: "Browser gestures",
+                    subtitle: "In Embedded Browser, swipe from the left edge to go back or the right to go forward.",
+                    systemImage: "arrow.left.arrow.right"
+                ),
+                WhatsNewItem(
                     title: "Reading discussions",
                     subtitle: "Threads stay collapsed when you return. See story ages and follow links in text posts.",
                     systemImage: "text.bubble"

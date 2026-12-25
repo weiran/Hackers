@@ -115,6 +115,27 @@ final class FoldContinuityUITests: HackersUITestCase {
         )
     }
 
+    func testBrowserHistorySurvivesSizeClassChanges() throws {
+        try launchServedArticle(configuration: .init(
+            browserMode: .customBrowser,
+            route: .story(postID: screenshotPostID, presentation: .collapsedBrowser),
+            articleSource: .live
+        ))
+        let link = app.webViews.links["Open linked page"].firstMatch
+        assertHittable(link, timeout: 15).tap()
+        let back = app.webViews.links["Return to article"].firstMatch
+        assertHittable(back, timeout: 15)
+        requestHorizontalSizeClass(regular: true)
+        assertAbsent(commentsSheetHandle)
+        assertHasVisibleIntersection(back, in: app)
+        attachScreenshot("Linked page at regular width")
+        requestHorizontalSizeClass(regular: false)
+        assertHasVisibleIntersection(commentsSheetHandle, in: app)
+        assertHittable(back).tap()
+        assertHasVisibleIntersection(link, in: app, timeout: 15)
+        attachScreenshot("Back to the article at compact width")
+    }
+
     func testBrowserFormStateSurvivesSizeClassChanges() throws {
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,

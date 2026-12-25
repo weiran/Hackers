@@ -196,6 +196,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let scrollView = app.scrollViews.firstMatch
         assertHasVisibleIntersection(app.staticTexts["Public profiles"], in: scrollView)
         attachScreenshot("Whats New 5.7")
+        let gestures = app.staticTexts["Browser gestures"]
+        scroll(scrollView, untilVisible: gestures)
+        assertHasVisibleIntersection(gestures, in: scrollView)
         let last = app.staticTexts["Reading discussions"]
         scroll(scrollView, untilVisible: last)
         assertHasVisibleIntersection(last, in: scrollView)
@@ -660,6 +663,15 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 extension HackersUITestCase {
     // Safari runs outside the app and cannot use its in-process WebKit fixtures.
     func launchSafariArticle(route: UITestLaunchConfiguration.Route = .feed, longThread: Bool = false, reader: Bool = false) throws {
+        try launchServedArticle(
+            configuration: UITestLaunchConfiguration(browserMode: .inAppBrowser, route: route, safariReaderMode: reader),
+            longThread: longThread
+        )
+    }
+
+    /// Serves linked pages over loopback, because in-process HTML fixtures have no page history.
+    /// Each has its own background color so a screenshot shows which one is visible.
+    func launchServedArticle(configuration: UITestLaunchConfiguration, longThread: Bool = false) throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let server = try NWListener(using: parameters)
@@ -671,16 +683,26 @@ extension HackersUITestCase {
         let html = """
         <!doctype html><html lang="en"><head><title>Swift 6.2 Released</title>
         <meta name="viewport" content="width=device-width, initial-scale=1"></head>
-        <body><nav><button>Fixture site menu</button></nav><article><h1>Swift 6.2 Released</h1>
+        <body style="background:#fc0"><nav><button>Fixture site menu</button></nav><article><h1>Swift 6.2 Released</h1>
+        <p><a href="/linked">Open linked page</a></p>
         \(String(repeating: paragraph, count: 20))</article></body></html>
         """
-        let headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\n"
-        let response = Data((headers + "Cache-Control: no-store\r\nConnection: close\r\n\r\n" + html).utf8)
+        let linkedHTML = """
+        <!doctype html><html lang="en"><head><title>Linked page</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body style="background:#0cf"><h1>Linked page content</h1><p><a href="javascript:history.back()">Return to article</a></p>
+        \(String(repeating: paragraph, count: 20))</body></html>
+        """
+        let responses = [html, linkedHTML].map { page in
+            let headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(page.utf8.count)\r\n"
+            return Data((headers + "Cache-Control: no-store\r\nConnection: close\r\n\r\n" + page).utf8)
+        }
         server.newConnectionHandler = { [safariArticleSent] connection in
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: "GET /article ".utf8.count, maximumLength: 16384) { data, _, _, error in
                 guard let data, error == nil else { return connection.cancel() }
                 let isArticle = data.starts(with: "GET /article ".utf8)
+                let response = responses[data.starts(with: "GET /linked ".utf8) ? 1 : 0]
                 connection.send(content: response, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { error in
                     if let error {
                         print("Safari fixture send failed: \(error)")
@@ -695,11 +717,7 @@ extension HackersUITestCase {
         wait(for: [ready], timeout: 5)
         addTeardownBlock { server.cancel() }
         let port = try XCTUnwrap(server.port)
-        launchApp(
-            configuration: UITestLaunchConfiguration(browserMode: .inAppBrowser, route: route, safariReaderMode: reader),
-            safariPort: port.rawValue,
-            longThread: longThread
-        )
+        launchApp(configuration: configuration, safariPort: port.rawValue, longThread: longThread)
     }
 
     func dismissSafariArticle(reader: Bool = false, afterLoading: () -> Void = {}) throws {
