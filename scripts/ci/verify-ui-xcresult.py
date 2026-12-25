@@ -35,21 +35,30 @@ def has_failed_attempt(node: object) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 3:
-        raise SystemExit("Usage: verify-ui-xcresult.py <mode> <expected_id> [...]")
+    args = argv[1:]
+    allow_skipped = False
+    if args and args[0] == "--allow-skipped":
+        allow_skipped = True
+        args = args[1:]
 
-    mode = argv[1]
-    expected = argv[2:]
+    if len(args) < 2:
+        raise SystemExit("Usage: verify-ui-xcresult.py [--allow-skipped] <mode> <expected_id> [...]")
+
+    mode = args[0]
+    expected = args[1:]
     root = json.load(sys.stdin)
     cases: list[dict] = []
     collect_test_cases(root, cases)
 
     identifiers = [test.get("nodeIdentifier", test["name"]) for test in cases]
+    allowed_results = {"Passed", "Skipped"} if allow_skipped else {"Passed"}
     failures = [
         f"{test.get('nodeIdentifier', test['name'])} ({test.get('result', 'Unknown')})"
         for test in cases
-        if test.get("result") != "Passed"
+        if test.get("result") not in allowed_results
     ]
+    passed_count = sum(1 for test in cases if test.get("result") == "Passed")
+    skipped_count = sum(1 for test in cases if test.get("result") == "Skipped")
     flaky = [
         test.get("nodeIdentifier", test["name"])
         for test in cases
@@ -65,6 +74,8 @@ def main(argv: list[str]) -> int:
                 ", ".join(failures)
             )
         )
+    if allow_skipped and passed_count == 0:
+        raise SystemExit(f"{mode.capitalize()} result had 0 passing cases (all {skipped_count} skipped)")
 
     if len(identifiers) != len(set(identifiers)):
         raise SystemExit(
@@ -80,6 +91,8 @@ def main(argv: list[str]) -> int:
 
     if mode == "single":
         print(f"Verified {identifiers[0]} passed exactly once.")
+    elif allow_skipped:
+        print(f"Verified {passed_count} passed and {skipped_count} skipped {mode} UI test case(s) in the result bundle.")
     else:
         print(f"Verified {len(identifiers)} {mode} UI test case(s) in the result bundle.")
     return 0

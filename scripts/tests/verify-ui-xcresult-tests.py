@@ -11,9 +11,12 @@ import sys
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "ci" / "verify-ui-xcresult.py"
 
 
-def run_verifier(payload: dict, mode: str, expected: list[str]) -> subprocess.CompletedProcess[str]:
+def run_verifier(
+    payload: dict, mode: str, expected: list[str], extra_flags: list[str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    cmd = [sys.executable, str(SCRIPT), *(extra_flags or []), mode, *expected]
     return subprocess.run(
-        [sys.executable, str(SCRIPT), mode, *expected],
+        cmd,
         input=json.dumps(payload),
         text=True,
         capture_output=True,
@@ -139,6 +142,31 @@ def main() -> int:
     )
     assert res.returncode != 0
     assert "Missing: ['Suite/testB()']" in res.stderr
+
+    # 7. --allow-skipped accepts Passed + Skipped (adaptive suite)
+    res = run_verifier(
+        make_bundle([
+            {"nodeType": "Test Case", "name": "testA()", "nodeIdentifier": "Suite/testA()", "result": "Passed"},
+            {"nodeType": "Test Case", "name": "testSkip()", "nodeIdentifier": "Suite/testSkip()", "result": "Skipped"},
+        ]),
+        "adaptive",
+        ["Suite/testA()", "Suite/testSkip()"],
+        extra_flags=["--allow-skipped"],
+    )
+    assert res.returncode == 0, res.stderr
+    assert "1 passed and 1 skipped adaptive" in res.stdout
+
+    # 8. --allow-skipped rejects all-skipped runs
+    res = run_verifier(
+        make_bundle([
+            {"nodeType": "Test Case", "name": "testSkip()", "nodeIdentifier": "Suite/testSkip()", "result": "Skipped"},
+        ]),
+        "adaptive",
+        ["Suite/testSkip()"],
+        extra_flags=["--allow-skipped"],
+    )
+    assert res.returncode != 0
+    assert "0 passing cases" in res.stderr
 
     print("All verify-ui-xcresult.py tests passed.")
     return 0

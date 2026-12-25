@@ -222,7 +222,13 @@ if [[ "$MODE" == "single" ]]; then
 else
   RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/Hackers-UITests-${MODE}.xcresult}"
 fi
-rm -rf "$RESULT_BUNDLE_PATH"
+if [[ "$RESULT_BUNDLE_PATH" != *.xcresult ]]; then
+  echo "RESULT_BUNDLE_PATH must end with .xcresult (got: $RESULT_BUNDLE_PATH)" >&2
+  exit 2
+fi
+if [[ -e "$RESULT_BUNDLE_PATH" ]]; then
+  rm -rf "$RESULT_BUNDLE_PATH"
+fi
 mkdir -p "$(dirname "$RESULT_BUNDLE_PATH")"
 
 XCTESTRUN_PATH="${CI_TEST_PLAN:-${CI_UI_TEST_PLAN:-}}"
@@ -263,9 +269,13 @@ xcodebuild_status=0
 
 verify_status=0
 if [[ -d "$RESULT_BUNDLE_PATH" ]]; then
+  VERIFY_ARGS=("$MODE")
+  if [[ "$MODE" == "adaptive" ]]; then
+    VERIFY_ARGS=(--allow-skipped "$MODE")
+  fi
   xcrun xcresulttool get test-results tests \
     --path "$RESULT_BUNDLE_PATH" \
-    --compact | /usr/bin/python3 scripts/ci/verify-ui-xcresult.py "$MODE" "${EXPECTED_IDENTIFIERS[@]}" || verify_status=$?
+    --compact | /usr/bin/python3 scripts/ci/verify-ui-xcresult.py "${VERIFY_ARGS[@]}" "${EXPECTED_IDENTIFIERS[@]}" || verify_status=$?
 else
   echo "UI test result bundle was not created at $RESULT_BUNDLE_PATH" >&2
   verify_status=1

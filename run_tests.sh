@@ -101,6 +101,7 @@ if candidates:
     printf 'platform=iOS Simulator,name=%s' "${detected:-iPhone 17 Pro}"
 }
 
+CALLER_DIR="$(pwd)"
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RESOLVED_DESTINATION="$(resolve_default_destination)"
 VERBOSE=false
@@ -287,7 +288,16 @@ temp_output=$(mktemp)
 start_time=$(date +%s)
 
 RESULT_BUNDLE_PATH="${UNIT_TEST_RESULT_BUNDLE_PATH:-$BASE_DIR/artifacts/xcresults/Hackers-UnitTests.xcresult}"
-rm -rf "$RESULT_BUNDLE_PATH"
+if [[ "$RESULT_BUNDLE_PATH" != /* ]]; then
+    RESULT_BUNDLE_PATH="$CALLER_DIR/$RESULT_BUNDLE_PATH"
+fi
+if [[ "$RESULT_BUNDLE_PATH" != *.xcresult ]]; then
+    print_status $RED "Error: UNIT_TEST_RESULT_BUNDLE_PATH must end with .xcresult (got: $RESULT_BUNDLE_PATH)"
+    exit 2
+fi
+if [[ -e "$RESULT_BUNDLE_PATH" ]]; then
+    rm -rf "$RESULT_BUNDLE_PATH"
+fi
 mkdir -p "$(dirname "$RESULT_BUNDLE_PATH")"
 
 xcodebuild_args=(

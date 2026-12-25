@@ -318,7 +318,7 @@ struct FeedViewModelTests {
 
         await viewModel.loadFeed()
         viewModel.markPostRead(viewModel.posts[0])
-        await readStatusUseCase.waitUntilMarkedRead(21)
+        #expect(await readStatusUseCase.waitUntilMarkedRead(21), "Expected post 21 to be marked read")
 
         #expect(viewModel.posts.first?.isRead == true)
         #expect(await readStatusUseCase.readPostIDs().contains(21))
@@ -586,7 +586,6 @@ private final class StubBookmarksUseCase: BookmarksUseCase, @unchecked Sendable 
 
 private actor StubReadStatusUseCase: ReadStatusUseCase {
     private var readIDs: Set<Int>
-    private var waiters: [Int: [CheckedContinuation<Void, Never>]] = [:]
 
     init(readIDs: Set<Int> = []) {
         self.readIDs = readIDs
@@ -598,16 +597,17 @@ private actor StubReadStatusUseCase: ReadStatusUseCase {
 
     func markPostRead(id: Int) async {
         readIDs.insert(id)
-        if let pending = waiters.removeValue(forKey: id) {
-            pending.forEach { $0.resume() }
-        }
     }
 
-    func waitUntilMarkedRead(_ id: Int) async {
-        if readIDs.contains(id) { return }
-        await withCheckedContinuation { continuation in
-            waiters[id, default: []].append(continuation)
+    func waitUntilMarkedRead(_ id: Int, timeout: Duration = .seconds(2)) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while !readIDs.contains(id) {
+            if ContinuousClock.now >= deadline || Task.isCancelled {
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(5))
         }
+        return true
     }
 }
 
@@ -828,8 +828,8 @@ extension FeedViewModelTests {
         viewModel.openPost(externalPost, presentation: .collapsedBrowser, in: navigation, isSidebar: true)
         #expect(navigation.openedPrimaryURLs == [externalPost.url])
 
-        await readUseCase.waitUntilMarkedRead(11)
-        await readUseCase.waitUntilMarkedRead(10)
+        #expect(await readUseCase.waitUntilMarkedRead(11), "Expected text post 11 to be marked read")
+        #expect(await readUseCase.waitUntilMarkedRead(10), "Expected external post 10 to be marked read")
         #expect(await readUseCase.readPostIDs() == [10, 11])
     }
 }

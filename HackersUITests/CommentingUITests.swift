@@ -199,6 +199,10 @@ final class CommentingUITests: HackersUITestCase {
             "A definite failure should show an inline error"
         )
         XCTAssertTrue(composerEditor.exists, "The composer stays expanded with the draft")
+        XCTAssertTrue(
+            (composerEditor.value as? String)?.contains("Draft that will fail.") == true,
+            "The draft text should remain in the editor after failure"
+        )
         assertAbsent(submittedCommentRow())
     }
 }

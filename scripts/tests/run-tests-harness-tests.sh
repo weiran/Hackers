@@ -125,6 +125,24 @@ run_case "multi_module_sums_swift_targets" 0 \
     "$REPO_ROOT" Domain Data
 failures=$((failures + $?))
 
+# Reject non-.xcresult override paths before deleting anything.
+sentinel_dir="$TMP_DIR/do-not-delete"
+mkdir -p "$sentinel_dir"
+if (
+    cd "$REPO_ROOT" && \
+    UNIT_TEST_RESULT_BUNDLE_PATH="$sentinel_dir" \
+        PATH="$TMP_DIR:$PATH" CI_DESTINATION="stub" \
+        bash "$RUN_TESTS_SCRIPT" Domain >"$TMP_DIR/reject_non_xcresult.log" 2>&1
+); then
+    echo "FAIL: reject_non_xcresult (expected non-zero exit)"
+    failures=$((failures + 1))
+elif [ ! -d "$sentinel_dir" ]; then
+    echo "FAIL: reject_non_xcresult (deleted sentinel directory)"
+    failures=$((failures + 1))
+else
+    echo "PASS: reject_non_xcresult"
+fi
+
 if [ "$failures" -ne 0 ]; then
     exit 1
 fi

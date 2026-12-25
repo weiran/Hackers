@@ -104,7 +104,7 @@ To diagnose one case, use its exact identifier from the full manifest.
 ./run_ui_tests.sh single CommentingUITests/testComposerReplyDraftAndPosting
 ```
 
-**Focused UI checks** runs each case in its own Xcode invocation with its own log metadata and result bundle. On fresh GitHub iOS 27.2 simulators, setup watches for wallpaper generation to finish because it stalls XCTest after boot. This check is bounded and only affects hosted UI jobs. Each runner builds once and uses the generated `.xctestrun` file for up to five separate launches on its simulator. Use the optional workflow input for one case, or leave it blank for the regression groups in `scripts/ci/check-ui.sh`. A push to `ci/ui-check/**` runs those groups on that commit, including before the workflow is merged. A failed case fails its group. No case is retried.
+**Focused UI checks** runs each case in its own Xcode invocation with its own log metadata and result bundle. On fresh GitHub iOS 27.2 simulators, setup watches for wallpaper generation to finish because it stalls XCTest after boot. This check is bounded and only affects hosted UI jobs. Each runner builds once and uses the generated `.xctestrun` file for up to six separate launches on its simulator. Use the optional workflow input for one case, or leave it blank for the regression groups in `scripts/ci/check-ui.sh`. A push to `ci/ui-check/**` runs those groups on that commit, including before the workflow is merged. A failed case fails its group. No case is retried.
 
 Use native XCTest waits for interaction and disappearance. Use geometry checks for actual layout requirements. A polling deadline cannot interrupt an in-flight accessibility query, so the runner also enables Xcode’s five-minute per-test execution allowance.
 
