@@ -318,10 +318,10 @@ struct FeedViewModelTests {
 
         await viewModel.loadFeed()
         viewModel.markPostRead(viewModel.posts[0])
-        try? await Task.sleep(for: .milliseconds(20))
+        #expect(await readStatusUseCase.waitUntilMarkedRead(21), "Expected post 21 to be marked read")
 
         #expect(viewModel.posts.first?.isRead == true)
-        #expect(readStatusUseCase.readIDs.contains(21))
+        #expect(await readStatusUseCase.readPostIDs().contains(21))
     }
 
     @MainActor
@@ -584,8 +584,8 @@ private final class StubBookmarksUseCase: BookmarksUseCase, @unchecked Sendable 
     }
 }
 
-private final class StubReadStatusUseCase: ReadStatusUseCase, @unchecked Sendable {
-    var readIDs: Set<Int>
+private actor StubReadStatusUseCase: ReadStatusUseCase {
+    private var readIDs: Set<Int>
 
     init(readIDs: Set<Int> = []) {
         self.readIDs = readIDs
@@ -597,6 +597,17 @@ private final class StubReadStatusUseCase: ReadStatusUseCase, @unchecked Sendabl
 
     func markPostRead(id: Int) async {
         readIDs.insert(id)
+    }
+
+    func waitUntilMarkedRead(_ id: Int, timeout: Duration = .seconds(2)) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while !readIDs.contains(id) {
+            if ContinuousClock.now >= deadline || Task.isCancelled {
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return true
     }
 }
 
@@ -765,4 +776,105 @@ extension FeedViewModelTests {
         #expect(viewModel.posts.first?.isBookmarked == false)
         #expect(viewModel.searchResults.first?.isBookmarked == false)
     }
+
+    @MainActor
+    @Test("Tap-to-Open opens articles only for external URLs and routes discussions directly")
+    func openPostRoutesAccordingToBrowserPreferenceAndURL() async {
+        let settings = StubSettingsUseCase(showThumbnails: true)
+        settings.tapToOpen = .article
+        settings.linkBrowserMode = .customBrowser
+        let readUseCase = StubReadStatusUseCase()
+        let viewModel = FeedViewModel(
+            postUseCase: StubPostUseCase(),
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settings,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readUseCase),
+            searchUseCase: StubSearchUseCase()
+        )
+        let externalPost = SampleData.post(id: 10)
+        let textPost = Post(
+            id: 11,
+            url: URL(string: "https://news.ycombinator.com/item?id=11")!,
+            title: "Ask HN: Testing",
+            age: "1h",
+            commentsCount: 5,
+            by: "author",
+            score: 12,
+            postType: .ask,
+            upvoted: false
+        )
+
+        #expect(viewModel.opensArticle(for: externalPost) == true)
+        #expect(viewModel.opensArticle(for: textPost) == false)
+
+        let navigation = RecordingNavigationStore()
+        viewModel.openPost(textPost, presentation: .collapsedBrowser, in: navigation, isSidebar: false)
+        #expect(navigation.shownPosts.map(\.id) == [11])
+        #expect(navigation.shownLinks.isEmpty)
+
+        viewModel.openPost(externalPost, presentation: .collapsedBrowser, in: navigation, isSidebar: false)
+        #expect(navigation.shownLinks.count == 1)
+        #expect(navigation.shownLinks.first?.post.id == 10)
+        #expect(navigation.shownLinks.first?.presentation == .collapsedBrowser)
+
+        // In sidebar mode with custom browser, expandedComments opens comments directly.
+        viewModel.openPost(externalPost, presentation: .expandedComments, in: navigation, isSidebar: true)
+        #expect(navigation.shownPosts.map(\.id) == [11, 10])
+
+        // In-App Browser routes external article links through primary context when accepted.
+        settings.linkBrowserMode = .inAppBrowser
+        navigation.primaryContextHandlesURLs = true
+        viewModel.openPost(externalPost, presentation: .collapsedBrowser, in: navigation, isSidebar: true)
+        #expect(navigation.openedPrimaryURLs == [externalPost.url])
+
+        #expect(await readUseCase.waitUntilMarkedRead(11), "Expected text post 11 to be marked read")
+        #expect(await readUseCase.waitUntilMarkedRead(10), "Expected external post 10 to be marked read")
+        #expect(await readUseCase.readPostIDs() == [10, 11])
+    }
+}
+
+@MainActor
+private final class RecordingNavigationStore: NavigationStoreProtocol {
+    var selectedPost: Post?
+    var selectedPostId: Int?
+    var selectedPostType: PostType = .news
+    var showingLogin = false
+    var showingSettings = false
+    var shownPosts: [Post] = []
+    var shownLinks: [(post: Post, presentation: PostLinkPresentation)] = []
+    var openedPrimaryURLs: [URL] = []
+    var primaryContextHandlesURLs = false
+
+    func showPost(_ post: Post) {
+        selectedPost = post
+        selectedPostId = post.id
+        shownPosts.append(post)
+    }
+
+    func showPost(withId id: Int) {
+        selectedPostId = id
+    }
+
+    func showPostLink(_ post: Post, presentation: PostLinkPresentation) {
+        selectedPost = post
+        selectedPostId = post.id
+        shownLinks.append((post, presentation))
+    }
+
+    func showLogin() { showingLogin = true }
+    func showSettings() { showingSettings = true }
+    func selectPostType(_ type: PostType) { selectedPostType = type }
+    func clearSelection() { selectedPost = nil; selectedPostId = nil }
+    func showInbox(_: String) {}
+    func showProfile(_: String, fromFeed _: Bool) {}
+    func openURLInPrimaryContext(_ url: URL, pushOntoDetailStack _: Bool) -> Bool {
+        if primaryContextHandlesURLs {
+            openedPrimaryURLs.append(url)
+            return true
+        }
+        return false
+    }
+    func commentScrollAnchor(for _: Int) -> Int? { nil }
+    func setCommentScrollAnchor(_: Int?, for _: Int) {}
 }

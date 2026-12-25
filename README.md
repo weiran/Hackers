@@ -31,7 +31,7 @@ the project's build and CI configuration.
 ## Requirements
 
 * macOS
-* Xcode 27.0 (see [.github/xcode-version](.github/xcode-version))
+* Xcode 27.3 (see [.github/ci-config.env](.github/ci-config.env))
 * iOS 26 or later Simulator runtime
 * Swift 6.4
 

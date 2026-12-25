@@ -1,8 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DEVICE_NAME="${CI_DEVICE_NAME:-iPhone 17 Pro}"
-XCODE_VERSION_FILE="${XCODE_VERSION_FILE:-.github/xcode-version}"
+CI_CONFIG_FILE="${CI_CONFIG_FILE:-.github/ci-config.env}"
+if [[ -f "$CI_CONFIG_FILE" ]]; then
+  # Load defaults without overriding explicit caller environment variables.
+  while IFS='=' read -r key raw_value; do
+    [[ -z "$key" || "$key" == \#* ]] && continue
+    value="${raw_value%\"}"
+    value="${value#\"}"
+    if [[ -z "${!key:-}" ]]; then
+      export "$key=$value"
+    fi
+  done < "$CI_CONFIG_FILE"
+fi
+
+DEVICE_NAME="${CI_DEVICE_NAME:-iPhone 18 Pro}"
 DIAGNOSTICS_PATH="${CI_DIAGNOSTICS_PATH:-artifacts/logs/simulator-diagnostics.txt}"
 MODE="boot-simulator"
 DOWNLOAD_IOS_PLATFORM="${CI_DOWNLOAD_IOS_PLATFORM:-0}"
@@ -10,10 +22,11 @@ export DEVICE_NAME
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/ci/setup-xcode-simulator.sh [--boot-simulator|--prepare-ui-tests|--xcode-only] [--download-ios-platform]
+Usage: scripts/ci/setup-xcode-simulator.sh [--boot-simulator|--prepare-ui-tests|--unit-tests|--xcode-only] [--download-ios-platform]
 
   --boot-simulator        Select Xcode, verify an iOS runtime, and boot CI_DEVICE_NAME.
-  --prepare-ui-tests      Build UI tests before starting the simulator.
+  --prepare-ui-tests      Build UI tests, boot simulator, and wait for iOS 27.2 wallpaper prewarm.
+  --unit-tests            Select Xcode, resolve simulator UDID, and compile app + UI tests without booting.
   --xcode-only            Select Xcode and run first launch setup only.
   --download-ios-platform Download the iOS platform if no runtime is installed.
 USAGE
@@ -26,6 +39,9 @@ while [[ $# -gt 0 ]]; do
       ;;
     --prepare-ui-tests)
       MODE="prepare-ui-tests"
+      ;;
+    --unit-tests)
+      MODE="unit-tests"
       ;;
     --xcode-only)
       MODE="xcode-only"
@@ -85,6 +101,32 @@ run_with_timeout() {
   return "$status"
 }
 
+wait_for_wallpaper_prewarm() {
+  local udid="$1"
+  local runtime_id="$2"
+  # On fresh hosted iOS 27.2 devices, wallpaper generation starts several
+  # minutes after SpringBoard is ready. During that burst even app launch
+  # notifications can miss XCTest's deadline. Observe it before running tests.
+  if [[ "${GITHUB_ACTIONS:-}" == "true" && "$runtime_id" == *iOS-27-2 ]]; then
+    echo "Waiting for first-boot wallpaper generation"
+    local predicate='process == "PosterBoard" AND category == "Prewarm" AND eventMessage CONTAINS "Prewarm is complete"'
+    local deadline=$((SECONDS + 840))
+    while true; do
+      if run_with_timeout 45 xcrun simctl spawn "$udid" log show --last 20m \
+          --style compact --predicate "$predicate" | grep 'Prewarm is complete'; then
+        break
+      fi
+      if (( SECONDS >= deadline )); then
+        # A cached simulator may have nothing to generate. A private log
+        # message must never be required for the test suite to execute.
+        echo "::warning::No wallpaper completion event observed, proceeding with booted simulator"
+        break
+      fi
+      sleep 20
+    done
+  fi
+}
+
 # Standard and Duo-only runtimes can report the same OS version.
 select_ios_runtime() {
   xcrun simctl list runtimes -j | ruby -rjson -e '
@@ -104,9 +146,6 @@ select_ios_runtime() {
 }
 
 XCODE_VERSION="${CI_XCODE_VERSION:-}"
-if [[ -z "$XCODE_VERSION" && -f "$XCODE_VERSION_FILE" ]]; then
-  XCODE_VERSION="$(tr -d '[:space:]' < "$XCODE_VERSION_FILE")"
-fi
 
 if [[ -n "$XCODE_VERSION" ]]; then
   XCODE_MAJOR="${XCODE_VERSION%%.*}"
@@ -221,13 +260,23 @@ if [[ -z "$DEVICE_UDID" ]]; then
 fi
 
 # Keep the compiler and a cold simulator from competing for runner memory.
-if [[ "$MODE" == "prepare-ui-tests" ]]; then
+if [[ "$MODE" == "prepare-ui-tests" || "$MODE" == "unit-tests" ]]; then
   mkdir -p artifacts/logs
   build_dir="${RUNNER_TEMP:-$PWD/artifacts}/HackersUITests"
-  # Only functional UI results are consumed here. Leave module coverage unchanged.
+  # Compiles the app, Action Extension, Widgets, and HackersUITests in one pass.
   xcodebuild build-for-testing -enableCodeCoverage NO -derivedDataPath "$build_dir" -project Hackers.xcodeproj -scheme Hackers \
     -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+    -onlyUsePackageVersionsFromResolvedFile \
     -only-testing:HackersUITests 2>&1 | tee artifacts/logs/build-ui-tests.log
+fi
+
+if [[ "$MODE" == "unit-tests" ]]; then
+  if [[ -n "${GITHUB_ENV:-}" ]]; then
+    echo "CI_DEVICE_UDID=$DEVICE_UDID" >> "$GITHUB_ENV"
+    echo "CI_RUNTIME_ID=$RUNTIME_ID" >> "$GITHUB_ENV"
+    echo "CI_DESTINATION=platform=iOS Simulator,id=$DEVICE_UDID" >> "$GITHUB_ENV"
+  fi
+  exit 0
 fi
 
 # bootstatus -b starts a stopped device and waits for the system UI. A
@@ -239,38 +288,22 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
   df -h .
   run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
 
-  # On fresh hosted iOS 27.2 devices, wallpaper generation starts several
-  # minutes after SpringBoard is ready. During that burst even app launch
-  # notifications can miss XCTest's deadline. Observe it before running tests.
-  if [[ "$MODE" == "prepare-ui-tests" && "${GITHUB_ACTIONS:-}" == "true" && "$RUNTIME_ID" == *iOS-27-2 ]]; then
-    echo "Waiting for first-boot wallpaper generation"
-    predicate='process == "PosterBoard" AND category == "Prewarm" AND eventMessage CONTAINS "Prewarm is complete"'
-    deadline=$((SECONDS + 840))
-    while true; do
-      if run_with_timeout 45 xcrun simctl spawn "$DEVICE_UDID" log show --last 20m \
-          --style compact --predicate "$predicate" | grep 'Prewarm is complete'; then
-        break
-      fi
-      if (( SECONDS >= deadline )); then
-        # A cached simulator may have nothing to generate. A private log
-        # message must never be required for the test suite to execute.
-        echo "::warning::No wallpaper completion event observed, proceeding with booted simulator"
-        break
-      fi
-      sleep 20
-    done
+  if [[ "$MODE" == "prepare-ui-tests" ]]; then
+    wait_for_wallpaper_prewarm "$DEVICE_UDID" "$RUNTIME_ID"
   fi
 } 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
 
 if [[ -n "${GITHUB_ENV:-}" ]]; then
   if [[ "$MODE" == "prepare-ui-tests" ]]; then
-    plans=("$build_dir"/Build/Products/Hackers_iphonesimulator*.xctestrun)
+    plans=("$build_dir"/Build/Products/Hackers_*iphonesimulator*.xctestrun)
     if [[ ${#plans[@]} -ne 1 || ! -f "${plans[0]}" ]]; then
       echo "Expected one simulator test plan in $build_dir/Build/Products" >&2
+      ls -la "$build_dir/Build/Products" >&2 || true
       exit 1
     fi
     echo "CI_UI_TEST_PLAN=${plans[0]}" >> "$GITHUB_ENV"
   fi
   echo "CI_DEVICE_UDID=$DEVICE_UDID" >> "$GITHUB_ENV"
+  echo "CI_RUNTIME_ID=$RUNTIME_ID" >> "$GITHUB_ENV"
   echo "CI_DESTINATION=platform=iOS Simulator,id=$DEVICE_UDID" >> "$GITHUB_ENV"
 fi

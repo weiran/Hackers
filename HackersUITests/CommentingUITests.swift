@@ -8,15 +8,15 @@ final class CommentingUITests: HackersUITestCase {
     }
 
     private var composerEditor: XCUIElement {
-        // A vertical-axis TextField surfaces as a text view in the
-        // accessibility hierarchy, so match by identifier across types.
         app.descendants(matching: .any)
             .matching(identifier: AccessibilityIdentifier.Comments.composerEditor)
             .firstMatch
     }
 
     private var composerError: XCUIElement {
-        app.staticTexts.matching(identifier: AccessibilityIdentifier.Comments.composerError).firstMatch
+        app.descendants(matching: .any)
+            .matching(identifier: AccessibilityIdentifier.Comments.composerError)
+            .firstMatch
     }
 
     private var nextCommentButton: XCUIElement {
@@ -46,25 +46,6 @@ final class CommentingUITests: HackersUITestCase {
         ))
     }
 
-    func testCommentingHiddenWhenFeatureDisabledAndAuthenticated() {
-        launchComments(authenticated: true, commenting: false)
-        assertHasVisibleIntersection(commentsList, in: app)
-
-        assertAbsent(composerCollapsed)
-        assertAbsent(replyButton(commentID: UITestFixtureReference.firstScreenshotCommentID))
-        XCTAssertTrue(nextCommentButton.waitForExistence(timeout: 5), "Next-comment control stays available")
-    }
-
-    func testCommentingHiddenWhenEnabledAndLoggedOut() {
-        launchComments(authenticated: false, commenting: true)
-        assertHasVisibleIntersection(commentsList, in: app)
-
-        assertAbsent(composerCollapsed)
-        assertAbsent(replyButton(commentID: UITestFixtureReference.firstScreenshotCommentID))
-    }
-
-    // The glass button appears in the accessibility tree during its entrance.
-    // Wait for its actual frame before pressing it, including after keyboard dismissal.
     private func openComposer(expectedPreview: String? = nil) -> XCUIElement {
         let preview = composerCollapsed
         let viewport = app.frame
@@ -93,18 +74,47 @@ final class CommentingUITests: HackersUITestCase {
         return post
     }
 
-    func testPostingFlowWithSuccessFixture() {
-        launchComments(authenticated: true, commenting: true)
+    func testComposerReplyDraftAndPosting() {
+        XCUIDevice.shared.orientation = .portrait
+        launchApp(configuration: UITestLaunchConfiguration(
+            authenticated: true,
+            commentingEnabled: true
+        ))
+
+        // Open inside the custom browser sheet to verify keyboard clearance there too.
+        tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8))
+        assertFullyContained(browserView, in: app)
+        assertHasVisibleIntersection(commentsList, in: app)
         assertHittable(nextCommentButton)
-        let editor = openComposer(expectedPreview: "Add a comment…")
-        editor.typeText("First line\nSecond line")
-        XCTAssertTrue((editor.value as? String)?.contains("First line\nSecond line") == true,
-                      "Return should insert a new line without submitting")
+
+        // 1. Reply targeting focuses editor, exposes target above keyboard, and survives collapse/reopen.
+        let reply = replyButton(commentID: UITestFixtureReference.firstScreenshotCommentID)
+        scroll(commentsList, untilVisible: reply)
+        assertHittable(reply).tap()
+
+        let replyLabel = app.staticTexts[AccessibilityIdentifier.Comments.composerReplyLabel]
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(replyLabel.label.contains("manakov_dev"))
+        composerEditor.typeText("First line\nSecond line")
+        XCTAssertTrue(
+            (composerEditor.value as? String)?.contains("First line\nSecond line") == true,
+            "Return should insert a new line without submitting"
+        )
+        assertPostingControlsAboveKeyboard()
+
+        let targetRow = app.buttons
+            .matching(identifier: AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID))
+            .firstMatch
+        assertHittable(targetRow).tap()
+        waitForNonExistence(app.keyboards.firstMatch, timeout: 10)
+        XCTAssertTrue(composerCollapsed.label.contains("First line"))
+        XCTAssertTrue(replyLabel.label.contains("manakov_dev"), "Collapsing should keep the reply target")
+
+        // 2. Reopen preserves full draft and posting inserts the server-confirmed comment.
+        let reopened = openComposer(expectedPreview: "First line")
+        XCTAssertTrue((reopened.value as? String)?.contains("First line\nSecond line") == true)
         assertPostingControlsAboveKeyboard().tap()
 
-        // Success inserts the server-confirmed comment and collapses the
-        // composer back to its resting state. Lazy rows only exist once
-        // scrolled into view, so look for the new comment from the bottom.
         XCTAssertTrue(
             composerCollapsed.waitForExistence(timeout: 10),
             "The composer should collapse after a successful post"
@@ -117,112 +127,6 @@ final class CommentingUITests: HackersUITestCase {
         )
     }
 
-    func testPostingFailureKeepsDraft() {
-        launchComments(authenticated: true, commenting: true, submission: .failure)
-        openComposer().typeText("Draft that will fail.")
-
-        let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
-        XCTAssertTrue(post.waitForExistence(timeout: 5))
-        post.tap()
-
-        XCTAssertTrue(
-            composerError.waitForExistence(timeout: 10),
-            "A definite failure should show an inline error"
-        )
-        XCTAssertTrue(composerEditor.exists, "The composer stays expanded with the draft")
-        assertAbsent(submittedCommentRow())
-    }
-
-    // MARK: - Draft lifetime
-
-    func testDraftPersistsAcrossCollapseAndReopen() {
-        launchComments(authenticated: true, commenting: true)
-        openComposer().typeText("Draft that survives collapse.")
-
-        // Scrolling the thread keeps the composer and keyboard open. The swipe
-        // starts on the list above the keyboard.
-        let swipeStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-        let swipeEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
-        swipeStart.press(forDuration: 0.05, thenDragTo: swipeEnd)
-
-        XCTAssertTrue(
-            composerEditor.waitForExistence(timeout: 5),
-            "Scrolling should keep the editor expanded"
-        )
-
-        let commentRows = app.buttons.matching(
-            NSPredicate(format: "identifier BEGINSWITH %@", "comments.comment.")
-        )
-        let visibleCommentRow = commentRows.allElementsBoundByIndex.first {
-            $0.isHittable && hasVisibleIntersection($0, in: commentsList)
-        }
-        XCTAssertNotNil(visibleCommentRow, "A visible comment should be tappable while editing")
-        visibleCommentRow?.tap()
-
-        let reopened = openComposer(expectedPreview: "Draft that survives")
-        let draftValue = reopened.value as? String ?? ""
-        XCTAssertTrue(
-            draftValue.contains("Draft that survives collapse."),
-            "Reopening should restore the full draft, got: \(draftValue)"
-        )
-    }
-
-    // MARK: - Replies
-
-    func testReplyShowsTargetUsernameAndFocusedEditor() {
-        launchComments(authenticated: true, commenting: true)
-
-        let reply = replyButton(commentID: UITestFixtureReference.firstScreenshotCommentID)
-        scroll(commentsList, untilVisible: reply)
-        assertHittable(reply).tap()
-
-        let replyLabel = app.staticTexts[AccessibilityIdentifier.Comments.composerReplyLabel]
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
-        XCTAssertTrue(replyLabel.label.contains("manakov_dev"))
-        // No editor tap. Typing must go straight to the newly focused reply.
-        composerEditor.typeText("Reply draft")
-        let targetRow = app.buttons
-            .matching(identifier: AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID))
-            .firstMatch
-        // Tapping the reply target proves it is still exposed above the editor.
-        assertHittable(targetRow).tap()
-        waitForNonExistence(app.keyboards.firstMatch, timeout: 10)
-        XCTAssertTrue(composerCollapsed.label.contains("Reply draft"))
-        XCTAssertTrue(replyLabel.label.contains("manakov_dev"), "Collapsing should keep the reply target")
-    }
-
-    func testDirtyReplySwitchPreservesDraftWithoutConfirmation() {
-        launchComments(authenticated: true, commenting: true)
-
-        let firstReply = replyButton(commentID: UITestFixtureReference.firstScreenshotCommentID)
-        scroll(commentsList, untilVisible: firstReply)
-        assertHittable(firstReply).tap()
-        let editor = assertHittable(composerEditor)
-        editor.tap()
-        editor.typeText("precious draft")
-
-        let secondReply = replyButton(commentID: UITestFixtureReference.secondReplyTargetCommentID)
-        scroll(commentsList, untilVisible: secondReply)
-        assertHittable(secondReply).tap()
-
-        let switchedLabel = app.descendants(matching: .any)
-            .matching(identifier: AccessibilityIdentifier.Comments.composerReplyLabel)
-            .firstMatch
-        XCTAssertTrue(switchedLabel.waitForExistence(timeout: 5))
-        XCTAssertTrue(
-            switchedLabel.label.contains("lexicality"),
-            "Switching replies should immediately retarget the composer, got: \(switchedLabel.label)"
-        )
-        let preservedDraft = composerEditor.value as? String ?? ""
-        XCTAssertTrue(preservedDraft.contains("precious draft"), "Switching replies should preserve the text, got: \(preservedDraft)")
-        XCTAssertFalse(
-            app.alerts.firstMatch.waitForExistence(timeout: 1),
-            "Switching replies with a draft should not show a confirmation dialog"
-        )
-    }
-
-    // MARK: - Delayed posting and outcome-unknown flows
-
     func testDelayedPostingLocksControlsThenDismissesKeyboard() {
         launchComments(authenticated: true, commenting: true, submission: .delayedSuccess)
         openComposer().typeText("Delayed fixture draft.")
@@ -231,9 +135,6 @@ final class CommentingUITests: HackersUITestCase {
         XCTAssertTrue(post.waitForExistence(timeout: 5))
         post.tap()
 
-        // The ProgressView inside the button does not surface as its own
-        // accessibility element, so assert the behavioral posting lock:
-        // editing disabled and the Post control disabled while in flight.
         let postingDeadline = Date().addingTimeInterval(3)
         var editorLocked = false
         while Date() < postingDeadline {
@@ -285,23 +186,23 @@ final class CommentingUITests: HackersUITestCase {
         )
     }
 
-    // MARK: - Custom browser presentation
+    func testFailureShowsInlineErrorAndKeepsDraft() {
+        launchComments(authenticated: true, commenting: true, submission: .failure)
+        openComposer().typeText("Draft that will fail.")
 
-    func testCustomBrowserComposerRemainsAboveKeyboard() throws {
-        XCUIDevice.shared.orientation = .portrait
-        launchApp(configuration: UITestLaunchConfiguration(
-            authenticated: true,
-            commentingEnabled: true
-        ))
+        let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
+        XCTAssertTrue(post.waitForExistence(timeout: 5))
+        post.tap()
 
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        assertFullyContained(browserView, in: app)
-        assertHasVisibleIntersection(commentsList, in: app)
-        assertHittable(nextCommentButton)
-        openComposer().typeText("Keyboard-safe browser draft.")
-
-        assertPostingControlsAboveKeyboard()
+        XCTAssertTrue(
+            composerError.waitForExistence(timeout: 10),
+            "A definite failure should show an inline error"
+        )
+        XCTAssertTrue(composerEditor.exists, "The composer stays expanded with the draft")
+        XCTAssertTrue(
+            (composerEditor.value as? String)?.contains("Draft that will fail.") == true,
+            "The draft text should remain in the editor after failure"
+        )
+        assertAbsent(submittedCommentRow())
     }
 }

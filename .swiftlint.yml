@@ -6,11 +6,11 @@ excluded:
   - DerivedData
   - "**/SwiftSoup/**"
   - "**/.build/**"
-  - "Features/**/.build/**"
-  - "Data/.build/**"
+  - "Packages/**/.build/**"
   - "**/.DerivedData/**"
   - build
   - "**/build/**"
+  - artifacts
   # Exclude all tests from linting
   - "**/Tests/**"
   - "**/*Tests.swift"

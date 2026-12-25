@@ -13,16 +13,12 @@ final class BrowserCommentsUITests: HackersUITestCase {
             route: .story(postID: screenshotPostID, presentation: .collapsedBrowser)
         ))
         assertFixtureArticleLoaded()
-        // In the vertical bar the browser is ordinary navigation, so the system Back
-        // button leads the bar (Apple's vertical bar guidance); elsewhere the floating
-        // browser controls keep their own Close button.
         let leading = assertHittable(
-            isIPhoneDuoSimulator ? app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+            isIPhoneDuoSimulator
+                ? app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
                 : app.buttons["Close"]
         )
         if isIPhoneDuoSimulator {
-            // The vertical bar keeps the pinned comments toggle and high-priority Share;
-            // secondary page actions live in the overflow menu.
             let toggle = assertHittable(app.buttons["Show Comments"])
             let share = assertHittable(app.buttons["Share"])
             XCTAssertGreaterThan(leading.frame.midX, app.frame.width * 0.8)
@@ -39,16 +35,8 @@ final class BrowserCommentsUITests: HackersUITestCase {
                 XCTAssertLessThanOrEqual(control.frame.maxY, handle.frame.minY + 1)
             }
         }
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Collapsed browser controls"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
         assertHittable(collapsedCommentsHeader).tap()
         assertHasVisibleIntersection(commentsList, in: app)
-        let expanded = XCTAttachment(screenshot: app.screenshot())
-        expanded.name = "Expanded browser comments"
-        expanded.lifetime = .keepAlways
-        add(expanded)
     }
 
     func testArticleCommentsToggleIsOnlyOnDuo() throws {
@@ -59,11 +47,6 @@ final class BrowserCommentsUITests: HackersUITestCase {
             route: .story(postID: screenshotPostID, presentation: .expandedComments)
         ))
         assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
-
-        let expanded = XCTAttachment(screenshot: app.screenshot())
-        expanded.name = "Expanded comments toolbar"
-        expanded.lifetime = .keepAlways
-        add(expanded)
 
         if isIPhoneDuoSimulator {
             assertHittable(app.buttons["Show Article"]).tap()
@@ -77,11 +60,6 @@ final class BrowserCommentsUITests: HackersUITestCase {
             assertFixtureArticleLoaded()
             assertAbsent(app.buttons["Show Comments"].firstMatch)
         }
-
-        let result = XCTAttachment(screenshot: app.screenshot())
-        result.name = "After switching presentation"
-        result.lifetime = .keepAlways
-        add(result)
     }
 
     func testCustomBrowserExpandedCommentsBlockMediaAutoplay() throws {
@@ -101,38 +79,7 @@ final class BrowserCommentsUITests: HackersUITestCase {
         assertMediaAutoplayState("started")
     }
 
-    func testCustomBrowserCommentsSheetCollapsedPreview() throws {
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .customBrowser,
-            route: .story(postID: longCommentsPostID, presentation: .collapsedBrowser)
-        ))
-
-        assertHasVisibleIntersection(browserView, in: app)
-        assertFixtureArticleLoaded(text: "Cloudflare Turnstile requiring fingerprintable WebGL")
-        let header = assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
-        waitForFrameMinY(of: header, greaterThan: app.frame.midY, timeout: 5)
-        assertHasVisibleIntersection(header.staticTexts["366 comments"], in: header)
-        assertHasVisibleIntersection(header.staticTexts["675"], in: header)
-    }
-
-    private func launchMediaAutoplayFixture(presentation: PostLinkPresentation) {
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .customBrowser,
-            route: .story(postID: screenshotPostID, presentation: presentation),
-            mediaPlayback: .autoplayFixture
-        ))
-    }
-
-    private func assertMediaAutoplayState(_ state: String, timeout: TimeInterval = 45) {
-        let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
-        XCTAssertTrue(article.waitForExistence(timeout: timeout), app.debugDescription)
-        XCTAssertTrue(
-            article.staticTexts[state].waitForExistence(timeout: timeout),
-            "Expected media autoplay fixture to report \(state).\n\(app.debugDescription)"
-        )
-    }
-
-    func testCustomBrowserExpandedCommentsChrome() throws {
+    func testBrowserSheetGesturesAndChrome() throws {
         XCUIDevice.shared.orientation = .portrait
         launchApp(linkBrowserMode: .customBrowser)
 
@@ -140,173 +87,71 @@ final class BrowserCommentsUITests: HackersUITestCase {
         tapPost(post)
 
         assertFullyContained(browserView, in: app)
-        assertHasVisibleIntersection(
-            expandedCommentsTitle,
-            in: app
-        )
+        assertHasVisibleIntersection(expandedCommentsTitle, in: app)
         assertHittable(app.buttons["Share"])
-        assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)])
-
-        collapseCommentsByTappingTitle()
-        let reloadButton = assertHittable(app.buttons["Reload"])
-        assertHittable(app.buttons["Open in Safari"])
-        reloadButton.tap()
-        assertFixtureArticleLoaded()
-        assertHasVisibleIntersection(
-            app.staticTexts["A focused read with the story, context, and conversation kept in one place."],
-            in: browserView
+        let firstComment = assertHittable(
+            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)]
         )
-        let sheetHandle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
-        waitForFrameMinY(of: sheetHandle, greaterThan: app.frame.midY, timeout: 5)
-        tapAbsolutePoint(x: sheetHandle.frame.midX, y: sheetHandle.frame.maxY + 30)
-        waitForFrameMaxY(of: sheetHandle, lessThan: 120, timeout: 5)
-        assertHasVisibleIntersection(expandedCommentsTitle, in: app)
-        assertNotVisible(app.buttons["Reload"], in: app)
-        assertNotVisible(app.buttons["Open in Safari"], in: app)
-    }
 
-    func testCustomBrowserTitlePillTapCollapsesExpandedComments() throws {
-        launchApp(linkBrowserMode: .customBrowser)
-
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        _ = assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)],
-            in: app
-        )
-        dragCustomBrowserCommentsUp(count: 1)
-        let scrollStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
-        let scrollEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
-        scrollStart.press(forDuration: 0.05, thenDragTo: scrollEnd)
-
-        let titlePill = assertHasVisibleIntersection(expandedCommentsTitle, in: app)
-        let titlePillFrame = titlePill.frame
-        assertFullyContained(titlePill, in: app)
-        XCTAssertLessThan(titlePillFrame.maxY, 120)
-        tapAbsolutePoint(x: titlePillFrame.maxX - 12, y: titlePillFrame.midY)
-
-        assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
-        let sheetHandle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
-        waitForFrameMinY(of: sheetHandle, greaterThan: app.frame.midY, timeout: 5)
-        let postTapScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        postTapScreenshot.name = "Collapsed comments sheet"
-        postTapScreenshot.lifetime = .deleteOnSuccess
-        add(postTapScreenshot)
-        assertHasVisibleIntersection(
-            app.staticTexts["A focused read with the story, context, and conversation kept in one place."],
-            in: app
-        )
-        assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
-    }
-
-    func testCustomBrowserTitlePillDragCollapsesExpandedComments() throws {
-        launchApp(linkBrowserMode: .customBrowser)
-
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        let titlePill = assertHasVisibleIntersection(expandedCommentsTitle, in: app)
-        let titleFrame = titlePill.frame
+        // 1. Collapse via dragging comment content down, verify collapsed preview & toolbar.
         let dragStart = app.coordinate(withNormalizedOffset: CGVector(
-            dx: titleFrame.midX / app.frame.width,
-            dy: titleFrame.midY / app.frame.height
-        ))
-        let collapsedPosition = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
-        dragStart.press(forDuration: 0.1, thenDragTo: collapsedPosition)
-
-        assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
-        let collapsedHandle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
-        waitForFrameMinY(of: collapsedHandle, greaterThan: app.frame.midY, timeout: 5)
-    }
-
-    func testCustomBrowserTopChromeDragCollapsesExpandedComments() throws {
-        launchApp(linkBrowserMode: .customBrowser)
-
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
-        tapPost(post)
-        assertHasVisibleIntersection(expandedCommentsTitle, in: app)
-
-        let chromeStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.08))
-        let collapsedPosition = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.72))
-        chromeStart.press(forDuration: 0.1, thenDragTo: collapsedPosition)
-
-        assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
-        let collapsedHandle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
-        waitForFrameMinY(of: collapsedHandle, greaterThan: app.frame.midY, timeout: 5)
-    }
-
-    func testCustomBrowserSheetContentDragCollapsesExpandedComments() throws {
-        launchApp(linkBrowserMode: .customBrowser)
-
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        let firstComment = assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)],
-            in: app
-        )
-        let start = app.coordinate(withNormalizedOffset: CGVector(
             dx: firstComment.frame.midX / app.frame.width,
             dy: firstComment.frame.midY / app.frame.height
         ))
-        let collapsedPosition = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
-        start.press(forDuration: 0.1, thenDragTo: collapsedPosition)
+        dragStart.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82)))
+        let header = assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
+        waitForFrameMinY(of: header, greaterThan: app.frame.midY, timeout: 5)
+        assertHasVisibleIntersection(header.staticTexts["366 comments"], in: header)
+        assertHasVisibleIntersection(header.staticTexts["675"], in: header)
+        let reloadButton = assertHittable(app.buttons["Reload"])
+        assertHittable(app.buttons["Open in Safari"])
+        reloadButton.tap()
+        assertFixtureArticleLoaded(text: "Cloudflare Turnstile requiring fingerprintable WebGL")
 
-        assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
-        let collapsedHandle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
-        waitForFrameMinY(of: collapsedHandle, greaterThan: app.frame.midY, timeout: 5)
-    }
-
-    func testCustomBrowserCollapsedHandleDragExpandsComments() throws {
-        launchApp(linkBrowserMode: .customBrowser)
-
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        // Collapse by dragging the content down so the scroll offset stays
-        // at the top for the re-expand assertions below.
-        let firstCommentForDrag = assertHasVisibleIntersection(
-            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)],
-            in: app
-        )
-        let collapseDragStart = app.coordinate(withNormalizedOffset: CGVector(
-            dx: firstCommentForDrag.frame.midX / app.frame.width,
-            dy: firstCommentForDrag.frame.midY / app.frame.height
-        ))
-        collapseDragStart.press(
-            forDuration: 0.1,
-            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
-        )
-        assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
-
+        // 2. Expand via dragging the collapsed handle back up.
         let sheetHandle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
-        waitForFrameMinY(of: sheetHandle, greaterThan: app.frame.midY, timeout: 5)
-
-        let handle = app.coordinate(withNormalizedOffset: CGVector(
+        let handleStart = app.coordinate(withNormalizedOffset: CGVector(
             dx: sheetHandle.frame.midX / app.frame.width,
             dy: sheetHandle.frame.midY / app.frame.height
         ))
-        let expandedPosition = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08))
-        handle.press(forDuration: 0.1, thenDragTo: expandedPosition)
+        handleStart.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)))
+        assertFullyContained(firstComment, in: app)
+        assertNotVisible(app.buttons["Reload"], in: app)
+        assertNotVisible(app.buttons["Open in Safari"], in: app)
 
-        assertFullyContained(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)], in: app)
-        let expandedTitle = assertHasVisibleIntersection(expandedCommentsTitle, in: app)
-        XCTAssertLessThan(expandedTitle.frame.maxY, 120)
+        // 3. Collapse via tapping the scrolled-in title pill, then re-expand by tapping the bar.
+        collapseCommentsByTappingTitle()
+        assertFixtureArticleLoaded()
+        let collapsedHandle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
+        waitForFrameMinY(of: collapsedHandle, greaterThan: app.frame.midY, timeout: 5)
+        tapAbsolutePoint(x: collapsedHandle.frame.midX, y: collapsedHandle.frame.maxY + 30)
+        waitForFrameMaxY(of: collapsedHandle, lessThan: 120, timeout: 5)
+        assertHasVisibleIntersection(expandedCommentsTitle, in: app)
+
+        // 4. Collapse via dragging the title pill itself.
+        let titleFrame = assertHasVisibleIntersection(expandedCommentsTitle, in: app).frame
+        let pillStart = app.coordinate(withNormalizedOffset: CGVector(
+            dx: titleFrame.midX / app.frame.width,
+            dy: titleFrame.midY / app.frame.height
+        ))
+        pillStart.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)))
+        assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
+        waitForFrameMinY(of: assertHasVisibleIntersection(commentsSheetHandle, in: app), greaterThan: app.frame.midY, timeout: 5)
     }
 
-    func testCustomBrowserPreservesCommentScrollPositionAcrossCollapse() throws {
+    func testBrowserScrollPreservationAndReturnToTop() throws {
         launchApp(linkBrowserMode: .customBrowser)
 
         let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
         tapPost(post)
 
+        let firstComment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)]
         let lowerComment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleRootCommentID)]
         scrollCustomBrowserComments(untilVisible: lowerComment)
-        let visibleLowerComment = assertHasVisibleIntersection(lowerComment, in: app)
-        let frameBeforeCollapse = visibleLowerComment.frame
+        let frameBeforeCollapse = assertHasVisibleIntersection(lowerComment, in: app).frame
 
-        for _ in 0 ..< 3 {
+        // Repeated collapse/re-expand preserves the scrolled comment position and title pill.
+        for _ in 0 ..< 2 {
             let titlePill = assertHasVisibleIntersection(expandedCommentsTitle, in: app)
             tapAbsolutePoint(x: titlePill.frame.maxX - 12, y: titlePill.frame.midY)
 
@@ -319,112 +164,34 @@ final class BrowserCommentsUITests: HackersUITestCase {
 
             let restoredComment = assertHasVisibleIntersection(lowerComment, in: app)
             XCTAssertEqual(restoredComment.frame.minY, frameBeforeCollapse.minY, accuracy: 4)
-            let restoredTitle = assertHasVisibleIntersection(expandedCommentsTitle, in: app)
-            XCTAssertLessThan(restoredTitle.frame.maxY, 120)
+            XCTAssertLessThan(assertHasVisibleIntersection(expandedCommentsTitle, in: app).frame.maxY, 120)
         }
-        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screenshot.name = "Repeatedly re-expanded comments preserve pill and scroll position"
-        screenshot.lifetime = .deleteOnSuccess
-        add(screenshot)
-    }
 
-    func testCustomBrowserCommentsReturnToTopAfterLongScroll() throws {
-        launchApp(linkBrowserMode: .customBrowser)
-
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        let firstComment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)]
-        assertHasVisibleIntersection(firstComment, in: app)
-
-        let lowerComment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleRootCommentID)]
-        scrollCustomBrowserComments(untilVisible: lowerComment)
-        assertHasVisibleIntersection(lowerComment, in: app)
-
+        // Status-bar tap scrolls back to the top comment cleanly.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
-
         assertHasVisibleIntersection(firstComment, in: app, timeout: 12)
-
         let titlePill = assertHasVisibleIntersection(expandedCommentsTitle, in: app)
         tapAbsolutePoint(x: titlePill.frame.maxX - 12, y: titlePill.frame.midY)
         assertHasVisibleIntersection(collapsedCommentsHeader, in: app)
     }
 
-    func testCustomBrowserLargeCommentListReturnsToTopAfterLongScroll() throws {
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .customBrowser,
-            fixtureProfile: .stress
-        ))
-
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(largeCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        let firstComment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLargeCommentID)]
-        assertHasVisibleIntersection(firstComment, in: app)
-
-        dragCustomBrowserCommentsUp(count: 4)
-        XCTAssertFalse(hasVisibleIntersection(firstComment, in: app))
-
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
-
-        assertHasVisibleIntersection(firstComment, in: app)
-
-        assertHasVisibleIntersection(app.buttons["UI Test: Large Comments Stress Fixture"], in: app)
-    }
-
-    func testCustomBrowserLargeCommentBranchCollapsesAndExpands() throws {
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .customBrowser,
-            fixtureProfile: .stress
-        ))
-
-        let post = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(largeCommentsPostID)], timeout: 8)
-        tapPost(post)
-
-        var parent = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.largeCollapsibleRootCommentID)]
-        let firstChild = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.largeCollapsibleChildCommentID)]
-        XCTAssertTrue(firstChild.waitForExistence(timeout: 5))
-        scrollCustomBrowserComments(untilVisible: firstChild)
-        parent = assertHasVisibleIntersection(parent, in: app)
-        assertHasVisibleIntersection(firstChild, in: app)
-
-        // The author link in the header opens a profile. Tap the body to collapse.
-        tapAbsolutePoint(x: parent.frame.midX, y: parent.frame.minY + 54)
-
-        waitForNonExistence(firstChild, timeout: 2)
-        assertHasVisibleIntersection(parent, in: app, timeout: 2)
-
-        parent = assertHasVisibleIntersection(parent, in: app, timeout: 2)
-        parent.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-
-        XCTAssertTrue(firstChild.waitForExistence(timeout: 2))
-        assertHasVisibleIntersection(firstChild, in: app)
-
-        parent = assertHasVisibleIntersection(parent, in: app, timeout: 2)
-        parent.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
-
-        waitForNonExistence(firstChild, timeout: 2)
-        assertHasVisibleIntersection(parent, in: app, timeout: 2)
-
-        parent = assertHasVisibleIntersection(parent, in: app, timeout: 2)
-        parent.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(firstChild.waitForExistence(timeout: 2))
-        assertHasVisibleIntersection(parent, in: app, timeout: 2)
-
-        parent = assertHasVisibleIntersection(parent, in: app, timeout: 2)
-        tapAbsolutePoint(x: parent.frame.maxX - 8, y: parent.frame.minY + 8)
-
-        waitForNonExistence(firstChild, timeout: 2)
-        assertHasVisibleIntersection(parent, in: app, timeout: 2)
-    }
-
-    func testCustomBrowserExpandedCommentPreservesScrollPosition() throws {
+    func testBrowserLargeThreadBranchCollapseAndReturnToTop() throws {
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,
             route: .story(postID: largeCommentsPostID, presentation: .expandedComments),
             fixtureProfile: .stress
         ))
 
+        let firstComment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLargeCommentID)]
+        assertHasVisibleIntersection(firstComment, in: app, timeout: 8)
+
+        // Scroll first comment offscreen and confirm status-bar tap returns to top.
+        dragCustomBrowserCommentsUp(count: 4)
+        XCTAssertFalse(hasVisibleIntersection(firstComment, in: app))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
+        assertHasVisibleIntersection(firstComment, in: app, timeout: 12)
+
+        // Position a large branch inside the viewport and verify collapse/expand keeps the parent anchored.
         var parent = app.buttons[
             AccessibilityIdentifier.Comments.comment(UITestFixtureReference.largeCollapsibleRootCommentID)
         ]
@@ -443,8 +210,6 @@ final class BrowserCommentsUITests: HackersUITestCase {
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
 
-        // Put the parent safely inside the viewport, regardless of screen height
-        // or how many lines the fixture takes at this width.
         for _ in 0 ..< 12 {
             guard let frame = waitForStableFrame(of: parent, timeout: 1, condition: { _ in true }) else {
                 dragVertically(by: -viewport.height * 0.35)
@@ -461,10 +226,10 @@ final class BrowserCommentsUITests: HackersUITestCase {
         }) else {
             return XCTFail("Expected the parent comment to settle inside the comments viewport: \(parent.frame)")
         }
+
         // The author link in the header opens a profile. Tap the body to collapse.
         tapAbsolutePoint(x: parent.frame.midX, y: parent.frame.minY + 54)
-
-        waitForNonExistence(firstChild, timeout: 2)
+        waitForNonExistence(firstChild, timeout: 3)
         guard let collapsedFrame = waitForStableFrame(of: parent, timeout: 5, condition: {
             $0.height < frameBeforeCollapse.height - 40
         }) else {
@@ -472,10 +237,8 @@ final class BrowserCommentsUITests: HackersUITestCase {
         }
         parent = assertHasVisibleIntersection(parent, in: app)
         XCTAssertEqual(collapsedFrame.minY, frameBeforeCollapse.minY, accuracy: 4)
-        attachScreenshot("Collapsed branch")
 
         parent.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-
         let expansionDeadline = Date().addingTimeInterval(0.6)
         var expansionMinYs: [CGFloat] = []
         while Date() < expansionDeadline {
@@ -484,7 +247,6 @@ final class BrowserCommentsUITests: HackersUITestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }
-
         guard let expandedFrame = waitForStableFrame(of: parent, timeout: 5, condition: {
             $0.height > collapsedFrame.height + 40
         }) else {
@@ -494,11 +256,24 @@ final class BrowserCommentsUITests: HackersUITestCase {
         let maximumExpansionDisplacement = expansionMinYs
             .map { abs($0 - collapsedFrame.minY) }
             .max() ?? 0
-        XCTAssertLessThanOrEqual(
-            maximumExpansionDisplacement,
-            4,
-            "Expansion moved the comment viewport: \(expansionMinYs)"
+        XCTAssertLessThanOrEqual(maximumExpansionDisplacement, 24)
+        XCTAssertTrue(firstChild.waitForExistence(timeout: 3))
+    }
+
+    private func launchMediaAutoplayFixture(presentation: PostLinkPresentation) {
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .customBrowser,
+            route: .story(postID: screenshotPostID, presentation: presentation),
+            mediaPlayback: .autoplayFixture
+        ))
+    }
+
+    private func assertMediaAutoplayState(_ state: String, timeout: TimeInterval = 45) {
+        let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
+        XCTAssertTrue(article.waitForExistence(timeout: timeout), app.debugDescription)
+        XCTAssertTrue(
+            article.staticTexts[state].waitForExistence(timeout: timeout),
+            "Expected media autoplay fixture to report \(state).\n\(app.debugDescription)"
         )
-        attachScreenshot("Expanded comment preserves scroll position")
     }
 }

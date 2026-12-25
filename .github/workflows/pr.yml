@@ -7,120 +7,70 @@ on:
   push:
     branches:
       - master
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: pr-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  CI_DEVICE_NAME: iPhone 17 Pro
-  CI_IOS_RUNTIME_VERSION: "27.2"
-  CI_XCODE_VERSION: "27.3"
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   lint:
     name: lint
-    runs-on: xcode-27
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Check SwiftSoup pins
-        run: python3 scripts/ci/swiftsoup-pins.py
-
-      - name: Install SwiftLint
+      - name: Check SwiftSoup pins and UI test manifests
         run: |
-          if ! command -v swiftlint >/dev/null 2>&1; then
-            brew install swiftlint
+          python3 scripts/ci/swiftsoup-pins.py
+          ./run_ui_tests.sh validate
+
+      - name: Run script and release helper tests
+        run: |
+          bash scripts/tests/run-tests-harness-tests.sh
+          python3 scripts/tests/verify-ui-xcresult-tests.py
+          export GEM_HOME="${RUNNER_TEMP:-/tmp}/gems"
+          if ! ruby -rminitest/autorun -e '' 2>/dev/null; then
+            gem install --no-document minitest
           fi
+          if ! ruby -rnanaimo -e '' 2>/dev/null; then
+            gem install --no-document nanaimo -v 0.4.0
+          fi
+          # app-review-replacement-tests.rb requires release-tag-tests.rb and runs both suites.
+          ruby scripts/tests/app-review-replacement-tests.rb
 
       - name: SwiftLint
-        run: swiftlint lint --config .swiftlint.yml --reporter github-actions-logging
-
-  build:
-    name: build
-    runs-on: xcode-27
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Prepare Xcode
-        run: scripts/ci/setup-xcode-simulator.sh --xcode-only
-
-      - name: Build Debug
         run: |
-          set -o pipefail
-          mkdir -p artifacts/logs artifacts/xcresults
-          xcodebuild build \
-            -project Hackers.xcodeproj \
-            -scheme Hackers \
-            -destination "$CI_DESTINATION" \
-            -resultBundlePath artifacts/xcresults/Hackers-Build.xcresult \
-            2>&1 | tee artifacts/logs/build.log
-
-      - name: Upload failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: build-diagnostics
-          path: |
-            artifacts/logs
-            artifacts/xcresults
-          if-no-files-found: ignore
-          retention-days: 14
+          docker run --rm -v "${{ github.workspace }}:/work" -w /work \
+            ghcr.io/realm/swiftlint:0.65.0 \
+            lint --config .swiftlint.yml --reporter github-actions-logging
 
   test:
     name: test
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Prepare Xcode and simulator
-        run: scripts/ci/setup-xcode-simulator.sh
+      - name: Select Xcode and compile app + UI tests
+        run: scripts/ci/setup-xcode-simulator.sh --unit-tests
 
-      - name: Run module tests
+      - name: Run unit tests
+        timeout-minutes: 15
         run: |
           set -o pipefail
           mkdir -p artifacts/logs
           ./run_tests.sh -v 2>&1 | tee artifacts/logs/run-tests.log
 
-      - name: Upload failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-diagnostics
-          path: |
-            artifacts/logs
-            **/*.xcresult
-          if-no-files-found: ignore
-          retention-days: 14
-
-  ui-smoke:
-    name: ui smoke
-    runs-on: xcode-27
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build UI tests and boot simulator
-        run: scripts/ci/setup-xcode-simulator.sh --prepare-ui-tests
-
-      - name: Run UI smoke tests
-        timeout-minutes: 32
-        run: |
-          set -o pipefail
-          mkdir -p artifacts/logs
-          ./run_ui_tests.sh smoke 2>&1 | tee artifacts/logs/ui-smoke.log
-
-      - name: Upload smoke results
+      - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-smoke-diagnostics
+          name: pr-test-diagnostics
           path: |
             artifacts/logs
             artifacts/xcresults
