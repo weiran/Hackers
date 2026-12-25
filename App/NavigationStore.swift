@@ -33,12 +33,14 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     var showingLogin = false
     var showingSettings = false
     struct WidgetRequest: Equatable {
+        let token = UUID()
         let id: Int
         let source: PostType
         let presentation: PostLinkPresentation
     }
 
     var widgetRequest: WidgetRequest?
+    private var deepLinkTask: Task<Void, Never>?
     private var commentScrollAnchors: [Int: Int] = [:]
 
     func showPost(_ post: Domain.Post) {
@@ -189,17 +191,32 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         case "widget":
             guard let id = parameters["id"].flatMap(Int.init), id > 0,
                   let source = parameters["source"].flatMap(PostType.init(rawValue:)) else { return }
-            showingSettings = false
-            showingLogin = false
-            widgetRequest = WidgetRequest(
+            let request = WidgetRequest(
                 id: id,
                 source: source,
                 presentation: parameters["open"] == "article" ? .collapsedBrowser : .expandedComments
             )
+            showingSettings = false
+            showingLogin = false
+            deepLinkTask?.cancel()
+            // Dismiss any full-screen In-App Browser before assigning widgetRequest so
+            // MainContentView is active when its `.task(id: widgetRequest)` observer runs.
+            deepLinkTask = Task { @MainActor in
+                await LinkOpener.dismissInAppBrowser()
+                guard !Task.isCancelled else { return }
+                widgetRequest = request
+            }
         case "item":
             if let idString = parameters["id"],
                let id = Int(idString), id > 0 {
-                showPost(withId: id)
+                showingSettings = false
+                showingLogin = false
+                deepLinkTask?.cancel()
+                deepLinkTask = Task { @MainActor in
+                    await LinkOpener.dismissInAppBrowser()
+                    guard !Task.isCancelled else { return }
+                    showPost(withId: id)
+                }
             }
         default:
             break

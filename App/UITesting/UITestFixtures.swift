@@ -2,6 +2,7 @@
 import Data
 import Domain
 import Foundation
+import os
 import Shared
 import SwiftUI
 
@@ -49,6 +50,8 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
 
     private let failFirstCommentLoad: Bool
     private let commentSubmission: UITestLaunchConfiguration.CommentSubmissionFixture
+    private let delayedReplyID: Int?
+    private let loadedPostIDs = OSAllocatedUnfairLock(initialState: Set<Int>())
 
     init(
         profile: UITestLaunchConfiguration.FixtureProfile,
@@ -57,6 +60,7 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
     ) {
         self.failFirstCommentLoad = failFirstCommentLoad
         self.commentSubmission = commentSubmission
+        delayedReplyID = ProcessInfo.processInfo.environment["UITEST_DELAYED_REPLY"].flatMap(Int.init)
         commentsByPostID = Self.makeCommentsByPostID()
         let functionalPosts = Self.makeActivePosts()
         switch profile {
@@ -203,7 +207,12 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
             let network = UITestCommentPageNetwork(post: post, comments: comments(for: id))
             return try await PostRepository(networkManager: network).getPost(id: id)
         }
-        post.comments = comments(for: id)
+        let firstLoad = loadedPostIDs.withLock { $0.insert(id).inserted }
+        var postComments = comments(for: id)
+        if firstLoad, let delayedReplyID {
+            postComments.removeAll { $0.id == delayedReplyID }
+        }
+        post.comments = postComments
         if let commentCount = post.comments?.count, commentCount > 0 {
             post.commentsCount = max(post.commentsCount, commentCount)
         }

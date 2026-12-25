@@ -219,6 +219,7 @@ struct MainContentView: View {
     }
 
     private func openWidgetPost(_ request: NavigationStore.WidgetRequest) async {
+        showWhatsNew = false
         let id = request.id
         var post = feedViewModel.posts.first { $0.id == id }
         if post == nil, let story = WidgetSnapshot.load(request.source)?.stories.first(where: { $0.id == id }) {
@@ -233,6 +234,10 @@ struct MainContentView: View {
             if thread.post == nil { await thread.loadComments() }
             post = thread.post
         }
+        guard !Task.isCancelled, navigationStore.widgetRequest == request else { return }
+        // Close any open In-App Browser before navigating or presenting a new article,
+        // otherwise the old SFSafariViewController remains on top of the new destination.
+        await LinkOpener.dismissInAppBrowser()
         guard !Task.isCancelled, navigationStore.widgetRequest == request else { return }
         navigationStore.widgetRequest = nil
         guard let post, HackerNewsConstants.isItemURL(post.url) ||
@@ -263,7 +268,7 @@ struct MainContentView: View {
                     initialPost: navigationStore.selectedPost?.id == postID ? navigationStore.selectedPost : nil
                 )
             )
-            .id(postID)
+            .id(destination)
         case let .postBrowser(post, presentation):
             if isRegularWidth {
                 Group {

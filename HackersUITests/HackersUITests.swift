@@ -124,6 +124,36 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         attachScreenshot("Cleared reply badge")
     }
 
+    func testReplyRefreshesCachedThread() throws {
+        launchApp(
+            configuration: .init(authenticated: true),
+            delayedReplyID: UITestFixtureReference.laterScreenshotCommentID
+        )
+        let story = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8)
+        tapPost(story)
+        assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)], timeout: 8)
+        XCTAssertFalse(
+            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.laterScreenshotCommentID)].exists
+        )
+        edgeSwipeBack()
+
+        let profile = assertHittable(app.buttons["My Profile"], timeout: 8)
+        profile.tap()
+        let tabs = app.segmentedControls["profile.history"]
+        assertHittable(tabs.buttons["Replies"]).tap()
+        assertHittable(app.buttons["reply.106"], timeout: 8)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.47))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.94)))
+        let direct = assertHittable(app.buttons["reply.48354415"], timeout: 8)
+        direct.tap()
+
+        assertHittable(
+            app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.laterScreenshotCommentID)],
+            timeout: 8
+        )
+        attachScreenshot("Refreshed cached thread reply")
+    }
+
     func testProfileVotesAndBookmarks() throws {
         launchApp(configuration: .init(route: .comments(postID: screenshotPostID), authenticated: true))
         let title = assertHittable(commentsList.staticTexts["Swift 6.2 Released"], timeout: 8)
@@ -262,6 +292,81 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)])
         XCTAssertFalse(browserView.exists)
         attachScreenshot("Widget standalone discussion")
+    }
+
+    func testWidgetReplacesOpenInAppBrowser() throws {
+        let firstSent = DispatchSemaphore(value: 0)
+        let secondSent = DispatchSemaphore(value: 0)
+        let firstPort = try startLoopbackArticleServer(
+            title: "Swift 6.2 Released",
+            body: "First Safari article content",
+            onSent: { firstSent.signal() }
+        )
+        let secondPort = try startLoopbackArticleServer(
+            title: "Cloudflare Turnstile",
+            body: "Second Safari article content",
+            onSent: { secondSent.signal() }
+        )
+        launchApp(
+            configuration: UITestLaunchConfiguration(browserMode: .inAppBrowser),
+            safariPort: firstPort,
+            secondSafariPort: secondPort
+        )
+
+        let close = app.buttons.matching(NSPredicate(
+            format: "identifier == 'CancelBarItemButton' OR label == 'Done' OR label == 'Close'"
+        )).firstMatch
+        let firstArticleRoute = try XCTUnwrap(
+            URL(string: "com.weiranzhang.Hackers://widget?id=\(screenshotPostID)&source=news&open=article")
+        )
+        let askDiscussionRoute = try XCTUnwrap(
+            URL(string: "com.weiranzhang.Hackers://widget?id=\(UITestFixtureReference.askPostID)&source=ask&open=discussion")
+        )
+        let secondArticleRoute = try XCTUnwrap(
+            URL(string: "com.weiranzhang.Hackers://widget?id=\(longCommentsPostID)&source=news&open=article")
+        )
+
+        // Use the system URL opener so iOS delivers each widget link to the running app
+        // rather than relaunching it.
+        XCUIDevice.shared.system.open(firstArticleRoute)
+        XCTAssertTrue(close.waitForExistence(timeout: 60))
+        XCTAssertEqual(firstSent.wait(timeout: .now() + 45), .success)
+        let firstText = app.webViews.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "First Safari article content")
+        ).firstMatch
+        XCTAssertTrue(firstText.waitForExistence(timeout: 45))
+
+        // Tapping a discussion widget while In-App Browser is open must dismiss Safari.
+        XCUIDevice.shared.system.open(askDiscussionRoute)
+        assertAbsent(close, timeout: 10)
+        assertHasVisibleIntersection(
+            commentsList.staticTexts["Ask HN: What are you using for iOS UI testing in 2026?"],
+            in: commentsList,
+            timeout: 10
+        )
+        attachScreenshot("Widget discussion dismissed Safari")
+
+        // Open an article in Safari again, then tap another article widget.
+        XCUIDevice.shared.system.open(firstArticleRoute)
+        XCTAssertTrue(close.waitForExistence(timeout: 60))
+        XCTAssertEqual(firstSent.wait(timeout: .now() + 45), .success)
+        XCTAssertTrue(firstText.waitForExistence(timeout: 45))
+
+        XCUIDevice.shared.system.open(secondArticleRoute)
+        XCTAssertEqual(secondSent.wait(timeout: .now() + 45), .success)
+        let secondText = app.webViews.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "Second Safari article content")
+        ).firstMatch
+        XCTAssertTrue(secondText.waitForExistence(timeout: 45))
+        attachScreenshot("Widget article replaced Safari")
+
+        // Closing the new Safari must return directly to the app, not a stacked old Safari.
+        let viewport = app.frame
+        let frame = try XCTUnwrap(waitForStableFrame(of: close, timeout: 20) {
+            isMeaningfullyVisible($0, in: viewport)
+        })
+        tapAbsolutePoint(x: frame.midX, y: frame.midY)
+        assertAbsent(close, timeout: 8)
     }
 
     func testReaderOptionFollowsBrowserModeWithoutResettingPreference() throws {
@@ -675,6 +780,43 @@ extension HackersUITestCase {
 
     /// Serves linked pages over loopback, because in-process HTML fixtures have no page history.
     /// Each has its own background color so a screenshot shows which one is visible.
+    func startLoopbackArticleServer(
+        title: String,
+        body: String,
+        onSent: @escaping @Sendable () -> Void
+    ) throws -> UInt16 {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let server = try NWListener(using: parameters)
+        let ready = expectation(description: "Loopback server ready for \(title)")
+        server.stateUpdateHandler = { state in
+            if case .ready = state { ready.fulfill() }
+        }
+        let html = """
+        <!doctype html><html lang="en"><head><title>\(title)</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body><article><h1>\(title)</h1><p>\(body)</p></article></body></html>
+        """
+        let headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\n"
+        let response = Data((headers + "Cache-Control: no-store\r\nConnection: close\r\n\r\n" + html).utf8)
+        server.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { data, _, _, error in
+                guard let data, error == nil else { return connection.cancel() }
+                let isArticle = data.starts(with: "GET /article ".utf8)
+                connection.send(content: response, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { error in
+                    if error == nil, isArticle {
+                        onSent()
+                    }
+                })
+            }
+        }
+        server.start(queue: .global())
+        wait(for: [ready], timeout: 5)
+        addTeardownBlock { server.cancel() }
+        return try XCTUnwrap(server.port).rawValue
+    }
+
     func launchServedArticle(configuration: UITestLaunchConfiguration, longThread: Bool = false) throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)

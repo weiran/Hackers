@@ -1314,4 +1314,69 @@ extension CommentsViewModelTests {
         await sut.refreshBookmarkAnnotations()
         #expect(sut.post?.isBookmarked == false)
     }
+
+    @MainActor
+    @Test("Loading a cached thread for a missing target comment refreshes from the server")
+    func loadCommentsEnsuringCommentRefreshesStaleCache() async {
+        mockPostUseCase.mockPost = createPostWithComments(comments: [createTestComment(id: 1)])
+        await sut.loadComments()
+        #expect(mockPostUseCase.getPostCallCount == 1)
+        #expect(sut.comment(withID: 2) == nil)
+
+        mockPostUseCase.mockPost = createPostWithComments(comments: [createTestComment(id: 1), createTestComment(id: 2)])
+        await sut.loadComments(ensuringCommentID: 2)
+
+        #expect(mockPostUseCase.getPostCallCount == 2)
+        #expect(sut.comment(withID: 2)?.id == 2)
+    }
+
+    @MainActor
+    @Test("Loading a cached thread for an already-present target comment reuses the cache")
+    func loadCommentsEnsuringPresentCommentReusesCache() async {
+        mockPostUseCase.mockPost = createPostWithComments(comments: [createTestComment(id: 1), createTestComment(id: 2)])
+        await sut.loadComments()
+        #expect(mockPostUseCase.getPostCallCount == 1)
+
+        await sut.loadComments(ensuringCommentID: 2)
+
+        #expect(mockPostUseCase.getPostCallCount == 1)
+        #expect(sut.comment(withID: 2)?.id == 2)
+    }
+
+    @MainActor
+    @Test("Loading a fresh thread for an absent target comment does not fetch twice")
+    func loadCommentsEnsuringMissingCommentOnFreshThreadFetchesOnce() async {
+        mockPostUseCase.mockPost = createPostWithComments(comments: [createTestComment(id: 1)])
+
+        await sut.loadComments(ensuringCommentID: 999)
+
+        #expect(mockPostUseCase.getPostCallCount == 1)
+        #expect(sut.comment(withID: 999) == nil)
+    }
+
+    @MainActor
+    @Test("Waiting on an in-flight stale load refreshes once when the target comment is missing")
+    func loadCommentsEnsuringCommentRefreshesAfterInFlightStaleLoad() async {
+        mockPostUseCase.shouldDelay = true
+        mockPostUseCase.postQueue = [
+            createPostWithComments(comments: [createTestComment(id: 1)]),
+            createPostWithComments(comments: [createTestComment(id: 1), createTestComment(id: 2)])
+        ]
+
+        let initialLoad = Task { await sut.loadComments() }
+        for _ in 0..<100 where !sut.isLoading {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(sut.isLoading)
+
+        let targetLoad = Task {
+            await sut.loadComments(ensuringCommentID: 2)
+        }
+
+        await initialLoad.value
+        await targetLoad.value
+
+        #expect(mockPostUseCase.getPostCallCount == 2)
+        #expect(sut.comment(withID: 2)?.id == 2)
+    }
 }
