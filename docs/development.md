@@ -189,8 +189,8 @@ Some existing warnings are non-blocking; do not expand unrelated lint cleanup in
 ## CI
 
 PR CI runs two jobs:
-* `lint` (`macos-26`): verifies `Packages/Package.resolved` vs Xcode workspace pins, runs script/release helper tests, and runs SwiftLint.
-* `test` (`xcode-27`): builds the app and UI tests (`--prepare-ui-tests`), boots the simulator once, runs all package unit tests in one `HackersPackages-Package` invocation (`./run_tests.sh -v`), and runs UI smoke tests (`./run_ui_tests.sh smoke`) via `test-without-building`.
+* `lint` (`ubuntu-latest`): verifies `Packages/Package.resolved` vs Xcode workspace pins, runs script/verifier/release helper tests, and runs SwiftLint.
+* `test` (`xcode-27`): builds the app and UI tests (`--prepare-ui-tests --defer-wallpaper-wait`), boots the simulator once, runs all package unit tests in one `HackersPackages-Package` invocation (`./run_tests.sh -v`) while simulator first-boot prewarm completes in the background, then runs UI smoke tests (`./run_ui_tests.sh smoke`) via `test-without-building`.
 
 Nightly (`nightly.yml`) runs the full functional UI suite across two parallel `xcode-27` shards (`shard1`, `shard2`) with `UI_TEST_RETRY=1`, surfacing any retried-then-passed test as a GitHub Actions warning.
 

@@ -18,15 +18,18 @@ DEVICE_NAME="${CI_DEVICE_NAME:-iPhone 17 Pro}"
 DIAGNOSTICS_PATH="${CI_DIAGNOSTICS_PATH:-artifacts/logs/simulator-diagnostics.txt}"
 MODE="boot-simulator"
 DOWNLOAD_IOS_PLATFORM="${CI_DOWNLOAD_IOS_PLATFORM:-0}"
+DEFER_WALLPAPER_WAIT="0"
 export DEVICE_NAME
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/ci/setup-xcode-simulator.sh [--boot-simulator|--prepare-ui-tests|--xcode-only] [--download-ios-platform]
+Usage: scripts/ci/setup-xcode-simulator.sh [--boot-simulator|--prepare-ui-tests|--wait-for-wallpaper|--xcode-only] [--defer-wallpaper-wait] [--download-ios-platform]
 
   --boot-simulator        Select Xcode, verify an iOS runtime, and boot CI_DEVICE_NAME.
   --prepare-ui-tests      Build UI tests before starting the simulator.
+  --wait-for-wallpaper    Wait for first-boot PosterBoard wallpaper prewarm on CI_DEVICE_UDID.
   --xcode-only            Select Xcode and run first launch setup only.
+  --defer-wallpaper-wait  Skip the wallpaper wait during --prepare-ui-tests so unit tests can overlap it.
   --download-ios-platform Download the iOS platform if no runtime is installed.
 USAGE
 }
@@ -39,8 +42,14 @@ while [[ $# -gt 0 ]]; do
     --prepare-ui-tests)
       MODE="prepare-ui-tests"
       ;;
+    --wait-for-wallpaper)
+      MODE="wait-for-wallpaper"
+      ;;
     --xcode-only)
       MODE="xcode-only"
+      ;;
+    --defer-wallpaper-wait)
+      DEFER_WALLPAPER_WAIT="1"
       ;;
     --download-ios-platform)
       DOWNLOAD_IOS_PLATFORM="1"
@@ -96,6 +105,37 @@ run_with_timeout() {
 
   return "$status"
 }
+
+wait_for_wallpaper_prewarm() {
+  local udid="$1"
+  local runtime_id="$2"
+  # On fresh hosted iOS 27.2 devices, wallpaper generation starts several
+  # minutes after SpringBoard is ready. During that burst even app launch
+  # notifications can miss XCTest's deadline. Observe it before running tests.
+  if [[ "${GITHUB_ACTIONS:-}" == "true" && "$runtime_id" == *iOS-27-2 ]]; then
+    echo "Waiting for first-boot wallpaper generation"
+    local predicate='process == "PosterBoard" AND category == "Prewarm" AND eventMessage CONTAINS "Prewarm is complete"'
+    local deadline=$((SECONDS + 840))
+    while true; do
+      if run_with_timeout 45 xcrun simctl spawn "$udid" log show --last 20m \
+          --style compact --predicate "$predicate" | grep 'Prewarm is complete'; then
+        break
+      fi
+      if (( SECONDS >= deadline )); then
+        # A cached simulator may have nothing to generate. A private log
+        # message must never be required for the test suite to execute.
+        echo "::warning::No wallpaper completion event observed, proceeding with booted simulator"
+        break
+      fi
+      sleep 20
+    done
+  fi
+}
+
+if [[ "$MODE" == "wait-for-wallpaper" ]]; then
+  wait_for_wallpaper_prewarm "${CI_DEVICE_UDID:?CI_DEVICE_UDID is required}" "${CI_RUNTIME_ID:-}"
+  exit 0
+fi
 
 # Standard and Duo-only runtimes can report the same OS version.
 select_ios_runtime() {
@@ -249,26 +289,8 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
   df -h .
   run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
 
-  # On fresh hosted iOS 27.2 devices, wallpaper generation starts several
-  # minutes after SpringBoard is ready. During that burst even app launch
-  # notifications can miss XCTest's deadline. Observe it before running tests.
-  if [[ "$MODE" == "prepare-ui-tests" && "${GITHUB_ACTIONS:-}" == "true" && "$RUNTIME_ID" == *iOS-27-2 ]]; then
-    echo "Waiting for first-boot wallpaper generation"
-    predicate='process == "PosterBoard" AND category == "Prewarm" AND eventMessage CONTAINS "Prewarm is complete"'
-    deadline=$((SECONDS + 840))
-    while true; do
-      if run_with_timeout 45 xcrun simctl spawn "$DEVICE_UDID" log show --last 20m \
-          --style compact --predicate "$predicate" | grep 'Prewarm is complete'; then
-        break
-      fi
-      if (( SECONDS >= deadline )); then
-        # A cached simulator may have nothing to generate. A private log
-        # message must never be required for the test suite to execute.
-        echo "::warning::No wallpaper completion event observed, proceeding with booted simulator"
-        break
-      fi
-      sleep 20
-    done
+  if [[ "$MODE" == "prepare-ui-tests" && "$DEFER_WALLPAPER_WAIT" != "1" ]]; then
+    wait_for_wallpaper_prewarm "$DEVICE_UDID" "$RUNTIME_ID"
   fi
 } 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"
 
@@ -283,5 +305,6 @@ if [[ -n "${GITHUB_ENV:-}" ]]; then
     echo "CI_UI_TEST_PLAN=${plans[0]}" >> "$GITHUB_ENV"
   fi
   echo "CI_DEVICE_UDID=$DEVICE_UDID" >> "$GITHUB_ENV"
+  echo "CI_RUNTIME_ID=$RUNTIME_ID" >> "$GITHUB_ENV"
   echo "CI_DESTINATION=platform=iOS Simulator,id=$DEVICE_UDID" >> "$GITHUB_ENV"
 fi
