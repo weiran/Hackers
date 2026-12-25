@@ -9,16 +9,16 @@ The app is organized around feature modules, protocol-based use cases, repositor
 | Path | Responsibility |
 | --- | --- |
 | `App/` | App entry point, root navigation, app delegates, in-app browser, release "What's New" coordination. |
-| `Domain/` | Core models, use case protocols, parser helpers, and domain-level contracts. |
-| `Data/` | Repository implementations, Hacker News parsing, persistence, authentication, bookmarks, search, support purchase state. |
-| `Networking/` | `NetworkManagerProtocol` and HTTP implementation. |
-| `Shared/` | Dependency container, shared services, navigation protocol, voting ViewModel, loading state, session/toast/share/link helpers. |
-| `DesignSystem/` | Shared SwiftUI components, colors, text scaling, post display, thumbnail, vote UI, mail view. |
-| `Features/Authentication/` | Login UI and authentication ViewModel. |
-| `Features/Feed/` | Feed lists, post loading, pagination, voting, bookmarks, search entry points. |
-| `Features/Comments/` | Comment tree UI, comment loading, collapse/expand, voting. |
-| `Features/Settings/` | Settings UI, app preferences, support UI, authentication entry points, what's-new entry points. |
-| `Features/WhatsNew/` | Release notes presentation and "seen version" state. |
+| `Packages/Domain/` | Core models, use case protocols, parser helpers, and domain-level contracts. |
+| `Packages/Data/` | Repository implementations, Hacker News parsing, persistence, authentication, bookmarks, search, support purchase state. |
+| `Packages/Networking/` | `NetworkManagerProtocol` and HTTP implementation. |
+| `Packages/Shared/` | Dependency container, shared services, navigation protocol, voting ViewModel, loading state, session/toast/share/link helpers. |
+| `Packages/DesignSystem/` | Shared SwiftUI components, colors, text scaling, post display, thumbnail, vote UI, mail view. |
+| `Packages/Features/Authentication/` | Login UI and authentication ViewModel. |
+| `Packages/Features/Feed/` | Feed lists, post loading, pagination, voting, bookmarks, search entry points. |
+| `Packages/Features/Comments/` | Comment tree UI, comment loading, collapse/expand, voting. |
+| `Packages/Features/Settings/` | Settings UI, app preferences, support UI, authentication entry points, what's-new entry points. |
+| `Packages/Features/WhatsNew/` | Release notes presentation and "seen version" state. |
 | `Widgets/` | WidgetKit extension for configurable Stories and Bookmarks on the Home Screen. |
 | `Extensions/` | Share/action extension code for opening Hacker News item URLs in the main app. |
 | `App/UITesting/` | Deterministic dependency overrides and fixtures used by UI tests and screenshot generation. |
@@ -26,9 +26,7 @@ The app is organized around feature modules, protocol-based use cases, repositor
 
 ## Module Shape
 
-Each top-level Swift package has its own `Package.swift` and test target. The feature
-modules are products within the shared `Features/Package.swift`, rather than separate
-packages. Packages use Swift tools 6.4 and `platforms: [.iOS(.v26)]`.
+All local modules are defined in a single `Packages/Package.swift` manifest using Swift tools 6.4 and `platforms: [.iOS(.v26)]`, tested in a single `HackersPackages-Package` invocation via `./run_tests.sh`.
 
 Current package set:
 

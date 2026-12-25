@@ -39,15 +39,13 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CI_DEVICE_NAME: iPhone 17 Pro
-  XCODE_VERSION_FILE: .github/xcode-version
   BUNDLE_WITHOUT: development
   BUNDLE_VERSION: system
 
 jobs:
   testflight:
     name: testflight
-    runs-on: xcode-27
+    runs-on: ${{ (github.event.inputs.distribute_existing == 'true' || github.event.inputs.local_ipa_asset != '') && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 120
     environment: testflight
     steps:
@@ -57,6 +55,7 @@ jobs:
           ref: ${{ github.event.inputs.distribute_existing == 'true' && github.ref || github.event.inputs.release_tag || github.ref }}
 
       - name: Prepare Xcode
+        if: ${{ github.event.inputs.distribute_existing != 'true' && github.event.inputs.local_ipa_asset == '' }}
         run: scripts/ci/setup-xcode-simulator.sh --xcode-only
 
       - name: Install Bundler dependencies

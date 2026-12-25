@@ -1,6 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+CI_CONFIG_FILE="${CI_CONFIG_FILE:-.github/ci-config.env}"
+if [[ -f "$CI_CONFIG_FILE" ]]; then
+  # Load defaults without overriding explicit caller environment variables.
+  while IFS='=' read -r key raw_value; do
+    [[ -z "$key" || "$key" == \#* ]] && continue
+    value="${raw_value%\"}"
+    value="${value#\"}"
+    if [[ -z "${!key:-}" ]]; then
+      export "$key=$value"
+    fi
+  done < "$CI_CONFIG_FILE"
+fi
+
 DEVICE_NAME="${CI_DEVICE_NAME:-iPhone 17 Pro}"
 XCODE_VERSION_FILE="${XCODE_VERSION_FILE:-.github/xcode-version}"
 DIAGNOSTICS_PATH="${CI_DIAGNOSTICS_PATH:-artifacts/logs/simulator-diagnostics.txt}"
@@ -264,9 +277,10 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
 
 if [[ -n "${GITHUB_ENV:-}" ]]; then
   if [[ "$MODE" == "prepare-ui-tests" ]]; then
-    plans=("$build_dir"/Build/Products/Hackers_iphonesimulator*.xctestrun)
+    plans=("$build_dir"/Build/Products/Hackers_*iphonesimulator*.xctestrun)
     if [[ ${#plans[@]} -ne 1 || ! -f "${plans[0]}" ]]; then
       echo "Expected one simulator test plan in $build_dir/Build/Products" >&2
+      ls -la "$build_dir/Build/Products" >&2 || true
       exit 1
     fi
     echo "CI_UI_TEST_PLAN=${plans[0]}" >> "$GITHUB_ENV"
