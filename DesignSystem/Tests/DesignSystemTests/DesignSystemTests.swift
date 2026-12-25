@@ -58,7 +58,7 @@ struct PostAgeTests {
 
     @Test func relativeText() {
         #expect(PostAge("1 minute ago")?.short == "1m")
-        #expect(PostAge("3 months ago")?.short == "3mo")
+        #expect(PostAge("3 months ago")?.short == "3M")
         #expect(PostAge("just now")?.short == "just now")
         #expect(PostAge("  ") == nil)
         #expect(PostAge("2023-01-01Tbad") == nil)

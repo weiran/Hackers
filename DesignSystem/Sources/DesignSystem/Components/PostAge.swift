@@ -37,7 +37,8 @@ public func abbreviatedAge(_ age: String) -> String {
     case "hour", "hours": return "\(value)h"
     case "day", "days": return "\(value)d"
     case "week", "weeks": return "\(value)w"
-    case "month", "months": return "\(value)mo"
+    // Capital M tells months apart from minutes.
+    case "month", "months": return "\(value)M"
     case "year", "years": return "\(value)y"
     default: return age
     }

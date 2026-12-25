@@ -88,7 +88,7 @@ public struct PostDisplayView: View {
     }
 
     private func ageText(_ age: PostAge) -> some View {
-        Text(age.short.uppercased())
+        Text(age.short)
             .scaledFont(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
