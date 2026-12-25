@@ -48,10 +48,15 @@ public struct PostPillView: View {
         let iconDimension: CGFloat = 12
         HStack(spacing: 4) {
             if let iconName {
-                Image(systemName: iconName)
-                    .scaledFont(.caption2)
-                    .foregroundStyle(textColor)
-                    .frame(width: iconDimension, height: iconDimension)
+                ZStack {
+                    // Without a label, stay as tall as the other pills and 44pt wide to tap.
+                    Text(" ").scaledFont(.caption).hidden()
+                    Image(systemName: iconName)
+                        .scaledFont(.caption2)
+                        .foregroundStyle(textColor)
+                        .frame(width: iconDimension, height: iconDimension)
+                }
+                .frame(minWidth: text.isEmpty ? 24 : nil)
             }
             if let numericValue {
                 Text(text)
@@ -59,12 +64,13 @@ public struct PostPillView: View {
                     .foregroundStyle(textColor)
                     .contentTransition(.numericText())
                     .animation(.easeInOut(duration: 0.2), value: numericValue)
-            } else {
+            } else if !text.isEmpty {
                 Text(text)
                     .scaledFont(.caption)
                     .foregroundStyle(textColor)
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
         .background(Capsule().fill(backgroundColor))
@@ -205,7 +211,15 @@ extension PostDisplayView {
         return pillView(configuration: configuration, action: onCommentsTap)
     }
 
+    /// Drops its label when the counts need the room.
     var bookmarkPill: some View {
+        ViewThatFits(in: .horizontal) {
+            bookmarkPill(text: displayedBookmarked ? "Saved" : "Save")
+            bookmarkPill(text: "")
+        }
+    }
+
+    private func bookmarkPill(text: String) -> some View {
         let isBookmarked = displayedBookmarked
         let style = AppColors.PillStyle.bookmark(isSaved: isBookmarked)
         let backgroundColor = AppColors.pillBackground(for: style, colorScheme: colorScheme)
@@ -218,7 +232,7 @@ extension PostDisplayView {
 
         let configuration = PillConfiguration(
             iconName: iconName,
-            text: isBookmarked ? "Saved" : "Save",
+            text: text,
             textColor: textColor,
             backgroundColor: backgroundColor,
             accessibilityLabel: accessibilityLabel,

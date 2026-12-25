@@ -183,9 +183,9 @@ public struct PostDisplayView: View {
                                     namespace: matchedGeometryNamespace,
                                     isSource: isMatchedGeometrySource
                                 )
-                            Spacer(minLength: 8)
                             if onBookmarkTap != nil {
                                 bookmarkPill
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
                             }
                         }
                         .scaledFont(.caption)

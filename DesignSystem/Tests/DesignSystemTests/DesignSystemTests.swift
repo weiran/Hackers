@@ -46,6 +46,40 @@ struct DesignSystemTests {
     }
 }
 
+@Suite("Post pills")
+@MainActor
+struct PostPillTests {
+    /// The iPad sidebar at its default width, less the list's margins.
+    private let sidebarWidth: CGFloat = 288
+
+    @Test(arguments: TextSize.allCases, [false, true])
+    func stayOnOneLineInSidebar(textSize: TextSize, isBookmarked: Bool) {
+        let short = size(score: 1, comments: 1, textSize: textSize, isBookmarked: isBookmarked)
+        let long = size(score: 6_015, comments: 4_208, textSize: textSize, isBookmarked: isBookmarked)
+        #expect(short.width == sidebarWidth)
+        #expect(long == short)
+    }
+
+    private func size(score: Int, comments: Int, textSize: TextSize, isBookmarked: Bool) -> CGSize {
+        let post = Post(
+            id: 1,
+            url: URL(string: "https://example.com")!,
+            title: "Title",
+            age: "1 hour ago",
+            commentsCount: comments,
+            by: "author",
+            score: score,
+            postType: .news,
+            upvoted: false,
+            isBookmarked: isBookmarked
+        )
+        let controller = UIHostingController(
+            rootView: PostDisplayView(post: post, onBookmarkTap: { true }).textScaling(for: textSize)
+        )
+        return controller.sizeThatFits(in: CGSize(width: sidebarWidth, height: .greatestFiniteMagnitude))
+    }
+}
+
 @Suite("Post ages")
 @MainActor
 struct PostAgeTests {
