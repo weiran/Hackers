@@ -25,7 +25,7 @@ Always run `xcodebuild` commands from the project directory.
 Reuse stable DerivedData and build incrementally by default. Clean only when diagnosing build-cache problems; use fresh DerivedData only if cleaning fails or a clean release/CI build is required.
 
 ```bash
-xcodebuild -project Hackers.xcodeproj -scheme Hackers -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build
+xcodebuild -project Hackers.xcodeproj -scheme Hackers -destination 'platform=iOS Simulator,name=iPhone 18 Pro' build
 ```
 
 Use the project test runner:
@@ -50,6 +50,12 @@ For UI smoke coverage, use:
 * Choose the fastest test layer that catches the regression:
   * **Unit tests (`./run_tests.sh`, Swift Testing)** for parsing, repositories, ViewModels, routing, state machines, and concurrency.
   * **End-to-end UI tests (`HackersUITests`)** only for real OS/UIKit integration and cohesive user journeys (`WKWebView` gestures/autoplay, `SFSafariViewController`, sheet drags, keyboard/composer, real navigation/hittability). Avoid creating a separate simulator launch for every minor tweak or duplicating logic already covered by unit tests.
+* PR CI runs `lint` + app/UI-test compilation + unit tests (no XCUITest execution on PRs). When changing UI or OS-integration code, run the matching local UI test(s) on your Mac before handing off or merging and record the command and result:
+  * `App/PostCommentsSheet*` → `./run_ui_tests.sh single BrowserCommentsUITests/testBrowserSheetGesturesAndChrome` (and `testBrowserScrollPreservationAndReturnToTop` for scroll/anchor changes)
+  * `App/EmbeddedWebView.swift` / `App/PostLinkBrowserView.swift` → `./run_ui_tests.sh single NavigationAndCommentsUITests/testPageHistoryEdgeSwipesInBrowser` (and autoplay tests for media changes)
+  * `App/NavigationStore.swift` / `App/ContentView.swift` → `./run_ui_tests.sh single FeedAndSettingsUITests/testWidgetRoutingAndInAppBrowserDismissal` and relevant `FoldContinuityUITests` cases for split-view/adaptive changes
+  * `Packages/Features/Comments/**` → `./run_ui_tests.sh single NavigationAndCommentsUITests/testSwipeToCollapseThread` and/or `CommentingUITests/testComposerReplyDraftAndPosting`
+  * Broad UI changes → `./run_ui_tests.sh smoke`
 * Do not add tests for static marketing copy, trivial `UserDefaults` boilerplate, or test-harness flags.
 * Retain `.xcresult` bundles for UI test runs and record the exact command, destination, and selected tests. For visual claims, also retain screenshots of the tested state.
 

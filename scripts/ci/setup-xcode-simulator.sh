@@ -14,22 +14,20 @@ if [[ -f "$CI_CONFIG_FILE" ]]; then
   done < "$CI_CONFIG_FILE"
 fi
 
-DEVICE_NAME="${CI_DEVICE_NAME:-iPhone 17 Pro}"
+DEVICE_NAME="${CI_DEVICE_NAME:-iPhone 18 Pro}"
 DIAGNOSTICS_PATH="${CI_DIAGNOSTICS_PATH:-artifacts/logs/simulator-diagnostics.txt}"
 MODE="boot-simulator"
 DOWNLOAD_IOS_PLATFORM="${CI_DOWNLOAD_IOS_PLATFORM:-0}"
-DEFER_WALLPAPER_WAIT="0"
 export DEVICE_NAME
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/ci/setup-xcode-simulator.sh [--boot-simulator|--prepare-ui-tests|--wait-for-wallpaper|--xcode-only] [--defer-wallpaper-wait] [--download-ios-platform]
+Usage: scripts/ci/setup-xcode-simulator.sh [--boot-simulator|--prepare-ui-tests|--unit-tests|--xcode-only] [--download-ios-platform]
 
   --boot-simulator        Select Xcode, verify an iOS runtime, and boot CI_DEVICE_NAME.
-  --prepare-ui-tests      Build UI tests before starting the simulator.
-  --wait-for-wallpaper    Wait for first-boot PosterBoard wallpaper prewarm on CI_DEVICE_UDID.
+  --prepare-ui-tests      Build UI tests, boot simulator, and wait for iOS 27.2 wallpaper prewarm.
+  --unit-tests            Select Xcode, resolve simulator UDID, and compile app + UI tests without booting.
   --xcode-only            Select Xcode and run first launch setup only.
-  --defer-wallpaper-wait  Skip the wallpaper wait during --prepare-ui-tests so unit tests can overlap it.
   --download-ios-platform Download the iOS platform if no runtime is installed.
 USAGE
 }
@@ -42,14 +40,11 @@ while [[ $# -gt 0 ]]; do
     --prepare-ui-tests)
       MODE="prepare-ui-tests"
       ;;
-    --wait-for-wallpaper)
-      MODE="wait-for-wallpaper"
+    --unit-tests)
+      MODE="unit-tests"
       ;;
     --xcode-only)
       MODE="xcode-only"
-      ;;
-    --defer-wallpaper-wait)
-      DEFER_WALLPAPER_WAIT="1"
       ;;
     --download-ios-platform)
       DOWNLOAD_IOS_PLATFORM="1"
@@ -131,11 +126,6 @@ wait_for_wallpaper_prewarm() {
     done
   fi
 }
-
-if [[ "$MODE" == "wait-for-wallpaper" ]]; then
-  wait_for_wallpaper_prewarm "${CI_DEVICE_UDID:?CI_DEVICE_UDID is required}" "${CI_RUNTIME_ID:-}"
-  exit 0
-fi
 
 # Standard and Duo-only runtimes can report the same OS version.
 select_ios_runtime() {
@@ -270,14 +260,23 @@ if [[ -z "$DEVICE_UDID" ]]; then
 fi
 
 # Keep the compiler and a cold simulator from competing for runner memory.
-if [[ "$MODE" == "prepare-ui-tests" ]]; then
+if [[ "$MODE" == "prepare-ui-tests" || "$MODE" == "unit-tests" ]]; then
   mkdir -p artifacts/logs
   build_dir="${RUNNER_TEMP:-$PWD/artifacts}/HackersUITests"
-  # Only functional UI results are consumed here. Leave module coverage unchanged.
+  # Compiles the app, Action Extension, Widgets, and HackersUITests in one pass.
   xcodebuild build-for-testing -enableCodeCoverage NO -derivedDataPath "$build_dir" -project Hackers.xcodeproj -scheme Hackers \
     -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
     -onlyUsePackageVersionsFromResolvedFile \
     -only-testing:HackersUITests 2>&1 | tee artifacts/logs/build-ui-tests.log
+fi
+
+if [[ "$MODE" == "unit-tests" ]]; then
+  if [[ -n "${GITHUB_ENV:-}" ]]; then
+    echo "CI_DEVICE_UDID=$DEVICE_UDID" >> "$GITHUB_ENV"
+    echo "CI_RUNTIME_ID=$RUNTIME_ID" >> "$GITHUB_ENV"
+    echo "CI_DESTINATION=platform=iOS Simulator,id=$DEVICE_UDID" >> "$GITHUB_ENV"
+  fi
+  exit 0
 fi
 
 # bootstatus -b starts a stopped device and waits for the system UI. A
@@ -289,7 +288,7 @@ mkdir -p "$(dirname "$DIAGNOSTICS_PATH")"
   df -h .
   run_with_timeout 600 xcrun simctl bootstatus "$DEVICE_UDID" -b || exit $?
 
-  if [[ "$MODE" == "prepare-ui-tests" && "$DEFER_WALLPAPER_WAIT" != "1" ]]; then
+  if [[ "$MODE" == "prepare-ui-tests" ]]; then
     wait_for_wallpaper_prewarm "$DEVICE_UDID" "$RUNTIME_ID"
   fi
 } 2>&1 | tee "${DIAGNOSTICS_PATH%.txt}-boot.txt"

@@ -19,7 +19,7 @@ resolve_default_destination() {
   fi
   local detected=""
   if command -v xcrun >/dev/null 2>&1; then
-    detected="$(xcrun simctl list devices available -j 2>/dev/null | /usr/bin/python3 -c '
+    detected="$(xcrun simctl list devices available -j 2>/dev/null | python3 -c '
 import json, re, sys
 try:
     data = json.load(sys.stdin)
@@ -151,13 +151,17 @@ case "$MODE" in
     MODE=full
     SELECTED_TESTS=("${FULL_TESTS[@]}")
     ;;
+  validate|--validate-only)
+    MODE=validate
+    SELECTED_TESTS=("${FULL_TESTS[@]}")
+    ;;
   *)
-    echo "Unknown UI test mode: $MODE (expected smoke, full, shard1, shard2, adaptive, or single)" >&2
+    echo "Unknown UI test mode: $MODE (expected smoke, full, shard1, shard2, adaptive, single, or validate)" >&2
     exit 2
     ;;
 esac
 
-/usr/bin/python3 - "${FUNCTIONAL_TEST_SOURCES[@]}" -- "${FULL_TESTS[@]}" -- "${ADAPTIVE_TEST_SOURCES[@]}" -- "${ADAPTIVE_TESTS[@]}" -- "${SELECTED_TESTS[@]}" <<'PY'
+python3 - "${FUNCTIONAL_TEST_SOURCES[@]}" -- "${FULL_TESTS[@]}" -- "${ADAPTIVE_TEST_SOURCES[@]}" -- "${ADAPTIVE_TESTS[@]}" -- "${SELECTED_TESTS[@]}" <<'PY'
 import re
 import sys
 
@@ -209,6 +213,11 @@ all_known = set(functional_manifest) | set(adaptive_manifest)
 if not selected or len(selected) != len(set(selected)) or not set(selected).issubset(all_known):
     raise SystemExit(f"Invalid or duplicate UI test selection: {selected!r}")
 PY
+
+if [[ "$MODE" == "validate" ]]; then
+  echo "Validated ${#FULL_TESTS[@]} functional and ${#ADAPTIVE_TESTS[@]} adaptive UI test manifest entries."
+  exit 0
+fi
 
 TEST_SELECTION=()
 EXPECTED_IDENTIFIERS=()
@@ -275,7 +284,7 @@ if [[ -d "$RESULT_BUNDLE_PATH" ]]; then
   fi
   xcrun xcresulttool get test-results tests \
     --path "$RESULT_BUNDLE_PATH" \
-    --compact | /usr/bin/python3 scripts/ci/verify-ui-xcresult.py "${VERIFY_ARGS[@]}" "${EXPECTED_IDENTIFIERS[@]}" || verify_status=$?
+    --compact | python3 scripts/ci/verify-ui-xcresult.py "${VERIFY_ARGS[@]}" "${EXPECTED_IDENTIFIERS[@]}" || verify_status=$?
 else
   echo "UI test result bundle was not created at $RESULT_BUNDLE_PATH" >&2
   verify_status=1

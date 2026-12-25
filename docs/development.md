@@ -104,7 +104,7 @@ To diagnose one case, use its exact identifier from the full manifest.
 ./run_ui_tests.sh single CommentingUITests/testComposerReplyDraftAndPosting
 ```
 
-**Focused UI checks** runs each case in its own Xcode invocation with its own log metadata and result bundle. On fresh GitHub iOS 27.2 simulators, setup watches for wallpaper generation to finish because it stalls XCTest after boot. This check is bounded and only affects hosted UI jobs. Each runner builds once and uses the generated `.xctestrun` file for up to six separate launches on its simulator. Use the optional workflow input for one case, or leave it blank for the regression groups in `scripts/ci/check-ui.sh`. A push to `ci/ui-check/**` runs those groups on that commit, including before the workflow is merged. A failed case fails its group. No case is retried.
+**UI Tests workflow (`.github/workflows/ui.yml`)** runs post-merge smoke tests on `master` whenever UI-impacting paths change (coalescing bursts with `cancel-in-progress: false`), and supports manual `workflow_dispatch` for `smoke`, `full` (`shard1` + `shard2`), `single`, or `adaptive`. On fresh GitHub iOS 27.2 simulators, setup watches for wallpaper generation to finish because it stalls XCTest after boot. Manual and release dispatches default to `retry: false` so release evidence is clean.
 
 Use native XCTest waits for interaction and disappearance. Use geometry checks for actual layout requirements. A polling deadline cannot interrupt an in-flight accessibility query, so the runner also enables Xcode’s five-minute per-test execution allowance.
 
@@ -188,20 +188,20 @@ Some existing warnings are non-blocking; do not expand unrelated lint cleanup in
 
 ## CI
 
-PR CI runs two jobs:
-* `lint` (`ubuntu-24.04`): verifies `Packages/Package.resolved` vs Xcode workspace pins, runs script/verifier/release helper tests, and runs SwiftLint.
-* `test` (`xcode-27`): builds the app and UI tests (`--prepare-ui-tests --defer-wallpaper-wait`), boots the simulator once, runs all package unit tests in one `HackersPackages-Package` invocation (`./run_tests.sh -v`) while simulator first-boot prewarm completes in the background, then runs UI smoke tests (`./run_ui_tests.sh smoke`) via `test-without-building`.
+PR CI runs two jobs on PRs and pushes to `master`:
+* `lint` (`ubuntu-latest`): verifies `Packages/Package.resolved` vs Xcode workspace pins, validates the `run_ui_tests.sh` manifests, runs script/verifier/release helper tests, and runs SwiftLint via `ghcr.io/realm/swiftlint:0.65.0`.
+* `test` (`xcode-27`): selects Xcode 27.3 and resolves the `iPhone 18 Pro` simulator UDID (`--unit-tests`), compiles the app, extensions, and `HackersUITests` via `build-for-testing`, and runs all package unit tests in one `HackersPackages-Package` invocation (`./run_tests.sh -v`).
 
-Nightly (`nightly.yml`) runs the full functional UI suite across two parallel `xcode-27` shards (`shard1`, `shard2`) with `UI_TEST_RETRY=1`, surfacing any retried-then-passed test as a GitHub Actions warning.
+UI validation (`ui.yml`) runs post-merge on `master` when UI-impacting paths change (smoke suite, `cancel-in-progress: false`) and on demand via `workflow_dispatch` (`smoke`, sharded `full`, `single`, or `adaptive`).
 
 Release workflows (`release-testflight.yml` and `release-appstore.yml`) run on `macos-26` for non-compiling operations (`local_ipa_asset`, `distribute_existing`, App Store review submission) and `xcode-27` only when archiving from source.
 
 Primary workflows:
 
 * `.github/workflows/pr.yml`
-  * Runs on PRs to `master` (and manual dispatch). Checks: `lint` and `test`.
-* `.github/workflows/nightly.yml`
-  * Runs sharded full functional UI validation (`shard1`, `shard2`) with retry warnings.
+  * Runs on PRs and pushes to `master` (and manual dispatch). Checks: `lint` and `test`.
+* `.github/workflows/ui.yml`
+  * Runs post-merge UI smoke on `master` UI changes and on-demand `smoke` / sharded `full` / `single` / `adaptive` suites.
 * `.github/workflows/release-testflight.yml`
   * Protected TestFlight release workflow.
 * `.github/workflows/release-appstore.yml`
