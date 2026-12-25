@@ -496,12 +496,14 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons["Search"], timeout: 8).tap()
         let author = app.buttons[AccessibilityIdentifier.Feed.searchAuthor]
         let clear = app.buttons[AccessibilityIdentifier.Feed.clearSearchAuthor]
+        let alert = app.alerts["Filter by Author"]
+        let field = alert.textFields["Username"]
         assertHittable(author).tap()
-        let field = assertHittable(app.textFields[AccessibilityIdentifier.Feed.authorField])
-        field.tap()
+        assertHittable(field)
+        XCTAssertFalse(alert.buttons["Apply"].isEnabled)
         field.typeText("swiftlang")
         attachScreenshot("Enter author")
-        assertHittable(app.buttons["Apply"]).tap()
+        assertHittable(alert.buttons["Apply"]).tap()
 
         let results = app.collectionViews[AccessibilityIdentifier.Feed.searchResults]
         let migration = results.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)]
@@ -529,7 +531,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertEqual(search.value as? String, "Migration")
         assertHittable(author).tap()
         assertHittable(field).typeText("SwiftLang")
-        assertHittable(app.buttons["Apply"]).tap()
+        assertHittable(alert.buttons["Apply"]).tap()
         assertHasVisibleIntersection(app.staticTexts["Usernames are case sensitive."], in: app)
         attachScreenshot("Case sensitive search")
         if UIDevice.current.userInterfaceIdiom == .pad {

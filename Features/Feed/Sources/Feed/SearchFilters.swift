@@ -27,6 +27,7 @@ struct SearchFilters: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
+        .tint(AppColors.appTintColor)
         .background(.bar)
     }
 
@@ -92,84 +93,73 @@ private struct AuthorFilter: View {
     let author: String?
     let onChange: (String?) -> Void
     @Binding var editing: Bool
+    @State private var draftUsername = ""
+
+    private var trimmedDraft: String {
+        draftUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button {
-                editing = true
-            } label: {
-                Label(author ?? "Author", systemImage: "person")
-                    .foregroundStyle(AppColors.appTintColor)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .padding(.leading, 10)
-                    .padding(.trailing, author == nil ? 10 : 0)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Author")
-            .accessibilityValue(author ?? "")
-            .accessibilityIdentifier(AccessibilityIdentifier.Feed.searchAuthor)
-            .popover(isPresented: $editing) {
-                AuthorEntry(username: author ?? "") { username in
-                    editing = false
-                    onChange(username)
+        Group {
+            if let author {
+                HStack(spacing: 0) {
+                    Button {
+                        draftUsername = author
+                        editing = true
+                    } label: {
+                        Label(author, systemImage: "person")
+                            .foregroundStyle(.tint)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .padding(.leading, 10)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Author")
+                    .accessibilityValue(author)
+                    .accessibilityIdentifier(AccessibilityIdentifier.Feed.searchAuthor)
+                    Button {
+                        onChange(nil)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.tint)
+                            .frame(width: 36, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Clear author")
+                    .accessibilityIdentifier(AccessibilityIdentifier.Feed.clearSearchAuthor)
                 }
-                .presentationCompactAdaptation(.popover)
-            }
-            if author != nil {
+                .font(.subheadline)
+                .background { Capsule().fill(.tint.opacity(0.15)).padding(.vertical, 7) }
+            } else {
                 Button {
-                    onChange(nil)
+                    draftUsername = ""
+                    editing = true
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(AppColors.appTintColor)
-                        .frame(width: 36, height: 44)
-                        .contentShape(Rectangle())
+                    Label("Author", systemImage: "person")
+                        .lineLimit(1)
                 }
-                .accessibilityLabel("Clear author")
-                .accessibilityIdentifier(AccessibilityIdentifier.Feed.clearSearchAuthor)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityLabel("Author")
+                .accessibilityValue("")
+                .accessibilityIdentifier(AccessibilityIdentifier.Feed.searchAuthor)
             }
         }
-        .font(.subheadline)
-        .background { Capsule().fill(.background).padding(.vertical, 7) }
-    }
-}
-
-private struct AuthorEntry: View {
-    @State private var username: String
-    let apply: (String) -> Void
-
-    init(username: String, apply: @escaping (String) -> Void) {
-        _username = State(initialValue: username)
-        self.apply = apply
-    }
-
-    @FocusState private var focused: Bool
-
-    private var value: String { username.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Author").font(.headline)
-            TextField("Username", text: $username)
+        .alert("Filter by Author", isPresented: $editing) {
+            TextField("Username", text: $draftUsername)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .textFieldStyle(.roundedBorder)
-                .focused($focused)
-                .submitLabel(.search)
-                .onSubmit { if User.isValidUsername(value) { apply(value) } }
                 .accessibilityIdentifier(AccessibilityIdentifier.Feed.authorField)
-            if !value.isEmpty && !User.isValidUsername(value) {
-                Text("Use letters, numbers, dashes or underscores.")
-                    .font(.footnote)
+            Button("Cancel", role: .cancel) {}
+            Button("Apply") {
+                guard User.isValidUsername(trimmedDraft) else { return }
+                onChange(trimmedDraft)
             }
-            Button("Apply") { apply(value) }
-                .buttonStyle(.borderedProminent)
-                .disabled(!User.isValidUsername(value))
+            .disabled(!User.isValidUsername(trimmedDraft))
+        } message: {
+            Text("Usernames are case sensitive.")
         }
-        .frame(idealWidth: 240)
-        .padding()
-        .onAppear { focused = true }
     }
 }
 
