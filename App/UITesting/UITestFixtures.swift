@@ -80,7 +80,7 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
     // Fixture rows intentionally stay compact so the test bootstrap remains navigable.
     // swiftlint:disable line_length
     private static let activePostFixtures: [PostFixture] = [
-        PostFixture(id: 48_345_248, url: "https://simpleflying.com/united-airlines-767-returns-newark-bluetooth-name-alert/", title: "United Airlines 767 returns to Newark after Bluetooth name sparks alert", age: "21 hours ago", commentsCount: 689, by: "Eridanus2", score: 355),
+        PostFixture(id: 48_345_248, url: "https://simpleflying.com/united-airlines-767-returns-newark-bluetooth-name-alert/", title: "United Airlines 767 returns to Newark after Bluetooth name sparks alert", age: "21 hours ago", commentsCount: 1_075, by: "Eridanus2", score: 355),
         PostFixture(id: 48_347_354, url: "https://techcrunch.com/2026/05/27/meta-officially-launches-instagram-facebook-and-whatsapp-subscriptions-with-more-to-come-including-ai-plans/", title: "Meta launches Instagram, Facebook, and WhatsApp subscriptions", age: "16 hours ago", commentsCount: 354, by: "tambourine_man", score: 224),
         PostFixture(id: 48_345_840, url: articleURL("https://hacktivis.me/articles/cloudflare-turnstile-webgl-fingerprinting", portKey: "UITEST_THREAD_PORT"), title: "Cloudflare Turnstile requiring fingerprintable WebGL", age: "19 hours ago", commentsCount: 366, by: "HypnoticOcelot", score: 675),
         PostFixture(id: UITestingBootstrap.postID, url: articleURL("https://www.swift.org/blog/swift-6.2-released/", portKey: "UITEST_SAFARI_PORT"), title: "Swift 6.2 Released", age: "10 hours ago", commentsCount: 202, by: "swiftlang", score: 279),

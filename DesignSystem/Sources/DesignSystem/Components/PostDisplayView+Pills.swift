@@ -110,11 +110,13 @@ extension PostDisplayView {
         if let onCommentsTap {
             Button(action: onCommentsTap) {
                 inlineCommentsLabel
+                    .padding(.horizontal, 10)
                     .frame(minWidth: 44, minHeight: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, -4)
+            // Take the tap area's padding back out so the count is spaced like its neighbours.
+            .padding(.horizontal, -10)
             .padding(.vertical, -8)
             .accessibilityLabel("\(post.commentsCount) comments")
         } else {

@@ -134,17 +134,21 @@ public struct PostDisplayView: View {
                                     metadataSeparator
                                 }
                             }
-                            if compactMode {
-                                inlineUpvoteStat
-                                metadataSeparator
-                                inlineCommentsStat
-                            }
-                            if let age {
+                            // Only the domain gives way in a tight row, so counts never wrap.
+                            Group {
                                 if compactMode {
+                                    inlineUpvoteStat
                                     metadataSeparator
+                                    inlineCommentsStat
                                 }
-                                ageText(age)
+                                if let age {
+                                    if compactMode {
+                                        metadataSeparator
+                                    }
+                                    ageText(age)
+                                }
                             }
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                     }
 

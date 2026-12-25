@@ -187,6 +187,10 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertLessThan(age.frame.maxY, app.staticTexts["Swift 6.2 Released"].frame.minY)
         XCTAssertFalse(feed.buttons["swiftlang"].exists)
         attachScreenshot("Compact post ages")
+        // A squeezed count wraps, leaving its button no wider than a shorter count's.
+        let shortCount = assertHittable(feed.buttons["202 comments"]).frame
+        let longCount = assertHittable(feed.buttons["1,075 comments"]).frame
+        XCTAssertGreaterThan(longCount.width, shortCount.width + 1)
     }
 
     func testWhatsNewFromSettings() throws {
