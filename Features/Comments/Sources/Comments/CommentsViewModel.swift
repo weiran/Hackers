@@ -146,12 +146,20 @@ public final class CommentsViewModel: @unchecked Sendable {
 
 extension CommentsViewModel {
     @MainActor
-    public func loadComments() async {
+    public func loadComments(ensuringCommentID targetID: Int? = nil) async {
         guard !Task.isCancelled else { return }
         if let pending = loadTask {
             await pending.value
+            guard !Task.isCancelled else { return }
+            if let targetID, indexByID[targetID] == nil, error == nil {
+                await refreshComments()
+            }
         } else if hasLoadedComments, error == nil {
-            await refreshBookmarkAnnotations()
+            if let targetID, indexByID[targetID] == nil {
+                await refreshComments()
+            } else {
+                await refreshBookmarkAnnotations()
+            }
         } else {
             await refreshComments()
         }

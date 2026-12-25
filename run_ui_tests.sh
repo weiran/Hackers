@@ -26,11 +26,13 @@ SMOKE_TESTS=(
 FULL_TESTS=(
   FeedAndSettingsUITests/testPublicProfiles
   FeedAndSettingsUITests/testRepliesInbox
+  FeedAndSettingsUITests/testReplyRefreshesCachedThread
   FeedAndSettingsUITests/testProfileVotesAndBookmarks
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
   FeedAndSettingsUITests/testWhatsNewFromSettings
   FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
   FeedAndSettingsUITests/testWidgetOpensInSelectedBrowser
+  FeedAndSettingsUITests/testWidgetReplacesOpenInAppBrowser
   FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
   FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
   FeedAndSettingsUITests/testSearchUsesMockedAlgoliaResults

@@ -140,6 +140,46 @@ struct LinkOpenerTests {
         #expect(openedURLs == [telURL])
         LinkOpener.resetEnvironment()
     }
+
+    @MainActor
+    @Test("Dismissing in-app browser dismisses presented Safari and awaits completion")
+    func dismissInAppBrowserDismissesPresentedSafari() async {
+        let safari = StubSafariViewController(
+            url: URL(string: "https://example.com")!,
+            configuration: SFSafariViewController.Configuration()
+        )
+        var dismissedController: SFSafariViewController?
+
+        LinkOpener.setEnvironmentForTesting(
+            presentedSafari: { safari },
+            dismissSafari: { controller in
+                dismissedController = controller
+            }
+        )
+        defer { LinkOpener.resetEnvironment() }
+
+        await LinkOpener.dismissInAppBrowser()
+
+        #expect(dismissedController === safari)
+    }
+
+    @MainActor
+    @Test("Dismissing in-app browser does nothing when no Safari is presented")
+    func dismissInAppBrowserNoOpWhenNonePresented() async {
+        var dismissCalled = false
+
+        LinkOpener.setEnvironmentForTesting(
+            presentedSafari: { nil },
+            dismissSafari: { _ in
+                dismissCalled = true
+            }
+        )
+        defer { LinkOpener.resetEnvironment() }
+
+        await LinkOpener.dismissInAppBrowser()
+
+        #expect(!dismissCalled)
+    }
 }
 
 // MARK: - Test Support
