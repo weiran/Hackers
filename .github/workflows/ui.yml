@@ -36,9 +36,9 @@ on:
         type: boolean
         default: false
       disable_posterboard:
-        description: Disable PosterBoard instead of waiting for wallpaper prewarm (experimental)
+        description: Disable PosterBoard instead of waiting for wallpaper prewarm (falls back automatically on error)
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -61,7 +61,7 @@ jobs:
 
       - name: Build UI tests and prepare simulator
         env:
-          CI_DISABLE_POSTERBOARD: ${{ inputs.disable_posterboard == true && '1' || '0' }}
+          CI_DISABLE_POSTERBOARD: ${{ (github.event_name == 'push' || inputs.disable_posterboard == true) && '1' || '0' }}
         run: scripts/ci/setup-xcode-simulator.sh --prepare-ui-tests
 
       - name: Run UI tests
