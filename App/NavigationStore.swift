@@ -42,6 +42,24 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     var widgetRequest: WidgetRequest?
     private var deepLinkTask: Task<Void, Never>?
     private var commentScrollAnchors: [Int: Int] = [:]
+    private let settingsProvider: () -> SettingsUseCase
+    private let prefersAdaptiveDarkModeSafari: () -> Bool
+    private let dismissInAppBrowser: @MainActor () async -> Void
+
+    init(
+        settingsProvider: @escaping () -> SettingsUseCase = { DependencyContainer.shared.getSettingsUseCase() },
+        prefersAdaptiveDarkModeSafari: @escaping () -> Bool = {
+            if #available(iOS 27.3, *) {
+                return !DeviceLayout.usesRegularWidthLayout
+            }
+            return false
+        },
+        dismissInAppBrowser: @escaping @MainActor () async -> Void = { await LinkOpener.dismissInAppBrowser() }
+    ) {
+        self.settingsProvider = settingsProvider
+        self.prefersAdaptiveDarkModeSafari = prefersAdaptiveDarkModeSafari
+        self.dismissInAppBrowser = dismissInAppBrowser
+    }
 
     func showPost(_ post: Domain.Post) {
         selectedPost = post
@@ -125,14 +143,14 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         if let itemID = HackerNewsConstants.itemID(from: url) {
             destination = .comments(postID: itemID)
         } else {
-            let settings = DependencyContainer.shared.getSettingsUseCase()
+            let settings = settingsProvider()
             let mode = settings.linkBrowserMode
             guard mode != .systemBrowser else { return false }
             if LinkOpener.supportsSafariReader(in: mode) {
                 if settings.safariReaderMode { return false }
                 // Safari owns Adaptive Dark Mode. Keep the detail column on wide
                 // windows, where presenting Safari would cover the feed.
-                if #available(iOS 27.3, *), !DeviceLayout.usesRegularWidthLayout {
+                if prefersAdaptiveDarkModeSafari() {
                     return false
                 }
             }
@@ -202,7 +220,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
             // Dismiss any full-screen In-App Browser before assigning widgetRequest so
             // MainContentView is active when its `.task(id: widgetRequest)` observer runs.
             deepLinkTask = Task { @MainActor in
-                await LinkOpener.dismissInAppBrowser()
+                await dismissInAppBrowser()
                 guard !Task.isCancelled else { return }
                 widgetRequest = request
             }
@@ -213,7 +231,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
                 showingLogin = false
                 deepLinkTask?.cancel()
                 deepLinkTask = Task { @MainActor in
-                    await LinkOpener.dismissInAppBrowser()
+                    await dismissInAppBrowser()
                     guard !Task.isCancelled else { return }
                     showPost(withId: id)
                 }

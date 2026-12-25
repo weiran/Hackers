@@ -124,6 +124,11 @@ run_case "multi_module_sums_swift_targets" 0 \
     "✅ Domain Data - 3 tests passed across 2 targets" \
     "$REPO_ROOT" Domain Data
 failures=$((failures + $?))
+run_case "app_hosted_unit_tests" 0 \
+    "✔ Test run with 18 tests in 5 suites passed after 1.2 seconds." 0 \
+    "✅ HackersAppTests - ✔ Test run with 18 tests in 5 suites passed" \
+    "$REPO_ROOT" App
+failures=$((failures + $?))
 
 # Reject non-.xcresult override paths before deleting anything.
 sentinel_dir="$TMP_DIR/do-not-delete"

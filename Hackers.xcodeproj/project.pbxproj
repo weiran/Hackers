@@ -12,7 +12,6 @@
 		AA2000010000000000000002 /* BrowserCommentsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000010000000000000002 /* BrowserCommentsUITests.swift */; };
 		AA2000010000000000000003 /* NavigationAndCommentsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000010000000000000003 /* NavigationAndCommentsUITests.swift */; };
 		AA20000100000000000000F1 /* FoldContinuityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA10000100000000000000F1 /* FoldContinuityUITests.swift */; };
-		AA2000010000000000000004 /* CommentVotingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000010000000000000004 /* CommentVotingUITests.swift */; };
 		AA2000010000000000000005 /* CommentingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000010000000000000005 /* CommentingUITests.swift */; };
 				243C00012E8B000100000001 /* HackersScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 243C00032E8B000100000001 /* HackersScreenshotTests.swift */; };
 		243C00022E8B000100000001 /* SnapshotHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 243C00042E8B000100000001 /* SnapshotHelper.swift */; };
@@ -37,6 +36,13 @@
 
 /* Begin PBXContainerItemProxy section */
 		3B8E7E44C0A843FAA297C10A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 24F39F7D18AFB1150055F8DC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 24F39F8418AFB1150055F8DC;
+			remoteInfo = Hackers;
+		};
+		BB1000010000000000000008 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 24F39F7D18AFB1150055F8DC /* Project object */;
 			proxyType = 1;
@@ -87,11 +93,11 @@
 		AA1000010000000000000002 /* BrowserCommentsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserCommentsUITests.swift; sourceTree = "<group>"; };
 		AA1000010000000000000003 /* NavigationAndCommentsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationAndCommentsUITests.swift; sourceTree = "<group>"; };
 		AA10000100000000000000F1 /* FoldContinuityUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoldContinuityUITests.swift; sourceTree = "<group>"; };
-		AA1000010000000000000004 /* CommentVotingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentVotingUITests.swift; sourceTree = "<group>"; };
 		AA1000010000000000000005 /* CommentingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentingUITests.swift; sourceTree = "<group>"; };
 				243C00032E8B000100000001 /* HackersScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HackersScreenshotTests.swift; sourceTree = "<group>"; };
 		243C00042E8B000100000001 /* SnapshotHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotHelper.swift; sourceTree = "<group>"; };
 		17AFE2AC4DD34C2F82AF632D /* HackersUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HackersUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BB1000010000000000000002 /* HackersAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HackersAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -123,6 +129,7 @@
 		241E7A5C2E4CB28F0013EEA1 /* Extensions */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (241E7A622E4CB28F0013EEA1 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = Extensions; sourceTree = "<group>"; };
 		AB12F33D440000000000000B /* Widgets */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (AB12F33D440000000000000C /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = Widgets; sourceTree = "<group>"; };
 		2432F7502E7C2F5200BA0D54 /* Assets */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Assets; sourceTree = "<group>"; };
+		BB1000010000000000000003 /* HackersAppTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = HackersAppTests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -131,6 +138,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				243C00102E8B000100000001 /* Shared in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BB1000010000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -179,6 +193,7 @@
 				241E7A5C2E4CB28F0013EEA1 /* Extensions */,
 				AB12F33D440000000000000B /* Widgets */,
 				2432F7502E7C2F5200BA0D54 /* Assets */,
+				BB1000010000000000000003 /* HackersAppTests */,
 				FFB3915B9B304E5FBCC9CFCE /* HackersUITests */,
 				24F39F8718AFB1150055F8DC /* Frameworks */,
 				24F39F8618AFB1150055F8DC /* Products */,
@@ -194,7 +209,6 @@
 				AA1000010000000000000002 /* BrowserCommentsUITests.swift */,
 				AA1000010000000000000003 /* NavigationAndCommentsUITests.swift */,
 				AA10000100000000000000F1 /* FoldContinuityUITests.swift */,
-				AA1000010000000000000004 /* CommentVotingUITests.swift */,
 				AA1000010000000000000005 /* CommentingUITests.swift */,
 								243C00032E8B000100000001 /* HackersScreenshotTests.swift */,
 				243C00042E8B000100000001 /* SnapshotHelper.swift */,
@@ -208,6 +222,7 @@
 				24F39F8518AFB1150055F8DC /* Hackers.app */,
 				2419D02024898DF700740184 /* HackersActionExtension.appex */,
 				AB12F33D4400000000000004 /* HackersWidgets.appex */,
+				BB1000010000000000000002 /* HackersAppTests.xctest */,
 				17AFE2AC4DD34C2F82AF632D /* HackersUITests.xctest */,
 			);
 			name = Products;
@@ -226,6 +241,27 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		BB1000010000000000000001 /* HackersAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BB1000010000000000000009 /* Build configuration list for PBXNativeTarget "HackersAppTests" */;
+			buildPhases = (
+				BB1000010000000000000004 /* Sources */,
+				BB1000010000000000000005 /* Frameworks */,
+				BB1000010000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BB1000010000000000000007 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				BB1000010000000000000003 /* HackersAppTests */,
+			);
+			name = HackersAppTests;
+			productName = HackersAppTests;
+			productReference = BB1000010000000000000002 /* HackersAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		4ACB6418B0D34871A7E10FEC /* HackersUITests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A7D0CAB3324D4D1BAA7E8B0A /* Build configuration list for PBXNativeTarget "HackersUITests" */;
@@ -349,6 +385,10 @@
 						CreatedOnToolsVersion = 26.2;
 						TestTargetID = 24F39F8418AFB1150055F8DC;
 					};
+					BB1000010000000000000001 = {
+						CreatedOnToolsVersion = 27.3;
+						TestTargetID = 24F39F8418AFB1150055F8DC;
+					};
 				};
 			};
 			buildConfigurationList = 24F39F8018AFB1150055F8DC /* Build configuration list for PBXProject "Hackers" */;
@@ -370,6 +410,7 @@
 				24F39F8418AFB1150055F8DC /* Hackers */,
 				2419D01F24898DF700740184 /* HackersActionExtension */,
 				AB12F33D4400000000000003 /* HackersWidgets */,
+				BB1000010000000000000001 /* HackersAppTests */,
 				4ACB6418B0D34871A7E10FEC /* HackersUITests */,
 			);
 		};
@@ -377,6 +418,13 @@
 
 /* Begin PBXResourcesBuildPhase section */
 		F84EF6AE7D774EF7BA1368A8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BB1000010000000000000006 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -433,7 +481,6 @@
 				AA2000010000000000000002 /* BrowserCommentsUITests.swift in Sources */,
 				AA2000010000000000000003 /* NavigationAndCommentsUITests.swift in Sources */,
 				AA20000100000000000000F1 /* FoldContinuityUITests.swift in Sources */,
-				AA2000010000000000000004 /* CommentVotingUITests.swift in Sources */,
 				AA2000010000000000000005 /* CommentingUITests.swift in Sources */,
 								243C00012E8B000100000001 /* HackersScreenshotTests.swift in Sources */,
 				243C00022E8B000100000001 /* SnapshotHelper.swift in Sources */,
@@ -461,6 +508,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BB1000010000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -468,6 +522,11 @@
 			isa = PBXTargetDependency;
 			target = 24F39F8418AFB1150055F8DC /* Hackers */;
 			targetProxy = 3B8E7E44C0A843FAA297C10A /* PBXContainerItemProxy */;
+		};
+		BB1000010000000000000007 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 24F39F8418AFB1150055F8DC /* Hackers */;
+			targetProxy = BB1000010000000000000008 /* PBXContainerItemProxy */;
 		};
 		24D1E48B2D981085005F1038 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -482,6 +541,51 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		BB100001000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 2KB59GPA9B;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.weiranzhang.HackersAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.4;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Hackers.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Hackers";
+			};
+			name = Debug;
+		};
+		BB100001000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 2KB59GPA9B;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.weiranzhang.HackersAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.4;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Hackers.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Hackers";
+			};
+			name = Release;
+		};
 		93B5A6FD21654F0FB8C41FC0 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -847,6 +951,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		BB1000010000000000000009 /* Build configuration list for PBXNativeTarget "HackersAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BB100001000000000000000A /* Debug */,
+				BB100001000000000000000B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		A7D0CAB3324D4D1BAA7E8B0A /* Build configuration list for PBXNativeTarget "HackersUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

@@ -152,9 +152,9 @@ The screenshot class is a manual generation workflow and is excluded from both `
 
 ## Test Layout
 
-All local modules live under `Packages/Package.swift` with tests beside each target (`Packages/<Module>/Tests/<Module>Tests/` and `Packages/Features/<Feature>/Tests/<Feature>Tests/`), executed in a single `HackersPackages-Package` build via `./run_tests.sh`.
+All local modules live under `Packages/Package.swift` with tests beside each target (`Packages/<Module>/Tests/<Module>Tests/` and `Packages/Features/<Feature>/Tests/<Feature>Tests/`), executed in a single `HackersPackages-Package` build alongside app-hosted `HackersAppTests` (`HackersAppTests/`) via `./run_tests.sh` (or `./run_tests.sh App` for app-hosted tests only).
 
-Use Swift Testing (`import Testing`, `@Suite`, `@Test`) for unit/ViewModel/repository/routing tests and reserve `HackersUITests` for real end-to-end OS/UIKit flows (gestures, Safari, sheets, keyboard, real navigation). Keep `run_ui_tests.sh`'s manifest in source order; Nightly runs `shard1` and `shard2` in parallel with `UI_TEST_RETRY=1`.
+Use Swift Testing (`import Testing`, `@Suite`, `@Test`) for unit, ViewModel, repository, routing, and app-hosted `App/` tests (`NavigationStore`, `PostCommentsSheetPresentation`, `ReplyInbox`, `ProfileModel`, `BrowserController`), and reserve `HackersUITests` for real end-to-end OS/UIKit flows (gestures, Safari, sheets, keyboard, real navigation). Keep `run_ui_tests.sh`'s manifests in source order.
 
 ## Coding Standards
 

@@ -33,6 +33,15 @@ struct HackersApp: App {
         #endif
     }
 
+    private static var isRunningUnitTests: Bool {
+        #if DEBUG
+        !UITestingBootstrap.isEnabled
+            && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        #else
+        false
+        #endif
+    }
+
     init() {
         #if DEBUG
         UITestingBootstrap.configureIfNeeded()
@@ -44,41 +53,45 @@ struct HackersApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainContentView(navigationStore: navigationStore)
-                .modifier(WidgetSync())
-                .environment(sessionService)
-                .environment(inbox)
-                .task(id: sessionService.username) {
-                    guard let name = await sessionService.restoredUsername(), !Task.isCancelled else {
-                        if !Task.isCancelled { inbox.select(nil) }
-                        return
+            if Self.isRunningUnitTests {
+                Color.clear
+            } else {
+                MainContentView(navigationStore: navigationStore)
+                    .modifier(WidgetSync())
+                    .environment(sessionService)
+                    .environment(inbox)
+                    .task(id: sessionService.username) {
+                        guard let name = await sessionService.restoredUsername(), !Task.isCancelled else {
+                            if !Task.isCancelled { inbox.select(nil) }
+                            return
+                        }
+                        inbox.select(name)
+                        if phase != .background { await inbox.refresh() }
                     }
-                    inbox.select(name)
-                    if phase != .background { await inbox.refresh() }
-                }
-                .onChange(of: phase) { _, new in
-                    if new == .background {
-                        wasBackgrounded = true
-                    } else if new == .active && wasBackgrounded {
-                        wasBackgrounded = false
-                        Task { await inbox.refresh() }
+                    .onChange(of: phase) { _, new in
+                        if new == .background {
+                            wasBackgrounded = true
+                        } else if new == .active && wasBackgrounded {
+                            wasBackgrounded = false
+                            Task { await inbox.refresh() }
+                        }
                     }
-                }
-                .onReceive(NotificationCenter.default.publisher(
-                    for: NSUbiquitousKeyValueStore.didChangeExternallyNotification
-                )) { _ in inbox.update() }
-                .environment(toastPresenter)
-                .environment(\.appRuntimePolicy, runtimePolicy)
-                .onAppear {
-                    setupAppearance()
-                    #if DEBUG
-                    UITestSizeClassOverride.shared.startListeningIfNeeded()
-                    #endif
-                    handleInitialUITestingRouteIfNeeded()
-                }
-                .onOpenURL { url in
-                    handleOpenURL(url)
-                }
+                    .onReceive(NotificationCenter.default.publisher(
+                        for: NSUbiquitousKeyValueStore.didChangeExternallyNotification
+                    )) { _ in inbox.update() }
+                    .environment(toastPresenter)
+                    .environment(\.appRuntimePolicy, runtimePolicy)
+                    .onAppear {
+                        setupAppearance()
+                        #if DEBUG
+                        UITestSizeClassOverride.shared.startListeningIfNeeded()
+                        #endif
+                        handleInitialUITestingRouteIfNeeded()
+                    }
+                    .onOpenURL { url in
+                        handleOpenURL(url)
+                    }
+            }
         }
     }
 

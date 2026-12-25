@@ -624,6 +624,26 @@ struct PostRepositoryTests {
         #expect(comments.map(\.id) == [601, 602, 603, 604])
     }
 
+    @Test("Interrupted second comment page retries and merges without error")
+    func getCommentsRetriesInterruptedSecondPage() async throws {
+        let storyID = 556
+        mockNetworkManager.enqueueGetResponse(
+            createMockSinglePostWithCommentsHTML(
+                storyID: storyID, commentIDs: [611, 612], morelink: true
+            )
+        )
+        mockNetworkManager.enqueueGetError(URLError(.networkConnectionLost))
+        mockNetworkManager.enqueueGetResponse(
+            createMockCommentsPageHTML(storyID: storyID, commentIDs: [613, 614], morelink: false)
+        )
+        let post = createTestPostWithId(storyID)
+
+        let comments = try await postRepository.getComments(for: post)
+
+        #expect(mockNetworkManager.getCallCount == 3, "Should fetch page 1, fail page 2, then retry page 2")
+        #expect(comments.map(\.id) == [611, 612, 613, 614])
+    }
+
     @Test("Does not fetch additional pages when there is no morelink")
     func getCommentsSinglePage() async throws {
         mockNetworkManager.stubbedGetResponse =
