@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$REPO_ROOT"
+
 resolve_default_destination() {
   if [[ -n "${DESTINATION:-}" ]]; then
     printf '%s' "$DESTINATION"
@@ -70,6 +73,7 @@ SHARD1_TESTS=(
   BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
   BrowserCommentsUITests/testBrowserSheetGesturesAndChrome
   BrowserCommentsUITests/testBrowserScrollPreservationAndReturnToTop
+  BrowserCommentsUITests/testBrowserLargeThreadBranchCollapseAndReturnToTop
 )
 
 SHARD2_TESTS=(
@@ -83,9 +87,27 @@ SHARD2_TESTS=(
   NavigationAndCommentsUITests/testSwipeToCollapseThread
   NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
   NavigationAndCommentsUITests/testCommentsRecoverFromInterruptedPageWithoutInteraction
+  NavigationAndCommentsUITests/testEmptyThreadShowsNoCommentsAndHidesComposerWhenSignedOut
   CommentingUITests/testComposerReplyDraftAndPosting
   CommentingUITests/testDelayedPostingLocksControlsThenDismissesKeyboard
   CommentingUITests/testOutcomeUnknownAlertCheckAgainResolvesOnce
+  CommentingUITests/testFailureShowsInlineErrorAndKeepsDraft
+)
+
+ADAPTIVE_TESTS=(
+  FoldContinuityUITests/testFeedKeepsScrollPositionAcrossSizeClassChanges
+  FoldContinuityUITests/testCommentsKeepScrollPositionAndScreenAcrossSizeClassChanges
+  FoldContinuityUITests/testBrowserControlsSurviveSizeClassChanges
+  FoldContinuityUITests/testBrowserHistorySurvivesSizeClassChanges
+  FoldContinuityUITests/testBrowserFormStateSurvivesSizeClassChanges
+  FoldContinuityUITests/testCommentDraftSurvivesSizeClassChanges
+  FoldContinuityUITests/testIPadKeepsCommentsAcrossBackgroundAndRotation
+  FoldContinuityUITests/testSafariDismissesToCommentsAfterUnfolding
+  FoldContinuityUITests/testWideInAppArticleKeepsFeedVisible
+  FoldContinuityUITests/testWideStoryUsesDetailBrowserAndNativeSidebar
+  FoldContinuityUITests/testWideCommentsUseDetailWithoutCustomSheet
+  FoldContinuityUITests/testWideBrowserSwitchesToCommentsAndPreservesPage
+  FoldContinuityUITests/testWideSearchStaysInFeedHeader
 )
 
 FULL_TESTS=(
@@ -101,6 +123,10 @@ FUNCTIONAL_TEST_SOURCES=(
   HackersUITests/CommentingUITests.swift
 )
 
+ADAPTIVE_TEST_SOURCES=(
+  HackersUITests/FoldContinuityUITests.swift
+)
+
 case "$MODE" in
   smoke)
     SELECTED_TESTS=("${SMOKE_TESTS[@]}")
@@ -110,6 +136,9 @@ case "$MODE" in
     ;;
   shard2)
     SELECTED_TESTS=("${SHARD2_TESTS[@]}")
+    ;;
+  adaptive)
+    SELECTED_TESTS=("${ADAPTIVE_TESTS[@]}")
     ;;
   single)
     if [[ $# -ne 2 ]]; then
@@ -123,48 +152,62 @@ case "$MODE" in
     SELECTED_TESTS=("${FULL_TESTS[@]}")
     ;;
   *)
-    echo "Unknown UI test mode: $MODE (expected smoke, full, shard1, shard2, or single)" >&2
+    echo "Unknown UI test mode: $MODE (expected smoke, full, shard1, shard2, adaptive, or single)" >&2
     exit 2
     ;;
 esac
 
-/usr/bin/python3 - "${FUNCTIONAL_TEST_SOURCES[@]}" -- "${FULL_TESTS[@]}" -- "${SELECTED_TESTS[@]}" <<'PY'
+/usr/bin/python3 - "${FUNCTIONAL_TEST_SOURCES[@]}" -- "${FULL_TESTS[@]}" -- "${ADAPTIVE_TEST_SOURCES[@]}" -- "${ADAPTIVE_TESTS[@]}" -- "${SELECTED_TESTS[@]}" <<'PY'
 import re
 import sys
 
-separator = sys.argv.index("--")
-source_paths = sys.argv[1:separator]
-end = sys.argv.index("--", separator + 1)
-manifest = sys.argv[separator + 1:end]
-selected = sys.argv[end + 1:]
-if not selected or len(selected) != len(set(selected)) or not set(selected).issubset(manifest):
-    raise SystemExit(f"Invalid or duplicate functional UI test selection: {selected!r}")
-discovered = []
+args = sys.argv[1:]
+sep1 = args.index("--")
+sep2 = args.index("--", sep1 + 1)
+sep3 = args.index("--", sep2 + 1)
+sep4 = args.index("--", sep3 + 1)
+functional_sources = args[:sep1]
+functional_manifest = args[sep1 + 1:sep2]
+adaptive_sources = args[sep2 + 1:sep3]
+adaptive_manifest = args[sep3 + 1:sep4]
+selected = args[sep4 + 1:]
 
-for source_path in source_paths:
-    source = open(source_path, encoding="utf-8").read()
-    classes = re.findall(
-        r"^final class ([A-Za-z0-9_]+): HackersUITestCase \{",
-        source,
-        re.MULTILINE,
-    )
-    if len(classes) != 1:
-        raise SystemExit(f"Expected one functional UI test class in {source_path}, found {classes!r}")
-    discovered.extend(
-        f"{classes[0]}/{test_name}"
-        for test_name in re.findall(r"^    func (test[A-Za-z0-9_]+)\(", source, re.MULTILINE)
-    )
+def discover(paths):
+    found = []
+    for source_path in paths:
+        source = open(source_path, encoding="utf-8").read()
+        classes = re.findall(
+            r"^final class ([A-Za-z0-9_]+): HackersUITestCase \{",
+            source,
+            re.MULTILINE,
+        )
+        if len(classes) != 1:
+            raise SystemExit(f"Expected one UI test class in {source_path}, found {classes!r}")
+        found.extend(
+            f"{classes[0]}/{test_name}"
+            for test_name in re.findall(r"^    func (test[A-Za-z0-9_]+)\(", source, re.MULTILINE)
+        )
+    return found
 
-if len(manifest) != len(set(manifest)):
-    raise SystemExit("Full UI test manifest contains duplicate test names")
-if manifest != discovered:
-    missing = [name for name in discovered if name not in manifest]
-    stale = [name for name in manifest if name not in discovered]
-    raise SystemExit(
-        "Full UI test manifest does not match the functional UI test sources. "
-        f"Missing: {missing!r}; stale: {stale!r}; "
-        f"expected source order: {discovered!r}"
-    )
+def check_manifest(label, sources, manifest):
+    discovered = discover(sources)
+    if len(manifest) != len(set(manifest)):
+        raise SystemExit(f"{label} UI test manifest contains duplicate test names")
+    if manifest != discovered:
+        missing = [name for name in discovered if name not in manifest]
+        stale = [name for name in manifest if name not in discovered]
+        raise SystemExit(
+            f"{label} UI test manifest does not match source files. "
+            f"Missing: {missing!r}; stale: {stale!r}; "
+            f"expected source order: {discovered!r}"
+        )
+
+check_manifest("Full", functional_sources, functional_manifest)
+check_manifest("Adaptive", adaptive_sources, adaptive_manifest)
+
+all_known = set(functional_manifest) | set(adaptive_manifest)
+if not selected or len(selected) != len(set(selected)) or not set(selected).issubset(all_known):
+    raise SystemExit(f"Invalid or duplicate UI test selection: {selected!r}")
 PY
 
 TEST_SELECTION=()
@@ -186,7 +229,7 @@ XCTESTRUN_PATH="${CI_TEST_PLAN:-${CI_UI_TEST_PLAN:-}}"
 if [[ -n "$XCTESTRUN_PATH" ]]; then
   COMMAND=(xcodebuild test-without-building -xctestrun "$XCTESTRUN_PATH")
 else
-  COMMAND=(xcodebuild test -project Hackers.xcodeproj -scheme Hackers)
+  COMMAND=(xcodebuild test -project Hackers.xcodeproj -scheme Hackers -onlyUsePackageVersionsFromResolvedFile)
   if [[ -z "${GITHUB_ACTIONS:-}" ]]; then
     SPM_CACHE="${HACKERS_SPM_CACHE:-$HOME/Library/Caches/Hackers/SourcePackages}"
     COMMAND+=(-clonedSourcePackagesDirPath "$SPM_CACHE")
@@ -215,55 +258,20 @@ COMMAND+=("${TEST_SELECTION[@]}")
   printf '\n'
 } | tee "${RESULT_BUNDLE_PATH%.xcresult}.txt"
 
-"${COMMAND[@]}"
+xcodebuild_status=0
+"${COMMAND[@]}" || xcodebuild_status=$?
 
-xcrun xcresulttool get test-results tests \
-  --path "$RESULT_BUNDLE_PATH" \
-  --compact | /usr/bin/python3 -c '
-import json
-import sys
+verify_status=0
+if [[ -d "$RESULT_BUNDLE_PATH" ]]; then
+  xcrun xcresulttool get test-results tests \
+    --path "$RESULT_BUNDLE_PATH" \
+    --compact | /usr/bin/python3 scripts/ci/verify-ui-xcresult.py "$MODE" "${EXPECTED_IDENTIFIERS[@]}" || verify_status=$?
+else
+  echo "UI test result bundle was not created at $RESULT_BUNDLE_PATH" >&2
+  verify_status=1
+fi
 
-mode = sys.argv[1]
-expected = sys.argv[2:]
-root = json.load(sys.stdin)
-cases = []
-
-def visit(node):
-    if isinstance(node, dict):
-        if node.get("nodeType") == "Test Case":
-            cases.append(node)
-        for value in node.values():
-            visit(value)
-    elif isinstance(node, list):
-        for value in node:
-            visit(value)
-
-visit(root)
-identifiers = [test.get("nodeIdentifier", test["name"]) for test in cases]
-failures = [test["name"] for test in cases if test.get("result") != "Passed"]
-flaky = [
-    test.get("nodeIdentifier", test["name"])
-    for test in cases
-    if test.get("result") == "Passed"
-    and any(child.get("result") == "Failed" for child in test.get("children", []))
-]
-for name in flaky:
-    print(f"::warning::Flaky UI test passed on retry: {name}")
-if failures:
-    raise SystemExit("UI test result bundle contains non-passing cases: {}".format(", ".join(failures)))
-
-if len(identifiers) != len(set(identifiers)):
-    raise SystemExit(f"{mode.capitalize()} result contains duplicate test cases: {identifiers!r}")
-if sorted(identifiers) != sorted(expected):
-    missing = sorted(set(expected) - set(identifiers))
-    unexpected = sorted(set(identifiers) - set(expected))
-    raise SystemExit(
-        f"{mode.capitalize()} result mismatch. Missing: {missing!r}; "
-        f"unexpected: {unexpected!r}; got: {identifiers!r}"
-    )
-
-if mode == "single":
-    print(f"Verified {identifiers[0]} passed exactly once.")
-else:
-    print(f"Verified {len(identifiers)} {mode} UI test case(s) in the result bundle.")
-' "$MODE" "${EXPECTED_IDENTIFIERS[@]}"
+if [[ "$xcodebuild_status" -ne 0 ]]; then
+  exit "$xcodebuild_status"
+fi
+exit "$verify_status"

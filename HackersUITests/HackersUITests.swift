@@ -179,6 +179,8 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let compact = app.switches[AccessibilityIdentifier.Settings.compactFeed]
         compact.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertEqual(compact.value as? String, "1")
+        assertHittable(app.buttons["Show What's New"]).tap()
+        assertHittable(app.buttons["Continue"]).tap()
         assertHittable(app.buttons["Close"]).tap()
         assertHittable(settingsButton)
         assertHasVisibleIntersection(age, in: feed)
@@ -225,8 +227,10 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             body: "Second Safari article content",
             onSent: { secondSent.signal() }
         )
+        // Enable Reader so In-App Browser always presents SFSafariViewController across
+        // both iOS 27.2 (CI) and iOS 27.3+ runtimes.
         launchApp(
-            configuration: UITestLaunchConfiguration(browserMode: .inAppBrowser),
+            configuration: UITestLaunchConfiguration(browserMode: .inAppBrowser, safariReaderMode: true),
             safariPort: firstPort,
             secondSafariPort: secondPort
         )
@@ -495,10 +499,52 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         assertHittable(app.navigationBars.buttons["Top"]).tap()
         assertHittable(app.buttons["Ask"]).tap()
-        assertHittable(feed.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.askPostID)]).tap()
+        let askRow = feed.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.askPostID)]
+        assertHittable(askRow).tap()
         assertHasVisibleIntersection(
             commentsList.staticTexts["Ask HN: What are you using for iOS UI testing in 2026?"], in: commentsList
         )
+        if !sidebar { edgeSwipeBack() }
+
+        // Article preference routing also applies across Bookmarks, Search, and Profile,
+        // while a bookmarked text post's thumbnail still opens its discussion.
+        assertHittable(askRow).press(forDuration: 0.8)
+        assertHittable(app.buttons["Save Bookmark"].firstMatch).tap()
+        assertHittable(app.navigationBars.buttons["Ask"]).tap()
+        assertHittable(app.buttons["Top"]).tap()
+        let story = feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
+        assertHittable(story).press(forDuration: 0.8)
+        assertHittable(app.buttons["Save Bookmark"].firstMatch).tap()
+        assertHittable(app.navigationBars.buttons["Top"]).tap()
+        assertHittable(app.buttons["Bookmarks"]).tap()
+        assertHittable(app.navigationBars.buttons["Bookmarks"])
+        assertHittable(story)
+        assertHittable(askRow)
+        assertHittable(app.staticTexts["Swift 6.2 Released"]).tap()
+        assertFixtureArticleLoaded()
+        if !sidebar { edgeSwipeBack() }
+        askRow.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        assertHasVisibleIntersection(
+            commentsList.staticTexts["Ask HN: What are you using for iOS UI testing in 2026?"], in: commentsList
+        )
+        if !sidebar { edgeSwipeBack() }
+
+        assertHittable(app.buttons["Search"]).tap()
+        let field = assertHittable(app.searchFields.firstMatch)
+        field.tap()
+        field.typeText("Migration")
+        let result = app.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)]
+        assertHittable(result).press(forDuration: 0.8)
+        assertHittable(app.buttons["View Profile"]).tap()
+        assertHittable(app.buttons["profile.item.48400101"]).tap()
+        assertFixtureArticleLoaded(text: "Swift 6.2 Migration Guide")
+        if !sidebar {
+            edgeSwipeBack()
+            assertHittable(app.buttons["profile.item.48400101"])
+            edgeSwipeBack()
+        }
+        assertHittable(result).tap()
+        assertFixtureArticleLoaded(text: "Swift 6.2 Migration Guide")
     }
 
     func testLoginFailureAndSuccessUseMockedAuthentication() throws {
@@ -547,35 +593,49 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertFalse(app.buttons["My Profile"].exists)
     }
 
-    private func dismissSavePasswordPromptIfNeeded(untilHittable element: XCUIElement, timeout: TimeInterval = 20) {
+    private func dismissSavePasswordPromptIfNeeded(
+        untilHittable element: XCUIElement,
+        timeout: TimeInterval = 20,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let appNotNow = app.sheets["Save Password?"].buttons["Not Now"]
-            if appNotNow.exists {
-                if appNotNow.wait(for: \.isHittable, toEqual: true, timeout: 3) {
-                    appNotNow.tap()
-                    _ = appNotNow.waitForNonExistence(timeout: 3)
-                }
-                continue
+        func savePasswordNotNow(in application: XCUIApplication) -> XCUIElement? {
+            let sheetButton = application.sheets["Save Password?"].buttons["Not Now"]
+            if sheetButton.exists { return sheetButton }
+            let alertButton = application.alerts["Save Password?"].buttons["Not Now"]
+            if alertButton.exists { return alertButton }
+            if application.staticTexts["Save Password?"].exists {
+                let button = application.buttons["Not Now"].firstMatch
+                if button.exists { return button }
             }
-            let sbNotNow = springboard.buttons["Not Now"]
-            if sbNotNow.exists {
-                if sbNotNow.wait(for: \.isHittable, toEqual: true, timeout: 3) {
-                    sbNotNow.tap()
-                    _ = sbNotNow.waitForNonExistence(timeout: 3)
+            return nil
+        }
+
+        let deadline = Date().addingTimeInterval(timeout)
+        var stableSince: Date?
+        while Date() < deadline {
+            if let promptButton = savePasswordNotNow(in: app) ?? savePasswordNotNow(in: springboard) {
+                stableSince = nil
+                if promptButton.wait(for: \.isHittable, toEqual: true, timeout: 3) {
+                    promptButton.tap()
+                    _ = promptButton.waitForNonExistence(timeout: 3)
                 }
                 continue
             }
             if element.isHittable {
-                // Give a late sheet one brief chance to appear before proceeding.
-                if appNotNow.waitForExistence(timeout: 2) {
-                    continue
+                let now = Date()
+                if let since = stableSince, now.timeIntervalSince(since) >= 1.5 {
+                    return
                 }
-                return
+                stableSince = stableSince ?? now
+            } else {
+                stableSince = nil
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
+        addVisibilityFailureDiagnostics(for: element, in: app)
+        XCTFail("Timed out waiting for Save Password prompt to clear and \(element) to settle hittable", file: file, line: line)
     }
 }
 
@@ -600,10 +660,11 @@ extension HackersUITestCase {
         server.stateUpdateHandler = { state in
             if case .ready = state { ready.fulfill() }
         }
+        let paragraph = "<p>\(body). Additional fixture content ensures Safari Reader renders the article cleanly.</p>"
         let html = """
         <!doctype html><html lang="en"><head><title>\(title)</title>
         <meta name="viewport" content="width=device-width, initial-scale=1"></head>
-        <body><article><h1>\(title)</h1><p>\(body)</p></article></body></html>
+        <body><article><h1>\(title)</h1>\(String(repeating: paragraph, count: 12))</article></body></html>
         """
         let headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\n"
         let response = Data((headers + "Cache-Control: no-store\r\nConnection: close\r\n\r\n" + html).utf8)

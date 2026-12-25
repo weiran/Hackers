@@ -31,7 +31,7 @@ not archive a second build.
 
 Before starting a release, confirm:
 
-* `master` is green for required checks: `lint`, `build`, `test`, and `ui smoke`.
+* The exact release commit on `master` is green for required PR checks: `lint` and `test` (which builds the app, runs all package unit tests, and runs UI smoke tests). If a release-prep commit was pushed directly to `master` instead of merged via PR, run `gh workflow run pr.yml --ref master` and wait for both checks to pass before tagging.
 * The `testflight` GitHub Environment exists and requires approval.
 * The `testflight` environment has these secrets:
   * `APP_STORE_CONNECT_API_KEY_ID`

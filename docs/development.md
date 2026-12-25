@@ -85,8 +85,8 @@ Specific modules:
 ./run_tests.sh Feed Comments Settings
 ```
 
-When multiple feature modules are selected, the runner groups them into one
-`Features-Package` invocation while preserving the requested test filters.
+All modules live under `Packages/Package.swift` and run in a single
+`HackersPackages-Package` invocation while preserving the requested test filters.
 
 Do not use `swift test` as the project validation command. Packages target iOS and use iOS-only APIs, so tests must run through Xcode with an iOS Simulator destination.
 
@@ -101,7 +101,7 @@ PR smoke tests cover feed launch, browser settings, Reader, draft reopening and 
 To diagnose one case, use its exact identifier from the full manifest.
 
 ```bash
-./run_ui_tests.sh single CommentingUITests/testReplyShowsTargetUsernameAndFocusedEditor
+./run_ui_tests.sh single CommentingUITests/testComposerReplyDraftAndPosting
 ```
 
 **Focused UI checks** runs each case in its own Xcode invocation with its own log metadata and result bundle. On fresh GitHub iOS 27.2 simulators, setup watches for wallpaper generation to finish because it stalls XCTest after boot. This check is bounded and only affects hosted UI jobs. Each runner builds once and uses the generated `.xctestrun` file for up to five separate launches on its simulator. Use the optional workflow input for one case, or leave it blank for the regression groups in `scripts/ci/check-ui.sh`. A push to `ci/ui-check/**` runs those groups on that commit, including before the workflow is merged. A failed case fails its group. No case is retried.
@@ -114,7 +114,7 @@ Nightly validation runs every functional UI test, explicitly excluding screensho
 ./run_ui_tests.sh full
 ```
 
-UI tests write result bundles under `artifacts/xcresults` by default, then verify that the bundle contains exactly the requested test manifest. All modes use explicit `-only-testing` selectors, so screenshot generation and newly added test classes cannot enter a functional run accidentally. Keep the fully qualified manifest in `run_ui_tests.sh` in the same order as the test methods across the listed functional test source files; the runner fails before building if the class or method inventory drifts. It uses `DESTINATION` when set, otherwise a CI simulator selected by `CI_DEVICE_UDID` or `CI_DESTINATION`, and finally the local `iPhone 17 Pro` default. Prefer functional UI tests for complex features. Preserve the `.xcresult` bundle and record the exact command, destination, fixture configuration, and selected tests so the run can be verified and repeated.
+UI tests write result bundles under `artifacts/xcresults` by default, then verify that the bundle contains exactly the requested test manifest. All modes use explicit `-only-testing` selectors, so screenshot generation and newly added test classes cannot enter a functional run accidentally. Keep the fully qualified manifests in `run_ui_tests.sh` in the same order as the test methods across the listed functional and adaptive (`FoldContinuityUITests`) test source files; the runner fails before building if the class or method inventory drifts. It uses `DESTINATION` when set, otherwise a CI simulator selected by `CI_DEVICE_UDID` or `CI_DESTINATION`, and finally the newest available local `iPhone * Pro` simulator (falling back to `iPhone 17 Pro`). Prefer functional UI tests for complex features. Preserve the `.xcresult` bundle and record the exact command, destination, fixture configuration, and selected tests so the run can be verified and repeated.
 
 UI tests should use the deterministic fixture layer under `App/UITesting`, not live Hacker News or Algolia. `UITestingBootstrap.swift` owns launch parsing and dependency wiring, while fixture data, fake services, and article fixtures live in focused companion files. `HACKERS_UI_TESTING=1` is the sole opt-in and installs dependency overrides for posts, comments, public profiles, search, settings, authentication, bookmarks, read state, voting, and article content. It also selects the shared automation runtime policy, which disables nondeterministic system behavior such as review prompts and credential AutoFill without threading test flags through feature initializers. Invalid values and incompatible route options fail at launch rather than silently falling back.
 

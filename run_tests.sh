@@ -16,6 +16,7 @@ set -e
 
 INTERRUPTED=false
 CURRENT_CHILD_PID=""
+CURRENT_FIFO=""
 
 on_interrupt() {
     echo
@@ -35,6 +36,10 @@ on_interrupt() {
         for kid in $(pgrep -P "$CURRENT_CHILD_PID" 2>/dev/null); do
             kill -KILL "$kid" 2>/dev/null || true
         done
+    fi
+    if [ -n "$CURRENT_FIFO" ]; then
+        rm -f "$CURRENT_FIFO"
+        CURRENT_FIFO=""
     fi
     INTERRUPTED=true
 }
@@ -96,7 +101,7 @@ if candidates:
     printf 'platform=iOS Simulator,name=%s' "${detected:-iPhone 17 Pro}"
 }
 
-BASE_DIR="$(pwd)"
+BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RESOLVED_DESTINATION="$(resolve_default_destination)"
 VERBOSE=false
 
@@ -271,9 +276,6 @@ else
     done
 fi
 
-# Clear global cookie storage to avoid cross-test bleedthrough in Networking tests
-xcrun swift -e 'import Foundation; HTTPCookieStorage.shared.cookies?.forEach{ HTTPCookieStorage.shared.deleteCookie($0) }' >/dev/null 2>&1 || true
-
 echo
 print_status $CYAN "🚀 Hackers iOS Test Runner"
 print_status $BLUE "📱 Destination: ${RESOLVED_DESTINATION}"
@@ -284,11 +286,16 @@ echo
 temp_output=$(mktemp)
 start_time=$(date +%s)
 
+RESULT_BUNDLE_PATH="${UNIT_TEST_RESULT_BUNDLE_PATH:-$BASE_DIR/artifacts/xcresults/Hackers-UnitTests.xcresult}"
+rm -rf "$RESULT_BUNDLE_PATH"
+mkdir -p "$(dirname "$RESULT_BUNDLE_PATH")"
+
 xcodebuild_args=(
     test
     -scheme HackersPackages-Package
     -destination "$RESOLVED_DESTINATION"
     -onlyUsePackageVersionsFromResolvedFile
+    -resultBundlePath "$RESULT_BUNDLE_PATH"
 )
 if [ -z "${GITHUB_ACTIONS:-}" ]; then
     spm_cache="${HACKERS_SPM_CACHE:-$HOME/Library/Caches/Hackers/SourcePackages}"
@@ -305,18 +312,30 @@ print_status $YELLOW "🧪 Testing ${LABEL}..."
 pushd "$BASE_DIR/Packages" >/dev/null
 exit_code=0
 if [ "$VERBOSE" = true ]; then
-    xcodebuild "${xcodebuild_args[@]}" > >(tee "$temp_output") 2>&1 &
+    CURRENT_FIFO="$(mktemp -u)"
+    mkfifo "$CURRENT_FIFO"
+    tee "$temp_output" < "$CURRENT_FIFO" &
+    tee_pid=$!
+    xcodebuild "${xcodebuild_args[@]}" > "$CURRENT_FIFO" 2>&1 &
     child_pid=$!
+    CURRENT_CHILD_PID=$child_pid
+    if wait "$child_pid"; then
+        exit_code=0
+    else
+        exit_code=$?
+    fi
+    wait "$tee_pid" 2>/dev/null || true
+    rm -f "$CURRENT_FIFO"
+    CURRENT_FIFO=""
 else
     xcodebuild "${xcodebuild_args[@]}" > "$temp_output" 2>&1 &
     child_pid=$!
-fi
-
-CURRENT_CHILD_PID=$child_pid
-if wait "$child_pid"; then
-    exit_code=0
-else
-    exit_code=$?
+    CURRENT_CHILD_PID=$child_pid
+    if wait "$child_pid"; then
+        exit_code=0
+    else
+        exit_code=$?
+    fi
 fi
 popd >/dev/null
 CURRENT_CHILD_PID=""
@@ -329,6 +348,8 @@ has_xctest_fail=1
 has_compilation_error=1
 has_pass_summary=1
 has_process_crash=1
+has_target_mismatch=1
+target_mismatch_message=""
 if grep -qE "(^|[[:space:]])✘ |failed after [0-9.]+ seconds with [0-9]+ issue|recorded an issue at|✘ Test run with [0-9]+ tests .* failed" "$temp_output"; then
     has_swift_fail=0
 fi
@@ -346,12 +367,73 @@ if [ "${exit_code:-0}" -ge 128 ] || grep -qiE "segmentation fault|abort trap|bus
     has_process_crash=0
 fi
 
+if [ -d "$RESULT_BUNDLE_PATH" ]; then
+    if ! target_mismatch_message="$(
+        xcrun xcresulttool get test-results tests --path "$RESULT_BUNDLE_PATH" --compact | \
+        /usr/bin/python3 -c '
+import json, sys
+expected = set(sys.argv[1:])
+root = json.load(sys.stdin)
+bundles = {}
+
+def count_cases(node):
+    passed = failed = 0
+    if isinstance(node, dict):
+        if node.get("nodeType") == "Test Case":
+            if node.get("result") == "Passed":
+                passed += 1
+            else:
+                failed += 1
+        for v in node.values():
+            p, f = count_cases(v)
+            passed += p
+            failed += f
+    elif isinstance(node, list):
+        for v in node:
+            p, f = count_cases(v)
+            passed += p
+            failed += f
+    return passed, failed
+
+def visit(node):
+    if isinstance(node, dict):
+        if node.get("nodeType") == "Unit test bundle":
+            name = node.get("name", "")
+            p, f = count_cases(node)
+            prev_p, prev_f = bundles.get(name, (0, 0))
+            bundles[name] = (prev_p + p, prev_f + f)
+            return
+        for v in node.values():
+            visit(v)
+    elif isinstance(node, list):
+        for v in node:
+            visit(v)
+
+visit(root)
+missing = sorted(t for t in expected if bundles.get(t, (0, 0))[0] == 0)
+failed_bundles = sorted(t for t, (_, f) in bundles.items() if f > 0)
+if missing:
+    raise SystemExit(f"Missing or empty unit test target(s) in result bundle: {missing!r} (found: {sorted(bundles)})")
+if failed_bundles:
+    raise SystemExit(f"Failed unit test target(s) in result bundle: {failed_bundles!r}")
+' "${TARGET_FILTERS[@]}" 2>&1
+    )"; then
+        has_target_mismatch=0
+    fi
+elif [ ${#TARGET_FILTERS[@]} -gt 1 ]; then
+    positive_summaries=$(grep -cE "✔ Test run with [1-9][0-9]* tests? .* passed|Executed [1-9][0-9]* tests?, with 0 failures" "$temp_output" || true)
+    if [ "${positive_summaries:-0}" -lt "${#TARGET_FILTERS[@]}" ]; then
+        has_target_mismatch=0
+        target_mismatch_message="Expected at least ${#TARGET_FILTERS[@]} positive target summaries (${TARGET_FILTERS[*]}), found ${positive_summaries:-0}"
+    fi
+fi
+
 if [ "${exit_code:-0}" -ne 0 ]; then
     exit_code=1
 fi
 if [ $has_swift_fail -eq 0 ] || [ $has_xctest_fail -eq 0 ] || \
    [ $has_compilation_error -eq 0 ] || [ $has_process_crash -eq 0 ] || \
-   [ $has_pass_summary -ne 0 ]; then
+   [ $has_pass_summary -ne 0 ] || [ $has_target_mismatch -eq 0 ]; then
     exit_code=1
 fi
 
@@ -392,6 +474,9 @@ else
     parse_test_failures "$temp_output"
     if [ $has_process_crash -eq 0 ]; then
         print_status $RED "   💥 xcodebuild crashed or was terminated unexpectedly"
+    fi
+    if [ $has_target_mismatch -eq 0 ] && [ -n "$target_mismatch_message" ]; then
+        print_status $RED "   🎯 Target verification failed: $target_mismatch_message"
     fi
     if [ "$VERBOSE" = false ]; then
         print_status $RED "   🔍 Last few lines of output:"

@@ -13,6 +13,12 @@ final class CommentingUITests: HackersUITestCase {
             .firstMatch
     }
 
+    private var composerError: XCUIElement {
+        app.descendants(matching: .any)
+            .matching(identifier: AccessibilityIdentifier.Comments.composerError)
+            .firstMatch
+    }
+
     private var nextCommentButton: XCUIElement {
         app.buttons.matching(identifier: AccessibilityIdentifier.Comments.nextCommentButton).firstMatch
     }
@@ -178,5 +184,21 @@ final class CommentingUITests: HackersUITestCase {
             submittedRow.waitForExistence(timeout: 10),
             "The reconciled comment should be inserted exactly once"
         )
+    }
+
+    func testFailureShowsInlineErrorAndKeepsDraft() {
+        launchComments(authenticated: true, commenting: true, submission: .failure)
+        openComposer().typeText("Draft that will fail.")
+
+        let post = app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerPost).firstMatch
+        XCTAssertTrue(post.waitForExistence(timeout: 5))
+        post.tap()
+
+        XCTAssertTrue(
+            composerError.waitForExistence(timeout: 10),
+            "A definite failure should show an inline error"
+        )
+        XCTAssertTrue(composerEditor.exists, "The composer stays expanded with the draft")
+        assertAbsent(submittedCommentRow())
     }
 }

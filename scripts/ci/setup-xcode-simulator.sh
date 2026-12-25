@@ -15,7 +15,6 @@ if [[ -f "$CI_CONFIG_FILE" ]]; then
 fi
 
 DEVICE_NAME="${CI_DEVICE_NAME:-iPhone 17 Pro}"
-XCODE_VERSION_FILE="${XCODE_VERSION_FILE:-.github/xcode-version}"
 DIAGNOSTICS_PATH="${CI_DIAGNOSTICS_PATH:-artifacts/logs/simulator-diagnostics.txt}"
 MODE="boot-simulator"
 DOWNLOAD_IOS_PLATFORM="${CI_DOWNLOAD_IOS_PLATFORM:-0}"
@@ -117,9 +116,6 @@ select_ios_runtime() {
 }
 
 XCODE_VERSION="${CI_XCODE_VERSION:-}"
-if [[ -z "$XCODE_VERSION" && -f "$XCODE_VERSION_FILE" ]]; then
-  XCODE_VERSION="$(tr -d '[:space:]' < "$XCODE_VERSION_FILE")"
-fi
 
 if [[ -n "$XCODE_VERSION" ]]; then
   XCODE_MAJOR="${XCODE_VERSION%%.*}"
@@ -240,6 +236,7 @@ if [[ "$MODE" == "prepare-ui-tests" ]]; then
   # Only functional UI results are consumed here. Leave module coverage unchanged.
   xcodebuild build-for-testing -enableCodeCoverage NO -derivedDataPath "$build_dir" -project Hackers.xcodeproj -scheme Hackers \
     -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+    -onlyUsePackageVersionsFromResolvedFile \
     -only-testing:HackersUITests 2>&1 | tee artifacts/logs/build-ui-tests.log
 fi
 

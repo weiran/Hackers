@@ -27,7 +27,12 @@ jobs:
       - name: Run script and release helper tests
         run: |
           bash scripts/tests/run-tests-harness-tests.sh
-          ruby scripts/tests/release-tag-tests.rb
+          python3 scripts/tests/verify-ui-xcresult-tests.py
+          if ! ruby -rnanaimo -e '' 2>/dev/null; then
+            export GEM_HOME="${RUNNER_TEMP:-/tmp}/gems"
+            gem install --no-document nanaimo -v 0.4.0
+          fi
+          # app-review-replacement-tests.rb requires release-tag-tests.rb and runs both suites.
           ruby scripts/tests/app-review-replacement-tests.rb
 
       - name: Install SwiftLint

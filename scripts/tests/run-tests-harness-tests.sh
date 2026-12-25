@@ -22,13 +22,20 @@ run_case() {
     local output="$3"
     local exit_code="$4"
     local expected_summary="${5:-}"
+    local work_dir="${6:-$REPO_ROOT}"
+    shift 6 2>/dev/null || shift $#
+    local extra_args=("$@")
+    if [ ${#extra_args[@]} -eq 0 ]; then
+        extra_args=("Domain")
+    fi
     local actual
 
     if (
-        cd "$REPO_ROOT" && \
+        cd "$work_dir" && \
         HARNESS_OUTPUT="$output" HARNESS_EXIT_CODE="$exit_code" \
+            UNIT_TEST_RESULT_BUNDLE_PATH="$TMP_DIR/$name.xcresult" \
             PATH="$TMP_DIR:$PATH" CI_DESTINATION="stub" \
-            bash "$RUN_TESTS_SCRIPT" Domain >"$TMP_DIR/$name.log" 2>&1
+            bash "$RUN_TESTS_SCRIPT" "${extra_args[@]}" >"$TMP_DIR/$name.log" 2>&1
     ); then
         actual=0
     else
@@ -97,6 +104,25 @@ run_case "positive_summary_with_crash" 1 \
 failures=$((failures + $?))
 run_case "interrupted_with_positive_summary" 1 \
     "Executed 2 tests, with 0 failures (0 unexpected)" 130
+failures=$((failures + $?))
+run_case "invoked_from_subdirectory" 0 \
+    "✔ Test run with 1 test in 1 suite passed after 0.1 seconds." 0 \
+    "✅ Domain - ✔ Test run with 1 test in 1 suite passed" \
+    "$REPO_ROOT/fastlane" Domain
+failures=$((failures + $?))
+run_case "verbose_mode_parses_summary" 0 \
+    "✔ Test run with 2 tests in 1 suite passed after 0.1 seconds." 0 \
+    "✅ Domain - ✔ Test run with 2 tests in 1 suite passed" \
+    "$REPO_ROOT" -v Domain
+failures=$((failures + $?))
+run_case "multi_module_missing_target_summary" 1 \
+    "✔ Test run with 2 tests in 1 suite passed after 0.1 seconds." 0 \
+    "" "$REPO_ROOT" Domain Data
+failures=$((failures + $?))
+run_case "multi_module_sums_swift_targets" 0 \
+    $'✔ Test run with 2 tests in 1 suite passed after 0.1 seconds.\n✔ Test run with 1 test in 1 suite passed after 0.1 seconds.' 0 \
+    "✅ Domain Data - 3 tests passed across 2 targets" \
+    "$REPO_ROOT" Domain Data
 failures=$((failures + $?))
 
 if [ "$failures" -ne 0 ]; then

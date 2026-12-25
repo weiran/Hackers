@@ -9,6 +9,7 @@ case "${1:-}" in
       CommentingUITests/testComposerReplyDraftAndPosting
       CommentingUITests/testDelayedPostingLocksControlsThenDismissesKeyboard
       CommentingUITests/testOutcomeUnknownAlertCheckAgainResolvesOnce
+      CommentingUITests/testFailureShowsInlineErrorAndKeepsDraft
       CommentVotingUITests/testUpvotingCommentShowsUpvotedStateAfterVotingCompletes
     ) ;;
   swipes)
@@ -29,6 +30,7 @@ case "${1:-}" in
     cases=(
       BrowserCommentsUITests/testBrowserSheetGesturesAndChrome
       BrowserCommentsUITests/testBrowserScrollPreservationAndReturnToTop
+      BrowserCommentsUITests/testBrowserLargeThreadBranchCollapseAndReturnToTop
       BrowserCommentsUITests/testBrowserControlsAdaptToVerticalBar
       BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
       BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay

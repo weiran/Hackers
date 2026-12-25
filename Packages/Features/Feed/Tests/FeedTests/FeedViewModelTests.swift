@@ -318,10 +318,10 @@ struct FeedViewModelTests {
 
         await viewModel.loadFeed()
         viewModel.markPostRead(viewModel.posts[0])
-        try? await Task.sleep(for: .milliseconds(20))
+        await readStatusUseCase.waitUntilMarkedRead(21)
 
         #expect(viewModel.posts.first?.isRead == true)
-        #expect(readStatusUseCase.readIDs.contains(21))
+        #expect(await readStatusUseCase.readPostIDs().contains(21))
     }
 
     @MainActor
@@ -584,8 +584,9 @@ private final class StubBookmarksUseCase: BookmarksUseCase, @unchecked Sendable 
     }
 }
 
-private final class StubReadStatusUseCase: ReadStatusUseCase, @unchecked Sendable {
-    var readIDs: Set<Int>
+private actor StubReadStatusUseCase: ReadStatusUseCase {
+    private var readIDs: Set<Int>
+    private var waiters: [Int: [CheckedContinuation<Void, Never>]] = [:]
 
     init(readIDs: Set<Int> = []) {
         self.readIDs = readIDs
@@ -597,6 +598,16 @@ private final class StubReadStatusUseCase: ReadStatusUseCase, @unchecked Sendabl
 
     func markPostRead(id: Int) async {
         readIDs.insert(id)
+        if let pending = waiters.removeValue(forKey: id) {
+            pending.forEach { $0.resume() }
+        }
+    }
+
+    func waitUntilMarkedRead(_ id: Int) async {
+        if readIDs.contains(id) { return }
+        await withCheckedContinuation { continuation in
+            waiters[id, default: []].append(continuation)
+        }
     }
 }
 
@@ -768,7 +779,7 @@ extension FeedViewModelTests {
 
     @MainActor
     @Test("Tap-to-Open opens articles only for external URLs and routes discussions directly")
-    func openPostRoutesAccordingToBrowserPreferenceAndURL() {
+    func openPostRoutesAccordingToBrowserPreferenceAndURL() async {
         let settings = StubSettingsUseCase(showThumbnails: true)
         settings.tapToOpen = .article
         settings.linkBrowserMode = .customBrowser
@@ -816,6 +827,10 @@ extension FeedViewModelTests {
         navigation.primaryContextHandlesURLs = true
         viewModel.openPost(externalPost, presentation: .collapsedBrowser, in: navigation, isSidebar: true)
         #expect(navigation.openedPrimaryURLs == [externalPost.url])
+
+        await readUseCase.waitUntilMarkedRead(11)
+        await readUseCase.waitUntilMarkedRead(10)
+        #expect(await readUseCase.readPostIDs() == [10, 11])
     }
 }
 

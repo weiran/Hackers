@@ -90,7 +90,7 @@ Profile posts use `PostDisplayView` and shared read, bookmark and voting state. 
 
 Only the signed-in user’s own profile has a Replies tab. When the profile button has an unread badge it opens that tab directly. Opening a reply marks it read and targets the comment in its story. Long-press a submission on the Posts tab to choose All Comments, Top-Level Comments (default), or Muted. These controls always preserve direct replies to the user’s comments at any depth.
 
-`Data/Sources/Data/ReplyThreads.swift` parses the HN threads page by indentation. `ReplyDiscovery.swift` also pages through Algolia comments for submitted stories and periodically checks older comments’ children using Firebase. The inbox merges by comment ID. Refreshes run at launch, on return to the foreground, when opening Replies and on pull. Older threads and heavily commented submissions can take multiple refreshes or pages to catch up.
+`Packages/Data/Sources/Data/ReplyThreads.swift` parses the HN threads page by indentation. `ReplyDiscovery.swift` also pages through Algolia comments for submitted stories and periodically checks older comments’ children using Firebase. The inbox merges by comment ID. Refreshes run at launch, on return to the foreground, when opening Replies and on pull. Older threads and heavily commented submissions can take multiple refreshes or pages to catch up.
 
 Comments are loaded through `CommentsViewModel`. If a post is already available from the feed, it is passed as the initial post; otherwise comments load by post ID. The repository resolves comment permalink pages back to their parent story, inserts story text as a synthetic top comment with a negative ID, builds comment-tree indexes, and keeps a `visibleComments` projection for collapse/expand behavior.
 
@@ -145,7 +145,7 @@ WhatsNew stores the last shown version in a dedicated `com.weiran.hackers.whatsn
 
 ## Design System
 
-Shared UI belongs in `DesignSystem/Sources/DesignSystem`.
+Shared UI belongs in `Packages/DesignSystem/Sources/DesignSystem`.
 
 Use existing components before creating feature-local variants:
 

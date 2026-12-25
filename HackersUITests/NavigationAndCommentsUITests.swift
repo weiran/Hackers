@@ -301,6 +301,19 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         assertAbsent(app.staticTexts["No comments yet"].firstMatch)
     }
 
+    func testEmptyThreadShowsNoCommentsAndHidesComposerWhenSignedOut() throws {
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .inAppBrowser,
+            route: .comments(postID: UITestFixtureReference.jobPostID),
+            authenticated: false,
+            commentingEnabled: true
+        ))
+
+        assertHasVisibleIntersection(app.staticTexts["No comments yet"].firstMatch, in: commentsList)
+        assertAbsent(app.buttons["Retry"])
+        assertAbsent(app.buttons.matching(identifier: AccessibilityIdentifier.Comments.composerCollapsed).firstMatch)
+    }
+
     // MARK: - Helpers
 
     private var linkedPageLink: XCUIElement {
