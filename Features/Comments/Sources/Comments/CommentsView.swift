@@ -250,7 +250,7 @@ public extension CommentsView {
                 guard let navigationStore, navigationStore.selectedPostId == postID, let updatedPost else { return }
                 navigationStore.selectedPost = updatedPost
             }
-            await viewModel.loadComments()
+            await viewModel.loadComments(ensuringCommentID: pendingCommentID)
             guard !Task.isCancelled else { return }
             if let targetID = pendingCommentID {
                 _ = viewModel.revealComment(withId: targetID)
