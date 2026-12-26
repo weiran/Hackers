@@ -70,7 +70,7 @@ struct SettingsRepositoryTests {
         #expect(repository.dimReadPosts == true)
         #expect(repository.swipeCollapseThreads == true)
         #expect(repository.showNextCommentButton == false)
-        #expect(repository.rememberFeedCategory == false)
+        #expect(repository.rememberFeedCategory == true)
         #expect(repository.linkBrowserMode == .customBrowser)
 
         repository.safariReaderMode = true

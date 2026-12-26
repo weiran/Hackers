@@ -35,7 +35,7 @@ public final class SettingsRepository: SettingsUseCase, @unchecked Sendable {
         setDefaultIfNeeded(false, forKey: "safariReaderMode")
         setDefaultIfNeeded(LinkBrowserMode.customBrowser.rawValue, forKey: "linkBrowserMode")
         setDefaultIfNeeded(true, forKey: "ShowThumbnails")
-        setDefaultIfNeeded(false, forKey: "RememberFeedCategory")
+        setDefaultIfNeeded(true, forKey: "RememberFeedCategory")
         setDefaultIfNeeded(TextSize.medium.rawValue, forKey: "textSize")
         setDefaultIfNeeded(true, forKey: "compactFeedDesign")
         setDefaultIfNeeded(true, forKey: "DimReadPosts")
