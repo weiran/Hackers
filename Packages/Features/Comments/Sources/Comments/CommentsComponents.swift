@@ -49,6 +49,14 @@ private struct BottomControlsHeightKey: PreferenceKey {
 }
 
 struct CommentsContentView: View {
+    // Keep Share and Next in the same native bar as the Duo changes orientation.
+    private var usesDuoToolbar: Bool {
+        if #available(iOS 27.1, *) {
+            return DeviceLayout.isIPhoneDuo && !presentationState.isEmbeddedBrowser
+        }
+        return false
+    }
+
     private static let commentCollapseAnimation = Animation.easeInOut(duration: 0.3)
 
     @Environment(\.textScaling) private var textScaling
@@ -67,6 +75,7 @@ struct CommentsContentView: View {
     @State var viewModel: CommentsViewModel
     @State var votingViewModel: VotingViewModel
     @Binding var pendingCommentID: Int?
+    let highlightedCommentID: Int?
     let canComment: Bool
     let composer: CommentComposerModel
     @Binding var replyScrollTarget: Int?
@@ -175,26 +184,10 @@ struct CommentsContentView: View {
                                 .allowsHitTesting(false)
                         }
                     }
-                    CommentsBottomBar(
-                        canComment: canComment,
-                        composer: composer,
-                        showsNextCommentButton: viewModel.showNextCommentButton,
-                        hasNextComment: visibleCommentTarget.hasNextComment,
-                        onNextComment: { scrollToNextComment(using: proxy) },
-                        onNextThread: { scrollToNextThread(using: proxy) },
-                        onSubmit: onSubmitComposerDraft
-                    )
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        GeometryReader { controlsProxy in
-                            Color.clear.preference(
-                                key: BottomControlsHeightKey.self,
-                                value: controlsProxy.size.height
-                            )
-                        }
-                    )
+                    bottomBar(using: proxy)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .toolbar { nextCommentToolbar(using: proxy) }
                 .onPreferenceChange(BottomControlsHeightKey.self) { height in
                     bottomControlsHeight = height
                 }
@@ -222,6 +215,42 @@ struct CommentsContentView: View {
                     )
                 }
             }
+        }
+    }
+
+    private func bottomBar(using proxy: ScrollViewProxy) -> some View {
+        CommentsBottomBar(
+            canComment: canComment,
+            composer: composer,
+            showsNextCommentButton: viewModel.showNextCommentButton && !usesDuoToolbar,
+            hasNextComment: visibleCommentTarget.hasNextComment,
+            onNextComment: { scrollToNextComment(using: proxy) },
+            onNextThread: { scrollToNextThread(using: proxy) },
+            onSubmit: onSubmitComposerDraft
+        )
+        .frame(maxWidth: .infinity)
+        .background(
+            GeometryReader { controlsProxy in
+                Color.clear.preference(
+                    key: BottomControlsHeightKey.self,
+                    value: controlsProxy.size.height
+                )
+            }
+        )
+    }
+
+    @ToolbarContentBuilder
+    private func nextCommentToolbar(using proxy: ScrollViewProxy) -> some ToolbarContent {
+        if #available(iOS 27.1, *), usesDuoToolbar, viewModel.showNextCommentButton, !composer.isExpanded {
+            ToolbarItem(id: "comments.next", placement: .topBarTrailing) {
+                NextCommentButton(
+                    isEnabled: visibleCommentTarget.hasNextComment,
+                    onNextComment: { scrollToNextComment(using: proxy) },
+                    onNextThread: { scrollToNextThread(using: proxy) },
+                    inToolbar: true
+                )
+            }
+            .axisBehavior(.verticalPreferred)
         }
     }
 }
@@ -393,7 +422,7 @@ private extension CommentsContentView {
 
     private func commentRow(for state: CommentRowState, in post: Post) -> some View {
         CommentRow(
-            state: state,
+            state: state, isHighlighted: state.id == highlightedCommentID,
             onToggle: { toggleCommentVisibilityWithNativeAnimation(commentID: state.id) },
             onUpvote: { upvoteComment(withID: state.id, in: post) },
             onUnvote: { unvoteComment(withID: state.id, in: post) },
@@ -642,7 +671,7 @@ private struct CommentsBottomBar: View {
                     CommentComposerView(model: composer, onSubmit: onSubmit)
                 }
                 if showsNextButton {
-                    NextCommentFloatingButton(
+                    NextCommentButton(
                         isEnabled: hasNextComment,
                         onNextComment: onNextComment,
                         onNextThread: onNextThread
@@ -675,10 +704,11 @@ private struct CommentsBottomBar: View {
         }
 }
 
-private struct NextCommentFloatingButton: View {
+private struct NextCommentButton: View {
     let isEnabled: Bool
     let onNextComment: () -> Void
     let onNextThread: () -> Void
+    var inToolbar = false
     @State private var performedLongPress = false
 
     var body: some View {
@@ -689,15 +719,21 @@ private struct NextCommentFloatingButton: View {
             }
             onNextComment()
         } label: {
-            Image(systemName: "arrow.down")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
-                .frame(width: 48, height: 48)
-                .contentShape(Circle())
+            if inToolbar {
+                Label("Next comment", systemImage: "arrow.down")
+            } else {
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
+                    .frame(width: 48, height: 48)
+                    .contentShape(Circle())
+            }
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(isEnabled), in: .circle)
-        .opacity(isEnabled ? 1 : 0.55)
+        .if(!inToolbar) { button in
+            button.buttonStyle(.plain)
+                .glassEffect(.regular.interactive(isEnabled), in: .circle)
+                .opacity(isEnabled ? 1 : 0.55)
+        }
         .disabled(!isEnabled)
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.45)

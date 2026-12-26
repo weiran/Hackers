@@ -42,6 +42,7 @@ struct CommentRow: View {
     @Environment(\.displayScale) private var displayScale
 
     let state: CommentRowState
+    var isHighlighted = false
     let onToggle: () -> Void
     let onUpvote: () -> Void
     let onUnvote: () -> Void
@@ -57,6 +58,7 @@ struct CommentRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(AccessibilityIdentifier.Comments.comment(state.id))
             .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(isHighlighted ? .isSelected : [])
             .accessibilityHint(state.visibility == .visible ? "Tap to collapse" : "Tap to expand")
             .accessibilityAction(.default, handleToggle)
             .if(hasProfile) { row in
@@ -144,6 +146,13 @@ struct CommentRow: View {
             // context-menu lift snapshot. The app background keeps this
             // visually identical in the scroll view while preventing adjacent
             // comments from showing through the preview.
+            .background {
+                if isHighlighted {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(AppColors.appTintColor.opacity(0.1))
+                        .padding(.horizontal, 6)
+                }
+            }
             .background(AppColors.background)
             .overlay(alignment: .leading) {
                 threadRails

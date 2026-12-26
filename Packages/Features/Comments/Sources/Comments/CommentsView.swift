@@ -59,6 +59,7 @@ public struct CommentsView<Store: NavigationStoreProtocol>: View {
     @State private var viewModel: CommentsViewModel
     @State private var votingViewModel: VotingViewModel
     @State private var titleVisibility: CommentsHeaderTitleVisibility
+    private let highlightedCommentID: Int?
     @State private var pendingCommentID: Int?
     @State private var replyScrollTarget: Int?
     @State private var composer: CommentComposerModel
@@ -107,7 +108,10 @@ public extension CommentsView {
         self.onPostHeaderDragEnded = onPostHeaderDragEnded
         _titleVisibility = State(initialValue: headerTitleVisibility ?? CommentsHeaderTitleVisibility())
         let initialTargetID = targetCommentID ?? (initialPost == nil && viewModel == nil ? postID : nil)
-        _pendingCommentID = State(initialValue: initialTargetID)
+        highlightedCommentID = targetCommentID
+        // A fold can reconstruct the detail after the reader has scrolled past the reply.
+        let restoring = navigationStore.commentScrollAnchor(for: postID) != nil
+        _pendingCommentID = State(initialValue: restoring ? nil : initialTargetID)
         let resolvedViewModel = viewModel ?? CommentsViewModel(postID: postID, initialPost: initialPost)
         _viewModel = State(initialValue: resolvedViewModel)
         _composer = State(initialValue: resolvedViewModel.composer)
@@ -198,6 +202,7 @@ public extension CommentsView {
                     viewModel: viewModel,
                     votingViewModel: votingViewModel,
                     pendingCommentID: $pendingCommentID,
+                    highlightedCommentID: highlightedCommentID,
                     canComment: canComment,
                     composer: composer,
                     replyScrollTarget: $replyScrollTarget,
