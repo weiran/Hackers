@@ -28,12 +28,17 @@ Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/st
 
 hn,reader,client,tech,technology,programming,startups,developers,comments,discussion,coding,software
 
-## What’s New in 5.6.5
+## What’s New in 5.7.0
 
-Hackers now supports Safari’s Adaptive Dark Mode on iOS 27.3+.
+Profiles, replies and widgets come to Hackers.
 
-Hackers → Settings → Open Links Using → In-App Browser
-Settings → Apps → Safari → Adaptive Dark Mode → On
+• Tap a name in a discussion to see that person’s posts and comments.
+• Sign in and open My Profile to read replies to your posts and comments. A badge shows how many you haven’t read.
+• Add Stories or Bookmarks widgets to your Home Screen.
+• Browse Hacker News’s second-chance stories in Pool, or filter a search by author.
+• Prefer to read the article first? Set Tap to Open to Article in Settings. Tap the comment count for the discussion.
+• Swipe from either edge to go back or forward a page in the Embedded Browser.
+• Use Safari’s Adaptive Dark Mode in the In-App Browser on iPhone, with iOS 27.3 or later.
 
 ## Support URL
 
