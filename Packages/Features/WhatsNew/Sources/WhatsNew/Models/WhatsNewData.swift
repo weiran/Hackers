@@ -18,42 +18,22 @@ public struct WhatsNewData: Sendable {
 
     public static func currentWhatsNew() -> WhatsNewData {
         WhatsNewData(
-            title: "What's New in Hackers 5.7",
+            title: "What's New in Hackers 6.0",
             items: [
                 WhatsNewItem(
-                    title: "Public profiles",
-                    subtitle: "Tap a name in a discussion or choose View Profile on a story to see posts and comments.",
-                    systemImage: "person.crop.circle"
+                    title: "Reader mode",
+                    subtitle: "In Embedded Browser, tap Reader to hide menus and sidebars. Tap again to go back.",
+                    systemImage: "doc.plaintext"
                 ),
                 WhatsNewItem(
-                    title: "Replies",
-                    subtitle: "Sign in and open My Profile to read replies. A badge shows how many you haven’t read.",
-                    systemImage: "bubble.left.and.bubble.right"
+                    title: "Safari beside the feed",
+                    subtitle: "In-App Browser follows Safari’s Adaptive Dark Mode setting on iOS 27.3 and later.",
+                    systemImage: "safari"
                 ),
                 WhatsNewItem(
-                    title: "Home Screen widgets",
-                    subtitle: "Add Stories for your favourite feed or Bookmarks for stories you’ve saved.",
-                    systemImage: "rectangle.grid.2x2"
-                ),
-                WhatsNewItem(
-                    title: "Pool and author search",
-                    subtitle: "Choose Pool in the feed menu, or filter search results by username.",
-                    systemImage: "magnifyingglass"
-                ),
-                WhatsNewItem(
-                    title: "Tap to Open",
-                    subtitle: "Choose Article in Settings to open stories directly. Tap the count for comments.",
-                    systemImage: "hand.tap"
-                ),
-                WhatsNewItem(
-                    title: "Browser gestures",
-                    subtitle: "In Embedded Browser, swipe from the left edge to go back or the right to go forward.",
-                    systemImage: "arrow.left.arrow.right"
-                ),
-                WhatsNewItem(
-                    title: "Reading discussions",
-                    subtitle: "Threads stay collapsed when you return. See story ages and follow links in text posts.",
-                    systemImage: "text.bubble"
+                    title: "Keep your place on iPhone Duo",
+                    subtitle: "Fold or unfold your phone and carry on reading where you left off.",
+                    systemImage: "rectangle.split.2x1"
                 )
             ]
         )
