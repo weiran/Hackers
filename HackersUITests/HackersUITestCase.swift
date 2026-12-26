@@ -79,6 +79,23 @@ class HackersUITestCase: XCTestCase {
         add(attachment)
     }
 
+    func feedMenu(_ title: String) -> XCUIElement {
+        // UIKit appends “Actions Menu” to the visible navigation title on some runtimes.
+        app.navigationBars[title].buttons.matching(
+            NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, title + ",")
+        ).firstMatch
+    }
+
+    func selectDestination(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            assertHittable(app.buttons["Show Sidebar"], file: file, line: line).tap()
+        }
+        assertHittable(app.buttons[name].firstMatch, file: file, line: line).tap()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            assertHittable(app.buttons["Show Sidebar"], file: file, line: line)
+        }
+    }
+
     func tapPost(_ post: XCUIElement) {
         let frame = post.frame
         tapAbsolutePoint(x: frame.midX, y: frame.midY)

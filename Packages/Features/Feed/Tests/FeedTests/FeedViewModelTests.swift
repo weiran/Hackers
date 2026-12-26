@@ -204,6 +204,27 @@ struct FeedViewModelTests {
     }
 
     @MainActor
+    @Test("Bookmarks belong to Library and cannot replace the remembered feed")
+    func separateLibraryAndFeed() async {
+        let settings = StubSettingsUseCase(
+            showThumbnails: true, rememberFeedCategory: true, lastFeedCategory: .bookmarks
+        )
+        let feed = FeedViewModel(postUseCase: StubPostUseCase(), settingsUseCase: settings)
+        #expect(feed.postType == .news)
+        await feed.changePostType(.pool)
+        let library = FeedViewModel(
+            postUseCase: StubPostUseCase(), settingsUseCase: settings,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase(posts: [SampleData.post(id: 9)])),
+            library: true
+        )
+        await library.loadFeed()
+        #expect(library.posts.map(\.id) == [9])
+        #expect(feed.postType == .pool)
+        #expect(settings.lastFeedCategory == .pool)
+        #expect(FeedViewModel(settingsUseCase: settings).postType == .pool)
+    }
+
+    @MainActor
     @Test("Bookmarks post type loads stored posts")
     func bookmarksCategoryLoadsStoredPosts() async {
         let postUseCase = StubPostUseCase()
@@ -218,10 +239,11 @@ struct FeedViewModelTests {
             postUseCase: postUseCase,
             voteUseCase: voteUseCase,
             bookmarksController: bookmarksController,
-            searchUseCase: searchUseCase
+            searchUseCase: searchUseCase,
+            library: true
         )
 
-        await viewModel.changePostType(.bookmarks)
+        await viewModel.loadFeed()
 
         #expect(viewModel.postType == .bookmarks)
         #expect(viewModel.posts.count == 1)
@@ -866,7 +888,6 @@ private final class RecordingNavigationStore: NavigationStoreProtocol {
     func showSettings() { showingSettings = true }
     func selectPostType(_ type: PostType) { selectedPostType = type }
     func clearSelection() { selectedPost = nil; selectedPostId = nil }
-    func showInbox(_: String) {}
     func showProfile(_: String, fromFeed _: Bool) {}
     func openURLInPrimaryContext(_ url: URL, pushOntoDetailStack _: Bool) -> Bool {
         if primaryContextHandlesURLs {

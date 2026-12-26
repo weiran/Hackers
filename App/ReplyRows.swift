@@ -35,14 +35,24 @@ struct ReplyOptions: View {
 
 struct ReplyRows: View {
     @Environment(ReplyInbox.self) private var inbox
-    let navigation: NavigationStore
+    let navigation: ReadingNavigation
     let unreadOnly: Bool
     let canPage: Bool
+    let fromList: Bool
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         let visible = inbox.replies.filter { !unreadOnly || inbox.unread.contains($0.id) }
         ForEach(visible) { reply in
-            ReplyRow(reply: reply, navigation: navigation)
+            ReplyRow(reply: reply, navigation: navigation, fromList: fromList)
+                .background {
+                    if fromList, sizeClass == .regular,
+                       navigation.detailRoot == .comments(postID: reply.storyID, target: reply.id) {
+                        RoundedRectangle(cornerRadius: 14)
+                            .fill(Color(uiColor: .tertiarySystemFill))
+                            .padding(.horizontal, -8)
+                    }
+                }
                 .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5) }
                 .padding(.horizontal, 16)
         }
@@ -72,7 +82,8 @@ private struct ReplyRow: View {
     @Environment(ReplyInbox.self) private var inbox
     @State private var expanded = false
     let reply: InboxReply
-    let navigation: NavigationStore
+    let navigation: ReadingNavigation
+    let fromList: Bool
 
     private var age: String {
         if reply.date.timeIntervalSinceNow > -60 { return "now" }
@@ -83,7 +94,7 @@ private struct ReplyRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Button(reply.author) { navigation.showProfile(reply.author, fromFeed: false) }
+                Button(reply.author) { navigation.showProfile(reply.author, fromFeed: fromList) }
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("reply.author.\(reply.id)")
                 Spacer()
@@ -94,12 +105,12 @@ private struct ReplyRow: View {
             .padding(.top, 15)
             .overlay(alignment: .leading) {
                 if inbox.unread.contains(reply.id) {
-                    Circle().fill(.blue).frame(width: 7, height: 7).offset(x: -11, y: 7)
+                    Circle().fill(.tint).frame(width: 7, height: 7).offset(x: -11, y: 7)
                 }
             }
             Button {
                 inbox.markRead(reply.id)
-                navigation.detailPath.append(.comments(postID: reply.storyID, target: reply.id))
+                navigation.showDiscussion(postID: reply.storyID, target: reply.id, fromList: fromList)
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(reply.text).scaledFont(.callout).lineLimit(5)

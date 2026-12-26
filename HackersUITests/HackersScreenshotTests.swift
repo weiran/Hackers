@@ -39,7 +39,7 @@ final class HackersScreenshotTests: XCTestCase {
 
         relaunch(configuration: marketingConfiguration(browserMode: .inAppBrowser))
         waitForVisible(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app, timeout: 8)
-        tapBottomBarSearchButton()
+        openSearch()
 
         let searchField = waitForHittable(app.searchFields.firstMatch, timeout: 10)
         searchField.tap()
@@ -107,7 +107,10 @@ final class HackersScreenshotTests: XCTestCase {
         }
     }
 
-    private func tapBottomBarSearchButton() {
+    private func openSearch() {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            waitForVisibleButton(named: "Show Sidebar").tap()
+        }
         let searchButton = waitForVisibleButton(named: "Search")
         searchButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }

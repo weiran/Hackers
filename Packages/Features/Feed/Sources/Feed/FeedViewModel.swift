@@ -17,7 +17,7 @@ import SwiftUI
 public final class FeedViewModel: @unchecked Sendable {
     public var isLoadingMore = false
     public private(set) var paginationError: Error?
-    public var postType: Domain.PostType = .news
+    public private(set) var postType: Domain.PostType = .news
 
     private var postIds: Set<Int> = Set()
     private var pageIndex = 1
@@ -59,9 +59,6 @@ public final class FeedViewModel: @unchecked Sendable {
     public var hasActiveSearch: Bool {
         searchAuthor != nil || !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
-    public var displayedPosts: [Domain.Post] {
-        hasActiveSearch ? searchResults : posts
-    }
 
     @MainActor
     public init(
@@ -70,7 +67,8 @@ public final class FeedViewModel: @unchecked Sendable {
         settingsUseCase: any SettingsUseCase = DependencyContainer.shared.getSettingsUseCase(),
         bookmarksController: BookmarksController? = nil,
         readStatusController: ReadStatusController? = nil,
-        searchUseCase: any SearchUseCase = DependencyContainer.shared.getSearchUseCase()
+        searchUseCase: any SearchUseCase = DependencyContainer.shared.getSearchUseCase(),
+        library: Bool = false
     ) {
         self.postUseCase = postUseCase
         self.voteUseCase = voteUseCase
@@ -84,7 +82,9 @@ public final class FeedViewModel: @unchecked Sendable {
         dimReadPosts = settingsUseCase.dimReadPosts
         let rememberSetting = settingsUseCase.rememberFeedCategory
         rememberFeedCategorySetting = rememberSetting
-        if rememberSetting, let storedPostType = settingsUseCase.lastFeedCategory {
+        if library {
+            postType = .bookmarks
+        } else if rememberSetting, let storedPostType = settingsUseCase.lastFeedCategory, storedPostType != .bookmarks {
             postType = storedPostType
         }
         feedLoader = LoadingStateManager(initialData: [])
@@ -179,7 +179,7 @@ extension FeedViewModel {
 
     @MainActor
     public func changePostType(_ newType: Domain.PostType) async {
-        guard postType != newType else { return }
+        guard postType != .bookmarks, newType != .bookmarks, postType != newType else { return }
 
         postType = newType
         persistLastFeedCategoryIfNeeded()
@@ -336,11 +336,6 @@ extension FeedViewModel {
         updateSearchQuery(searchQuery)
     }
 
-    func closeSearch() {
-        searchAuthor = nil
-        updateSearchQuery("")
-    }
-
     @MainActor
     public func updateSearchQuery(_ query: String) {
         searchTask?.cancel()
@@ -473,7 +468,7 @@ private extension FeedViewModel {
                     self.dimReadPosts = dimReadValue
                 }
                 let rememberValue = self.settingsUseCase.rememberFeedCategory
-                if self.rememberFeedCategorySetting != rememberValue {
+                if self.postType != .bookmarks, self.rememberFeedCategorySetting != rememberValue {
                     self.rememberFeedCategorySetting = rememberValue
                     if rememberValue {
                         self.settingsUseCase.lastFeedCategory = self.postType

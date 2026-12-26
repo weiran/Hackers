@@ -14,15 +14,167 @@ import SwiftUI
 /// pushed on top. The same model drives compact and regular widths, so the visible
 /// screen survives size-class changes such as folding an iPhone Duo.
 enum NavigationDetailDestination: Hashable {
-    case profile(String, replies: Bool = false)
+    case profile(String)
     case comments(postID: Int, target: Int? = nil)
     case postBrowser(post: Post, presentation: PostLinkPresentation)
     case web(URL)
 }
 
+enum AppDestination: CaseIterable, Identifiable {
+    case feed, library, you, search
+
+    var id: Self { self }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .feed: "Feed"
+        case .library: "Library"
+        case .you: "You"
+        case .search: "Search"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .feed: "newspaper"
+        case .library: "books.vertical"
+        case .you: "person.crop.circle"
+        case .search: "magnifyingglass"
+        }
+    }
+}
+
+/// Keep the four reading stacks alive independently of the current tab and window size.
 @MainActor
 @Observable
-class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
+final class NavigationStore {
+    let isPad: Bool
+    let feed: ReadingNavigation
+    private let library: ReadingNavigation
+    private let you: ReadingNavigation
+    private let search: ReadingNavigation
+    var columnVisibility: NavigationSplitViewVisibility = .doubleColumn
+    var showingWhatsNew = false
+    private var sidebarRequested = false
+    var destination: AppDestination = .feed {
+        didSet {
+            guard oldValue != destination else { return }
+            navigation(for: oldValue).safariURL = nil
+            deepLinkTask?.cancel()
+            feed.widgetRequest = nil
+        }
+    }
+
+    var current: ReadingNavigation { navigation(for: destination) }
+
+    struct WidgetRequest: Equatable {
+        let token = UUID()
+        let id: Int
+        let source: PostType
+        let presentation: PostLinkPresentation
+    }
+
+    private var deepLinkTask: Task<Void, Never>?
+    private let dismissInAppBrowser: @MainActor () async -> Void
+
+    init(
+        isPad: Bool = UIDevice.current.userInterfaceIdiom == .pad,
+        dismissInAppBrowser: @escaping @MainActor () async -> Void = { await LinkOpener.dismissInAppBrowser() }
+    ) {
+        self.isPad = isPad
+        self.dismissInAppBrowser = dismissInAppBrowser
+        let column: NavigationSplitViewColumn = isPad ? .content : .sidebar
+        feed = ReadingNavigation(listColumn: column)
+        library = ReadingNavigation(listColumn: column)
+        you = ReadingNavigation(listColumn: column)
+        search = ReadingNavigation(listColumn: column)
+    }
+
+    func navigation(for destination: AppDestination) -> ReadingNavigation {
+        switch destination {
+        case .feed: feed
+        case .library: library
+        case .you: you
+        case .search: search
+        }
+    }
+
+    func showSidebar(compact: Bool) {
+        sidebarRequested = true
+        columnVisibility = .all
+        if compact { current.preferredCompactColumn = .sidebar }
+    }
+
+    // UIKit can request all three columns when the split first appears or rotates.
+    func reconcileSidebar() {
+        if columnVisibility == .all && !sidebarRequested {
+            columnVisibility = .doubleColumn
+        } else if columnVisibility == .doubleColumn {
+            sidebarRequested = false
+        }
+    }
+
+    func select(_ place: AppDestination) {
+        sidebarRequested = false
+        destination = place
+        columnVisibility = .doubleColumn
+        current.preferredCompactColumn = .content
+    }
+
+    func handleOpenURL(_ url: URL) {
+        guard let bundleIdentifier = Bundle.main.bundleIdentifier,
+              url.scheme?.localizedCaseInsensitiveCompare(bundleIdentifier) == .orderedSame,
+              let host = url.host else { return }
+        let parameters = parseParameters(from: url)
+        guard let id = parameters["id"].flatMap(Int.init), id > 0 else { return }
+
+        let request: WidgetRequest?
+        switch host {
+        case "widget":
+            guard let source = parameters["source"].flatMap(PostType.init(rawValue:)) else { return }
+            request = WidgetRequest(
+                id: id, source: source,
+                presentation: parameters["open"] == "article" ? .collapsedBrowser : .expandedComments
+            )
+        case "item":
+            request = nil
+        default:
+            return
+        }
+
+        deepLinkTask?.cancel()
+        showingWhatsNew = false
+        current.showingSettings = false
+        current.showingLogin = false
+        current.safariURL = nil
+        destination = .feed
+        sidebarRequested = false
+        columnVisibility = .doubleColumn
+        feed.widgetRequest = nil
+        // The in-app browser can cover the entire window while the Duo is folded.
+        deepLinkTask = Task { [weak self, dismissInAppBrowser] in
+            await dismissInAppBrowser()
+            guard let self, !Task.isCancelled else { return }
+            if let request {
+                feed.widgetRequest = request
+            } else {
+                feed.showPost(withId: id)
+            }
+        }
+    }
+
+    private func parseParameters(from url: URL) -> [String: String] {
+        var parameters: [String: String] = [:]
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.forEach {
+            parameters[$0.name] = $0.value
+        }
+        return parameters
+    }
+}
+
+@MainActor
+@Observable
+final class ReadingNavigation: NavigationStoreProtocol, ProfileNavigation {
     var selectedPost: Domain.Post?
     var selectedPostId: Int?
     var selectedPostType: Domain.PostType = .news
@@ -31,25 +183,21 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     /// A web link that Safari shows over the detail column of a wide window.
     var safariURL: URL?
     /// Which column a collapsed (compact-width) split view shows.
-    var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
+    var preferredCompactColumn: NavigationSplitViewColumn
+    private let listColumn: NavigationSplitViewColumn
+    @ObservationIgnored private var commentScrollAnchors: [Int: Int] = [:]
+    var columnVisibility: NavigationSplitViewVisibility = .all
+    @ObservationIgnored lazy var commentsViewModels = CommentsViewModelCache()
+    @ObservationIgnored lazy var browserControllers = BrowserControllerCache()
     var showingLogin = false
     var showingSettings = false
-    struct WidgetRequest: Equatable {
-        let token = UUID()
-        let id: Int
-        let source: PostType
-        let presentation: PostLinkPresentation
-    }
-
-    var widgetRequest: WidgetRequest?
-    private var deepLinkTask: Task<Void, Never>?
-    private var commentScrollAnchors: [Int: Int] = [:]
+    var widgetRequest: NavigationStore.WidgetRequest?
     private let settingsProvider: () -> SettingsUseCase
     private let prefersAdaptiveDarkModeSafari: () -> Bool
     private let usesSafariPresenter: () -> Bool
-    private let dismissInAppBrowser: @MainActor () async -> Void
 
     init(
+        listColumn: NavigationSplitViewColumn = .sidebar,
         settingsProvider: @escaping () -> SettingsUseCase = { DependencyContainer.shared.getSettingsUseCase() },
         prefersAdaptiveDarkModeSafari: @escaping () -> Bool = {
             if #available(iOS 27.3, *) { return true }
@@ -57,13 +205,13 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         },
         usesSafariPresenter: @escaping () -> Bool = {
             DeviceLayout.usesRegularWidthLayout || DeviceLayout.isIPhoneDuo
-        },
-        dismissInAppBrowser: @escaping @MainActor () async -> Void = { await LinkOpener.dismissInAppBrowser() }
+        }
     ) {
+        self.listColumn = listColumn
+        preferredCompactColumn = listColumn
         self.settingsProvider = settingsProvider
         self.prefersAdaptiveDarkModeSafari = prefersAdaptiveDarkModeSafari
         self.usesSafariPresenter = usesSafariPresenter
-        self.dismissInAppBrowser = dismissInAppBrowser
     }
 
     func showPost(_ post: Domain.Post) {
@@ -101,14 +249,23 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         detailRoot = nil
         detailPath.removeAll()
         safariURL = nil
-        preferredCompactColumn = .sidebar
+        preferredCompactColumn = listColumn
         commentScrollAnchors.removeAll()
+        commentsViewModels.removeAll()
+        browserControllers.removeAll()
     }
 
-    func showInbox(_ username: String) {
-        selectedPost = nil
-        selectedPostId = nil
-        showDetailRoot(.profile(username, replies: true))
+    func showDiscussion(postID: Int, target: Int? = nil, fromList: Bool) {
+        // A newly chosen reply takes precedence over the previous reading position in its story.
+        if target != nil { commentScrollAnchors[postID] = nil }
+        let destination = NavigationDetailDestination.comments(postID: postID, target: target)
+        if fromList || detailRoot == nil {
+            selectedPost = nil
+            selectedPostId = postID
+            showDetailRoot(destination)
+        } else {
+            detailPath.append(destination)
+        }
     }
 
     func showProfile(_ username: String, fromFeed: Bool) {
@@ -199,64 +356,5 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         safariURL = nil
         detailRoot = destination
         preferredCompactColumn = .detail
-    }
-
-    // MARK: - Deep Linking
-
-    func handleOpenURL(_ url: URL) {
-        guard let bundleIdentifier = Bundle.main.bundleIdentifier,
-              let scheme = url.scheme,
-              scheme.localizedCaseInsensitiveCompare(bundleIdentifier) == .orderedSame,
-              let view = url.host
-        else {
-            return
-        }
-
-        let parameters = parseParameters(from: url)
-
-        switch view {
-        case "widget":
-            guard let id = parameters["id"].flatMap(Int.init), id > 0,
-                  let source = parameters["source"].flatMap(PostType.init(rawValue:)) else { return }
-            let request = WidgetRequest(
-                id: id,
-                source: source,
-                presentation: parameters["open"] == "article" ? .collapsedBrowser : .expandedComments
-            )
-            showingSettings = false
-            showingLogin = false
-            safariURL = nil
-            deepLinkTask?.cancel()
-            // Dismiss any full-screen In-App Browser before assigning widgetRequest so
-            // MainContentView is active when its `.task(id: widgetRequest)` observer runs.
-            deepLinkTask = Task { @MainActor in
-                await dismissInAppBrowser()
-                guard !Task.isCancelled else { return }
-                widgetRequest = request
-            }
-        case "item":
-            if let idString = parameters["id"],
-               let id = Int(idString), id > 0 {
-                showingSettings = false
-                showingLogin = false
-                safariURL = nil
-                deepLinkTask?.cancel()
-                deepLinkTask = Task { @MainActor in
-                    await dismissInAppBrowser()
-                    guard !Task.isCancelled else { return }
-                    showPost(withId: id)
-                }
-            }
-        default:
-            break
-        }
-    }
-
-    private func parseParameters(from url: URL) -> [String: String] {
-        var parameters: [String: String] = [:]
-        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.forEach {
-            parameters[$0.name] = $0.value
-        }
-        return parameters
     }
 }

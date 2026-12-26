@@ -62,6 +62,7 @@ SHARD1_TESTS=(
   FeedAndSettingsUITests/testWidgetRoutingAndInAppBrowserDismissal
   FeedAndSettingsUITests/testSafariReaderSettingAndPresentation
   FeedAndSettingsUITests/testSearchByKeywordAndAuthor
+  FeedAndSettingsUITests/testSignedInYouAndReplies
   FeedAndSettingsUITests/testFeedsAndTapToOpen
   BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
   BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
@@ -95,7 +96,9 @@ ADAPTIVE_TESTS=(
   FoldContinuityUITests/testWideStoryUsesDetailBrowserAndNativeSidebar
   FoldContinuityUITests/testWideCommentsUseDetailWithoutCustomSheet
   FoldContinuityUITests/testWideBrowserSwitchesToCommentsAndPreservesPage
-  FoldContinuityUITests/testWideSearchStaysInFeedHeader
+  FoldContinuityUITests/testWideSearchAndReturnToArticle
+  FoldContinuityUITests/testIPadSidebarAndCompactNavigation
+  FoldContinuityUITests/testSearchStoryKeepsPositionAcrossFolds
   FoldContinuityUITests/testBrowserControlsAdaptToVerticalBar
   FoldContinuityUITests/testArticleCommentsToggleIsOnlyOnDuo
 )

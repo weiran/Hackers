@@ -14,7 +14,8 @@ struct HistoryRows: View {
     let model: ProfileModel
     let feed: FeedViewModel
     let voting: VotingViewModel
-    let navigation: NavigationStore
+    let navigation: ReadingNavigation
+    let fromList: Bool
 
     var body: some View {
         ForEach(history.items) { item in
@@ -23,7 +24,7 @@ struct HistoryRows: View {
                 case let .post(post):
                     ProfilePostRow(
                         post: feed.profilePost(model.votedPosts[post.id] ?? post),
-                        feed: feed, voting: voting, navigation: navigation
+                        feed: feed, voting: voting, navigation: navigation, fromList: fromList
                     ) { updated in
                         model.votedPosts[updated.id] = updated
                     }
@@ -34,7 +35,9 @@ struct HistoryRows: View {
                         }
                     }
                 case let .comment(id, storyID, title, date, text):
-                    ProfileCommentRow(id: id, storyID: storyID, title: title, date: date, text: text)
+                    ProfileCommentRow(id: id, title: title, date: date, text: text) { target in
+                        navigation.showDiscussion(postID: storyID ?? id, target: target, fromList: fromList)
+                    }
                 }
             }
             .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 0.5) }
@@ -60,10 +63,10 @@ struct HistoryRows: View {
 
 private struct ProfileCommentRow: View {
     let id: Int
-    let storyID: Int?
     let title: String
     let date: Date
     let text: String
+    let open: (Int?) -> Void
 
     private var shortAge: String {
         let relative = Date.RelativeFormatStyle(presentation: .numeric).locale(Locale(identifier: "en_US"))
@@ -72,7 +75,7 @@ private struct ProfileCommentRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NavigationLink(value: NavigationDetailDestination.comments(postID: storyID ?? id)) {
+            Button { open(nil) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text(title)
                         .fontWeight(.semibold)
@@ -90,7 +93,7 @@ private struct ProfileCommentRow: View {
             }
             .accessibilityIdentifier("profile.story.\(id)")
             .accessibilityHint("Open full discussion")
-            NavigationLink(value: NavigationDetailDestination.comments(postID: storyID ?? id, target: id)) {
+            Button { open(id) } label: {
                 Text(text)
                     .scaledFont(.callout)
                     .lineLimit(5)
@@ -109,10 +112,12 @@ private struct ProfileCommentRow: View {
 private struct ProfilePostRow: View {
     @Environment(SessionService.self) private var session
     @Environment(ToastPresenter.self) private var toast
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let post: Post
     let feed: FeedViewModel
     let voting: VotingViewModel
-    let navigation: NavigationStore
+    let navigation: ReadingNavigation
+    let fromList: Bool
     let update: (Post) -> Void
 
     var body: some View {
@@ -145,10 +150,14 @@ private struct ProfilePostRow: View {
 
     private func openDiscussion() {
         feed.markPostRead(post)
-        navigation.detailPath.append(.comments(postID: post.id))
+        navigation.showDiscussion(postID: post.id, fromList: fromList)
     }
 
     private func openArticle() {
+        if fromList {
+            feed.openPost(post, presentation: .collapsedBrowser, in: navigation, isSidebar: sizeClass == .regular)
+            return
+        }
         guard !HackerNewsConstants.isItemURL(post.url) else { return openDiscussion() }
         feed.markPostRead(post)
         if !navigation.openURLInPrimaryContext(post.url) {

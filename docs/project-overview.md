@@ -62,7 +62,7 @@ anonymously using the existing feed parser. Stories preserves the selected feed�
 order regardless of reading history. Bookmarks uses the saved metadata
 from the last app sync. The extension never needs the app’s login session.
 
-Widget taps carry a post ID, source and destination. The main view resolves the
+Widget taps carry a post ID, source and destination. The app selects Feed, closes any open sheets or Safari article and resolves the
 post from the feed, the shared snapshot or the cached thread model. Both widget
 and feed taps use `FeedViewModel.openPost` for read state, browser preferences
 and split-view navigation. Text-only posts open their discussion.
@@ -80,15 +80,15 @@ and split-view navigation. Text-only posts open their discussion.
 
 ## Feature Workflows
 
-Feed is the main browsing surface. `FeedViewModel` loads `PostType` feeds, deduplicates posts by ID, annotates fetched posts with bookmark/read state, and handles pagination. Top, Ask, Show, Best and Active use page numbers. New, Jobs and [Pool](images/pool-feed.png) use the Hacker News `next` cursor. `BookmarksController` supplies the Bookmarks feed from local and iCloud data.
+Feed opens on the last category used unless the reader disabled Remember Feed Category. Its title menu groups Top, New, Best, Active and Pool above Ask, Show and Jobs. `FeedViewModel` loads `PostType` feeds, deduplicates posts by ID, annotates fetched posts with bookmark/read state, and handles pagination. Top, Ask, Show, Best and Active use page numbers. New, Jobs and [Pool](images/pool-feed.png) use the Hacker News `next` cursor. Library displays Bookmarks from the local and iCloud data in `BookmarksController`. Its own `FeedViewModel` keeps the saved category and Feed pagination intact.
 
 Search uses `SearchUseCase` and keeps its own pagination state. Readers can sort by popularity or date, select a date range and [filter by author](images/author-search.png) with or without keywords. Usernames are case sensitive. Search results show the same bookmark and read state as the feed.
 
-Signed-in users open My Profile from the feed toolbar. Tap a comment username or choose View Profile in post and comment context menus. Feed rows and discussion headers omit post bylines. `App/ProfileView.swift` uses `Data.ProfileRepository` for the public Hacker News bio, karma and join date. The profile keeps independent paginated Algolia results for newest posts, popular posts and recent comments. Pulling to refresh reloads the profile and active history. Results are limited to indexed items.
+You opens on Replies for signed-in readers, with Posts and Comments alongside. Signed-out readers can sign in here. Settings is available from You in both states. Login and Settings use sheets. To open another profile, tap a comment username or choose View Profile in a post or comment context menu. Feed rows and discussion headers omit post bylines. `App/ProfileView.swift` uses `Data.ProfileRepository` for the public Hacker News bio, karma and join date. The profile keeps independent paginated Algolia results for newest posts, popular posts and recent comments. Pulling to refresh reloads the profile and active history. Results are limited to indexed items.
 
 Profile posts use `PostDisplayView` and shared read, bookmark and voting state. Algolia lacks session-specific vote links, so a vote tap fetches the HN item when those links are missing. In comment history the story title opens the full thread and the comment body targets the specific reply.
 
-Only the signed-in user’s own profile has a Replies tab. When the profile button has an unread badge it opens that tab directly. Opening a reply marks it read and targets the comment in its story. Long-press a submission on the Posts tab to choose All Comments, Top-Level Comments (default), or Muted. These controls always preserve direct replies to the user’s comments at any depth.
+Only the signed-in user’s own profile has a Replies tab. The unread count appears on the You tab or the iPad sidebar button. Opening a reply marks it read and highlights the comment in its story. Long-press a submission on the Posts tab to choose All Comments, Top-Level Comments (default), or Muted. These controls always preserve direct replies to the user’s comments at any depth.
 
 `Packages/Data/Sources/Data/ReplyThreads.swift` parses the HN threads page by indentation. `ReplyDiscovery.swift` also pages through Algolia comments for submitted stories and periodically checks older comments’ children using Firebase. The inbox merges by comment ID. Refreshes run at launch, on return to the foreground, when opening Replies and on pull. Older threads and heavily commented submissions can take multiple refreshes or pages to catch up.
 
@@ -106,11 +106,16 @@ Settings are immediate-write preferences backed by `SettingsUseCase`. They contr
 
 WhatsNew is version-gated by `WhatsNewUseCase`. First launch stores the current version without showing the sheet, minor/major version increases can show it, and `disableWhatsNew` suppresses it for automated runs unless force-show is requested.
 
-Navigation uses a single root `NavigationSplitView` on every device, following Apple's iPhone Duo guidance. It shows the feed sidebar and detail side by side in regular width (iPad, iPhone Duo inner display, large iPhones in landscape) and collapses to one stack in compact width, so the visible screen survives size-class changes such as folding. `NavigationStore` owns one model for all widths: `detailRoot` plus `detailPath` (`NavigationDetailDestination`: comments, custom post browser, or web) and `preferredCompactColumn`. Links that stay in the detail column push onto `detailPath`. To keep the reader's place through folds, the feed is a single `List` in both presentations (sidebar styling changes only values, never view structure), and comments track their top row with `scrollPosition(_:anchor: .top)` so reflowing rows don't move it. Views decide layout from `horizontalSizeClass`; `DeviceLayout.usesRegularWidthLayout` mirrors it only for UIKit code.
+`NavigationStore` tracks the selected destination and a separate `ReadingNavigation` for Feed, Library, You and Search. Widget and item links select Feed. Links within a discussion push onto its existing detail path.
+
+* iPhone and iPhone Duo use a native `TabView` with a `NavigationSplitView` in each tab. Search uses the system search role. The tab bar minimizes when scrolling down and hides in compact detail views. On an unfolded Duo the system moves tabs to the right edge, with Next Comment under Share.
+* iPad uses a three-column `NavigationSplitView`. It starts with the list and detail visible. The leading button opens the destination sidebar and selecting a row closes it. In narrow windows, each column can occupy the whole window.
+
+A change in width keeps the same container and selection. Each destination owns its detail root, pushed screens, preferred compact column, browser controllers, comment models and scroll anchors. The feed keeps the same list as its column resizes. Comments restore the top visible row when the detail navigation bar changes orientation.
 
 On iOS 27.3 and later, In-App Browser presents external web links in `SFSafariViewController` so Safari can apply the user's Adaptive Dark Mode preference. With Reader off, `SafariPresenter` presents [Safari beside the feed](images/safari-beside-feed.png) at regular width and keeps the same Safari controller across Duo folds. Dismissing Safari returns to the feed or comments underneath. Older systems keep the detail browser. Reader uses Safari at either width. Hacker News item links stay in comments.
 
-At regular width, Embedded Browser story links use the same `EmbeddedWebView` detail browser as other web links, with system browser toolbar items and no draggable comments panel. Comment selections show `CommentsView` directly in the detail column. A system-colored separator marks the feed boundary, and the balanced split view retains its native sidebar toggle. At compact width, Embedded Browser uses the custom story browser and comments panel. Cached browser controllers and comment models remain above the compact/regular navigation-host boundary.
+At regular width, Embedded Browser story links use the same `EmbeddedWebView` detail browser as other web links, with system browser toolbar items and no draggable comments panel. Comment selections show `CommentsView` directly in the detail column. A system-colored separator marks the list boundary. The two-column phone layout retains the native list toggle. At compact width, Embedded Browser uses the custom story browser and comments panel. Cached browser controllers and comment models remain above the compact/regular navigation-host boundary.
 
 WebKit handles back and forward edge swipes in the embedded browser. When a previous page is available, the navigation stack yields its back gesture to WebKit. On the first page or with comments expanded, swiping back closes the compact browser. The web view stays within the horizontal safe area while its container passes touches from the screen edges to WebKit.
 
@@ -126,7 +131,7 @@ The extension flow is:
 
 1. `OpenInViewController` reads the shared `public.url`.
 2. If the URL is a Hacker News item URL, it opens `com.weiranzhang.Hackers://item?id=<id>`.
-3. The main app handles that custom scheme in `NavigationStore` and navigates to the matching post/comments.
+3. The main app handles that custom scheme in `NavigationStore` and opens the matching discussion in Feed.
 4. Unsupported URLs reveal the extension's error label instead of opening the app.
 
 Keep the action extension's `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` aligned with the main app target during releases.

@@ -203,7 +203,7 @@ private extension UIViewController {
 
 struct PostLinkBrowserView: View {
     @Environment(\.dismiss) private var dismiss
-    private let navigationStore: NavigationStore
+    private let navigationStore: ReadingNavigation
     let post: Post
     let presentation: PostLinkPresentation
     let onClose: (@MainActor () -> Void)?
@@ -215,7 +215,7 @@ struct PostLinkBrowserView: View {
     private let commentsViewModel: CommentsViewModel
 
     init(
-        navigationStore: NavigationStore,
+        navigationStore: ReadingNavigation,
         post: Post,
         presentation: PostLinkPresentation,
         controller: BrowserController? = nil,
