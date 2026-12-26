@@ -21,15 +21,25 @@ struct BrowserControlsView: View {
             closeButton
                 .padding(.leading, safeInsetPaddingLeft)
 
-            Spacer()
+            Spacer(minLength: 8)
 
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                if controller.isReaderAvailable || controller.isShowingReader {
+                    controlButton(systemName: controller.isShowingReader ? "doc.plaintext.fill" : "doc.plaintext") {
+                        controller.toggleReader()
+                    }
+                    .modifier(GlassCircleBackground())
+                    .shadow(color: .black.opacity(0.2), radius: 12, x: 0, y: 6)
+                    .transition(controlTransition)
+                }
                 navigationControlsGroup
                 shareControlsGroup
             }
             .padding(.trailing, safeInsetPaddingRight)
         }
         .frame(maxWidth: .infinity)
+        .animation(WebViewAnimations.standard, value: controller.isReaderAvailable)
+        .animation(WebViewAnimations.standard, value: controller.isShowingReader)
     }
 
     private var safeInsetPaddingLeft: CGFloat {
@@ -76,7 +86,7 @@ struct BrowserControlsView: View {
                 }
             }
         }
-        .padding(.horizontal, showsNavigationButtons ? 6 : 0)
+        .padding(.horizontal, showsNavigationButtons ? 4 : 0)
         .glassEffect(.regular.interactive(), in: navigationGlassShape)
         .shadow(color: .black.opacity(0.2), radius: 12, x: 0, y: 6)
         .animation(WebViewAnimations.standard, value: controller.canGoBack)
@@ -101,7 +111,7 @@ struct BrowserControlsView: View {
                 LinkOpener.openInSystemBrowser(targetURL)
             }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 4)
         .modifier(GlassCapsuleBackground())
         .shadow(color: .black.opacity(0.2), radius: 12, x: 0, y: 6)
     }
@@ -212,6 +222,10 @@ private func browserControlLabel(for systemName: String) -> String {
         return "Share"
     case "safari":
         return "Open in Safari"
+    case "doc.plaintext":
+        return "Show Reader"
+    case "doc.plaintext.fill":
+        return "Hide Reader"
     default:
         return "Button"
     }

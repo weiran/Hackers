@@ -23,9 +23,26 @@ final class BrowserController: ObservableObject {
     @Published var canGoForward = false
     @Published var isLoading = false
     @Published private(set) var pageBackgroundColor = UIColor.systemBackground
+    @Published var isReaderAvailable = false
+    @Published var isShowingReader = false
     var fallbackURL: URL?
     let webView: WKWebView
+    /// Holds the page and, while active, the Reader overlay. Views host this container.
+    let pageView: BrowserPageView
+    var readerTextScale: CGFloat = 1 {
+        didSet {
+            guard readerTextScale != oldValue else { return }
+            let activeReader = pageView.reader ?? pendingReader
+            activeReader?.evaluateJavaScript(
+                "document.documentElement.style.setProperty('--size', '\(17 * readerTextScale)px')"
+            )
+        }
+    }
     private var navigationDelegate: BrowserNavigationDelegate?
+    var readerNavigationDelegate: ReaderNavigationDelegate?
+    var readerCheck: Task<Void, Never>?
+    var readerBackgroundObservation: NSKeyValueObservation?
+    var pendingReader: WKWebView?
     private var observations: [NSKeyValueObservation] = []
     private var reloadOverride: (() -> Void)?
     private var mediaPlaybackSuspended = false
@@ -35,7 +52,7 @@ final class BrowserController: ObservableObject {
     private var bottomChromeInset: CGFloat = 0
     private var usesNativeViewport = false
     private var usesVerticalToolbar = false
-    private var hasConfiguredObscuredInsets = false
+    var hasConfiguredObscuredInsets = false
 
     init(mediaPlaybackSuspended: Bool = false) {
         requestedMediaPlaybackSuspension = mediaPlaybackSuspended
@@ -48,8 +65,16 @@ final class BrowserController: ObservableObject {
             configuration.allowsInlineMediaPlayback = true
         }
         #endif
+        let readyHandler = ReaderReadyHandler()
+        configuration.userContentController.addUserScript(ReaderExtractor.readyScript)
+        configuration.userContentController.add(
+            readyHandler,
+            contentWorld: ReaderExtractor.world,
+            name: ReaderExtractor.readyMessage
+        )
         let browserWebView = ChromeAwareWebView(frame: .zero, configuration: configuration)
         webView = browserWebView
+        pageView = BrowserPageView(page: browserWebView)
         webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.topEdgeEffect.isHidden = true
 
@@ -59,9 +84,16 @@ final class BrowserController: ObservableObject {
         browserWebView.onLayout = { [weak self] in
             self?.updateChromeInsets()
         }
+        readyHandler.onReady = { [weak self] in
+            self?.checkForReader()
+        }
         installStateObservers()
         updateState()
         applyMediaPlaybackSuspensionIfNeeded()
+    }
+
+    func updatePageBackgroundColor() {
+        pageBackgroundColor = pageView.front.underPageBackgroundColor
     }
 
     func load(_ target: URL) {
@@ -133,15 +165,15 @@ final class BrowserController: ObservableObject {
         applyMediaPlaybackSuspensionIfNeeded()
     }
 
-    private func applyMediaPlaybackSuspensionIfNeeded() {
+    func applyMediaPlaybackSuspensionIfNeeded() {
         guard !mediaPlaybackSuspensionUpdateInFlight else { return }
 
-        guard requestedMediaPlaybackSuspension != mediaPlaybackSuspended else {
+        guard wantsMediaPlaybackSuspended != mediaPlaybackSuspended else {
             flushPendingMediaPlaybackActionIfReady()
             return
         }
 
-        let targetSuspension = requestedMediaPlaybackSuspension
+        let targetSuspension = wantsMediaPlaybackSuspended
         mediaPlaybackSuspensionUpdateInFlight = true
         webView.setAllMediaPlaybackSuspended(targetSuspension) { [weak self] in
             Task { @MainActor [weak self] in
@@ -153,22 +185,36 @@ final class BrowserController: ObservableObject {
         }
     }
 
+    private var wantsMediaPlaybackSuspended: Bool {
+        requestedMediaPlaybackSuspension || isShowingReader
+    }
+
     private func flushPendingMediaPlaybackActionIfReady() {
         guard !mediaPlaybackSuspensionUpdateInFlight,
-              requestedMediaPlaybackSuspension == mediaPlaybackSuspended,
+              wantsMediaPlaybackSuspended == mediaPlaybackSuspended,
               let action = pendingMediaPlaybackAction else { return }
         pendingMediaPlaybackAction = nil
         action()
     }
 
-    func applyBottomChromeInset(_ bottomInset: CGFloat, usesNativeViewport: Bool = false, usesVerticalToolbar: Bool = false) {
+    private var webViews: [WKWebView] {
+        [webView, pageView.reader].compactMap { $0 }
+    }
+
+    func applyBottomChromeInset(
+        _ bottomInset: CGFloat,
+        usesNativeViewport: Bool = false,
+        usesVerticalToolbar: Bool = false
+    ) {
         self.usesVerticalToolbar = usesVerticalToolbar
         if self.usesNativeViewport != usesNativeViewport {
             self.usesNativeViewport = usesNativeViewport
             if usesNativeViewport && hasConfiguredObscuredInsets {
-                webView.obscuredContentInsets = .zero
-                webView.scrollView.contentInset = .zero
-                webView.scrollView.verticalScrollIndicatorInsets = .zero
+                for webView in webViews {
+                    webView.obscuredContentInsets = .zero
+                    webView.scrollView.contentInset = .zero
+                    webView.scrollView.verticalScrollIndicatorInsets = .zero
+                }
                 hasConfiguredObscuredInsets = false
             }
         }
@@ -179,8 +225,8 @@ final class BrowserController: ObservableObject {
         }
     }
 
-    private func updateChromeInsets() {
-        guard let window = webView.window, !usesNativeViewport || usesVerticalToolbar else { return }
+    func updateChromeInsets() {
+        guard let window = pageView.window, !usesNativeViewport || usesVerticalToolbar else { return }
         // A vertical toolbar leaves the top unobscured. Keep native sizing and
         // scrolling, but exclude the navigation container's inherited top inset.
         let obscuredInsets = UIEdgeInsets(
@@ -189,17 +235,18 @@ final class BrowserController: ObservableObject {
             bottom: usesVerticalToolbar ? window.safeAreaInsets.bottom : bottomChromeInset,
             right: 0
         )
-        if !hasConfiguredObscuredInsets || webView.obscuredContentInsets != obscuredInsets {
-            webView.obscuredContentInsets = obscuredInsets
-            hasConfiguredObscuredInsets = true
+        for webView in webViews {
+            if !hasConfiguredObscuredInsets || webView.obscuredContentInsets != obscuredInsets {
+                webView.obscuredContentInsets = obscuredInsets
+            }
+            if !usesNativeViewport {
+                applyScrollViewBottomInset(bottomChromeInset, to: webView.scrollView)
+            }
         }
-        if !usesNativeViewport {
-            applyScrollViewBottomInset(bottomChromeInset)
-        }
+        hasConfiguredObscuredInsets = true
     }
 
-    private func applyScrollViewBottomInset(_ bottomInset: CGFloat) {
-        let scrollView = webView.scrollView
+    private func applyScrollViewBottomInset(_ bottomInset: CGFloat, to scrollView: UIScrollView) {
         let automaticBottomInset = max(
             scrollView.adjustedContentInset.bottom - scrollView.contentInset.bottom,
             0
@@ -223,12 +270,18 @@ final class BrowserController: ObservableObject {
         observations = [
             webView.observe(\.underPageBackgroundColor, options: [.initial, .new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.pageBackgroundColor = self.webView.underPageBackgroundColor
+                    self?.updatePageBackgroundColor()
                 }
             },
             webView.observe(\.url, options: [.new]) { [weak self] _, _ in
-                Task { @MainActor [weak self] in self?.updateState() }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.updateState()
+                    // Single-page apps can switch articles without committing a new document.
+                    if !self.webView.isLoading && !self.isShowingReader {
+                        self.checkForReader(after: .milliseconds(600))
+                    }
+                }
             },
             webView.observe(\.title, options: [.new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in self?.updateState() }
@@ -245,13 +298,13 @@ final class BrowserController: ObservableObject {
         ]
     }
 
-    private static var safariApplicationNameForUserAgent: String {
+    static var safariApplicationNameForUserAgent: String {
         "Version/\(UIDevice.current.systemVersion) Mobile/15E148 Safari/604.1"
     }
 }
 
 /// Refresh native chrome geometry when cached browsers move between layouts.
-private final class ChromeAwareWebView: WKWebView {
+final class ChromeAwareWebView: WKWebView {
     var onLayout: (() -> Void)?
 
     override func layoutSubviews() {
@@ -273,10 +326,10 @@ private final class ChromeAwareWebView: WKWebView {
 /// swipes start at the edge of the screen, which a page doesn't reach beside the camera in
 /// landscape or an iPhone Duo's vertical bar.
 private final class BrowserContainerView: UIView {
-    private let webView: WKWebView
+    private let pageView: BrowserPageView
 
-    init(webView: WKWebView) {
-        self.webView = webView
+    init(pageView: BrowserPageView) {
+        self.pageView = pageView
         super.init(frame: .zero)
     }
 
@@ -287,21 +340,21 @@ private final class BrowserContainerView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        guard window != nil, webView.superview !== self else { return }
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(webView)
+        guard window != nil, pageView.superview !== self else { return }
+        pageView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(pageView)
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: topAnchor),
-            webView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            webView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor)
+            pageView.topAnchor.constraint(equalTo: topAnchor),
+            pageView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            pageView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            pageView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor)
         ])
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let view = super.hitTest(point, with: event)
         // A cached web view may already have moved to a newer container.
-        return view === self && webView.superview === self ? webView : view
+        return view === self && pageView.superview === self ? pageView.front : view
     }
 }
 
@@ -317,10 +370,12 @@ private final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        Task { @MainActor [weak controller] in controller?.pageDidCommit() }
         updateState("committed")
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Task { @MainActor [weak controller] in controller?.checkForReader() }
         updateState("finished")
     }
 
@@ -364,6 +419,7 @@ struct EmbeddedWebView: View {
     private static let headerBlurHeight: CGFloat = 48
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalBrowserControlsEdge) private var verticalControlsEdge
+    @Environment(\.textScaling) private var textScaling
 
     let url: URL
     let onDismiss: @MainActor () -> Void
@@ -409,6 +465,9 @@ struct EmbeddedWebView: View {
         .toolbarBackground(usesStandardTopToolbar ? .visible : usesSystemBrowserLayout ? .automatic : .hidden, for: .navigationBar)
         .toolbarBackground(usesStandardTopToolbar ? Color(uiColor: .systemBackground) : .clear, for: .navigationBar)
         .toolbar { browserToolbar }
+        .onChange(of: textScaling, initial: true) {
+            controller.readerTextScale = textScaling
+        }
         .background {
             if showsToolbar {
                 NavigationBackSwipe(isEnabled: !controller.canGoBack)
@@ -453,6 +512,10 @@ struct EmbeddedWebView: View {
             // bar. Close is the primary navigation item, so it goes first.
             if showsCloseButton {
                 ToolbarItem(placement: .cancellationAction) { closeButton }
+                    .preferVerticalToolbarAxis()
+            }
+            if controller.isReaderAvailable || controller.isShowingReader {
+                ToolbarItem(placement: .topBarTrailing) { readerButton }
                     .preferVerticalToolbarAxis()
             }
             if controller.canGoBack {
@@ -563,6 +626,17 @@ struct EmbeddedWebView: View {
         } label: {
             Label(controller.isLoading ? "Stop" : "Reload",
                   systemImage: controller.isLoading ? "xmark" : "arrow.clockwise")
+        }
+    }
+
+    private var readerButton: some View {
+        Button {
+            controller.toggleReader()
+        } label: {
+            Label(
+                controller.isShowingReader ? "Hide Reader" : "Show Reader",
+                systemImage: controller.isShowingReader ? "doc.plaintext.fill" : "doc.plaintext"
+            )
         }
     }
 
@@ -684,7 +758,7 @@ private struct BrowserWebView: UIViewRepresentable {
         if controller.currentURL == nil {
             context.coordinator.scheduleLoad(controller: controller, url: url)
         }
-        return BrowserContainerView(webView: controller.webView)
+        return BrowserContainerView(pageView: controller.pageView)
     }
 
     func updateUIView(_ container: BrowserContainerView, context: Context) {
@@ -745,7 +819,7 @@ private struct UITestArticleView: UIViewRepresentable {
             coordinator.loadedArticle = article
             coordinator.loadedURL = url
         }
-        return BrowserContainerView(webView: webView)
+        return BrowserContainerView(pageView: controller.pageView)
     }
 
     func updateUIView(_ container: BrowserContainerView, context: Context) {

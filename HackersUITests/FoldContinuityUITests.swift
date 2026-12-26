@@ -136,6 +136,30 @@ final class FoldContinuityUITests: HackersUITestCase {
         attachScreenshot("Back to the article at compact width")
     }
 
+    func testReaderSurvivesSizeClassChanges() throws {
+        try launchServedArticle(configuration: .init(
+            browserMode: .customBrowser,
+            route: .story(postID: screenshotPostID, presentation: .collapsedBrowser),
+            articleSource: .live
+        ))
+        assertHittable(app.webViews.links["Open linked page"].firstMatch, timeout: 15)
+        assertHittable(app.buttons["Show Reader"].firstMatch, timeout: 15).tap()
+        let reader = app.webViews[AccessibilityIdentifier.Browser.reader]
+        assertHasVisibleIntersection(reader, in: app, timeout: 10)
+        requestHorizontalSizeClass(regular: true)
+        assertAbsent(commentsSheetHandle)
+        assertHasVisibleIntersection(reader, in: app)
+        assertHittable(app.buttons["Hide Reader"].firstMatch)
+        attachScreenshot("Reader at regular width")
+        requestHorizontalSizeClass(regular: false)
+        assertHasVisibleIntersection(commentsSheetHandle, in: app)
+        assertHasVisibleIntersection(reader, in: app)
+        attachScreenshot("Reader back at compact width")
+        assertHittable(app.buttons["Hide Reader"].firstMatch).tap()
+        assertAbsent(reader)
+        assertHittable(app.webViews.links["Open linked page"].firstMatch)
+    }
+
     func testBrowserFormStateSurvivesSizeClassChanges() throws {
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,

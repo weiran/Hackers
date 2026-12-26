@@ -82,6 +82,137 @@ struct BrowserControllerTests {
         controller.goForward()
         #expect(await waitUntil { controller.currentTitle == "Second" && controller.canGoBack && !controller.canGoForward })
     }
+
+    @Test("Reader document escapes HTML metadata, enforces CSP, and applies direction and text scale")
+    func readerDocumentEscapingAndFormatting() throws {
+        let article = ReaderArticle(
+            title: #"Swift <6> & "Safety""#,
+            text: 1200,
+            html: "<p>Body text</p>",
+            byline: #"Alice & "Bob" <team>"#,
+            language: "ar",
+            direction: "rtl"
+        )
+        let url = try #require(URL(string: "https://www.example.com/posts/1"))
+        let html = ReaderExtractor.document(for: article, url: url, textScale: 1.25)
+
+        #expect(html.contains(#"lang="ar" dir="rtl""#))
+        #expect(html.contains("Content-Security-Policy"))
+        #expect(html.contains("default-src 'none'"))
+        #expect(html.contains("--size: 21.25px;"))
+        #expect(html.contains("<p class=\"site\">example.com</p>"))
+        #expect(html.contains(#"<h1 class="title">Swift &lt;6&gt; &amp; &quot;Safety&quot;</h1>"#))
+        #expect(html.contains(#"<p class="byline">Alice &amp; &quot;Bob&quot; &lt;team&gt;</p>"#))
+
+        let fallbackDirectionArticle = ReaderArticle(
+            title: "Plain",
+            text: 1000,
+            html: "<p>Hello</p>",
+            byline: nil,
+            language: nil,
+            direction: "unexpected"
+        )
+        let fallbackHTML = ReaderExtractor.document(for: fallbackDirectionArticle, url: url, textScale: 1.0)
+        #expect(fallbackHTML.contains(#"dir="ltr""#))
+        #expect(!fallbackHTML.contains("class=\"byline\""))
+    }
+
+    @Test("Reader qualifies readable articles, rejects short stubs, updates text scale live, and restores on hide")
+    func readerQualificationShowScaleAndHide() async throws {
+        let controller = BrowserController()
+        let baseURL = try #require(URL(string: "https://example.com/article"))
+        let paragraph = String(repeating: "Swift concurrency makes asynchronous networking easier to reason about. ", count: 6)
+        let articleHTML = """
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <title>Deep Dive Article — Example</title>
+          <meta name="author" content="Ghost Publisher">
+        </head>
+        <body>
+          <article>
+            <h1>Deep Dive Article</h1>
+            <p>\(paragraph)</p>
+            <p>\(paragraph)</p>
+            <p>\(paragraph)</p>
+            <section hidden="until-found"><p>Hidden expandable section content preserved in reader.</p></section>
+            <iframe src="https://www.youtube.com/embed/abc123"></iframe>
+          </article>
+        </body>
+        </html>
+        """
+
+        controller.loadHTMLString(articleHTML, baseURL: baseURL)
+        #expect(await waitUntil { controller.isReaderAvailable })
+
+        // Verify extraction details: duplicate title stripped, hidden="until-found" kept,
+        // iframe converted to a link, invisible meta author dropped, live DOM untouched.
+        let extracted = try #require(await ReaderExtractor.article(in: controller.webView))
+        #expect(extracted.isWorthReading)
+        #expect(extracted.title == "Deep Dive Article")
+        #expect(extracted.byline == nil)
+        #expect(extracted.html.contains("Hidden expandable section content preserved in reader."))
+        #expect(extracted.html.contains("Open on youtube.com"))
+        #expect(!extracted.html.contains("<iframe"))
+        let stillHiddenInPage = try await controller.webView.evaluateJavaScript(
+            "document.querySelector('section')?.getAttribute('hidden')"
+        ) as? String
+        #expect(stillHiddenInPage == "until-found")
+
+        await controller.showReader()
+        #expect(controller.isShowingReader)
+        #expect(await waitUntil { controller.pageView.reader != nil })
+
+        // Live text-scale change updates CSS custom property without leaving Reader.
+        controller.readerTextScale = 1.2
+        let updatedSize = try await controller.pageView.reader?.evaluateJavaScript(
+            "document.documentElement.style.getPropertyValue('--size')"
+        ) as? String
+        #expect(updatedSize == "20.4px")
+        #expect(controller.isShowingReader)
+
+        controller.hideReader()
+        #expect(!controller.isShowingReader)
+        #expect(controller.pageView.reader == nil)
+
+        // Short page does not qualify and showReader withdraws availability instead of showing a stub.
+        let shortHTML = "<!doctype html><html><head><title>Stub</title></head><body><p>Sign in to continue.</p></body></html>"
+        controller.loadHTMLString(shortHTML, baseURL: baseURL)
+        #expect(await waitUntil { controller.currentTitle == "Stub" && !controller.isLoading })
+        #expect(await ReaderExtractor.looksReadable(controller.webView) == false)
+        await controller.showReader()
+        #expect(!controller.isShowingReader)
+        #expect(!controller.isReaderAvailable)
+    }
+
+    @Test("Reader suspends page media playback and hides when navigating to another page")
+    func readerSuspendsMediaAndHidesOnCommit() async throws {
+        let controller = BrowserController()
+        let baseURL = try #require(URL(string: "https://example.com/media-article"))
+        let paragraph = String(repeating: "Long form engineering writeup about browser internals and web views. ", count: 6)
+        let html = """
+        <!doctype html><html><head><title>Media Article</title></head><body>
+        <article>
+          <h1>Media Article</h1>
+          <video id="v"></video>
+          <p>\(paragraph)</p><p>\(paragraph)</p><p>\(paragraph)</p>
+        </article>
+        </body></html>
+        """
+
+        controller.loadHTMLString(html, baseURL: baseURL)
+        #expect(await waitUntil { controller.isReaderAvailable })
+
+        await controller.showReader()
+        #expect(await waitUntil { controller.pageView.reader != nil })
+        let paused = try await controller.webView.evaluateJavaScript("document.getElementById('v').paused") as? Bool
+        #expect(paused == true)
+
+        controller.pageDidCommit()
+        #expect(!controller.isShowingReader)
+        #expect(!controller.isReaderAvailable)
+        #expect(controller.pageView.reader == nil)
+    }
 }
 
 private final class LoopbackServer: @unchecked Sendable {
