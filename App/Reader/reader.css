@@ -1,0 +1,67 @@
+:root {
+  color-scheme: light dark;
+  --text: -apple-system-label;
+  --secondary: -apple-system-secondary-label;
+  --fill: -apple-system-secondary-background;
+  --line: -apple-system-separator;
+  --tint: #ff6600;
+  --size: 17px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; background: Canvas; }
+body {
+  margin: 0 auto;
+  max-width: 42rem;
+  padding: 24px 20px 48px;
+  font: var(--size)/1.55 -apple-system, system-ui;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+header { margin-bottom: 1.6em; }
+.site { margin: 0 0 .5em; font-size: .8em; color: var(--secondary); }
+h1.title { margin: 0; font-size: 1.65em; line-height: 1.2; letter-spacing: -.01em; }
+.byline { margin: .7em 0 0; font-size: .85em; color: var(--secondary); }
+p, ul, ol, dl, pre, table, figure, blockquote { margin: 0 0 1.1em; }
+h1, h2, h3, h4, h5, h6 { margin: 1.7em 0 .5em; line-height: 1.25; }
+h1 { font-size: 1.4em; }
+h2 { font-size: 1.3em; }
+h3 { font-size: 1.12em; }
+h4, h5, h6 { font-size: 1em; }
+a { color: var(--tint); text-decoration: none; }
+article a:not(:has(img)) {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .18em;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+ul, ol { padding-inline-start: 1.4em; }
+li { margin: .3em 0; }
+li > p { margin-bottom: .5em; }
+img, svg, video { max-width: 100%; height: auto; }
+img, video { border-radius: 8px; }
+figure { margin-inline: 0; }
+figcaption { margin-top: .5em; font-size: .82em; line-height: 1.4; color: var(--secondary); }
+blockquote {
+  margin-inline: 0;
+  padding-inline-start: 1em;
+  border-inline-start: 3px solid var(--line);
+  color: var(--secondary);
+}
+pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--fill);
+  font: .82em/1.5 ui-monospace, monospace;
+  white-space: pre;
+}
+code, kbd, samp { font-family: ui-monospace, monospace; font-size: .88em; }
+:not(pre) > code { padding: .12em .32em; border-radius: 5px; background: var(--fill); }
+pre code { font-size: inherit; }
+table { display: block; overflow-x: auto; border-collapse: collapse; font-size: .88em; }
+th, td { padding: .5em .7em; border: 1px solid var(--line); text-align: start; vertical-align: top; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+sup, sub { font-size: .72em; line-height: 0; }
+math[display=block] { display: block math; overflow-x: auto; margin: 1em 0; }
+.katex-html, mjx-math, mjx-container > svg { display: none; }
+mjx-assistive-mml, .katex-mathml { display: inline; }

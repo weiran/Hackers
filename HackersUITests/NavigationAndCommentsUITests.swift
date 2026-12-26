@@ -39,6 +39,57 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         assertAbsent(commentsList)
     }
 
+    private var readerWebView: XCUIElement {
+        app.webViews[AccessibilityIdentifier.Browser.reader]
+    }
+
+    private func showReader() {
+        assertHittable(app.buttons["Show Reader"].firstMatch, timeout: 15).tap()
+        assertHasVisibleIntersection(readerWebView, in: app, timeout: 10)
+        XCTAssertTrue(app.buttons["Hide Reader"].firstMatch.exists)
+    }
+
+    func testReaderModeLifecycleAndNavigation() throws {
+        try launchPageHistory(route: .story(postID: screenshotPostID, presentation: .collapsedBrowser))
+        assertHasVisibleIntersection(linkedPageLink, in: app, timeout: 45)
+        let siteMenu = app.webViews.buttons["Fixture site menu"].firstMatch
+        XCTAssertTrue(siteMenu.exists)
+
+        // Reader covers the page, and covered page controls are no longer reachable.
+        showReader()
+        attachScreenshot("Reader mode active")
+        waitForNonExistence(siteMenu, timeout: 3)
+
+        // Reader survives expanding and collapsing the comments sheet.
+        assertHittable(collapsedCommentsHeader).tap()
+        assertHasVisibleIntersection(expandedCommentsTitle, in: app)
+        collapseCommentsByTappingTitle()
+        assertHasVisibleIntersection(readerWebView, in: app)
+
+        // Links tapped inside Reader open in the underlying page and exit Reader.
+        openLinkedPage()
+        assertAbsent(readerWebView)
+
+        // A leading-edge swipe in Reader navigates back in the underlying page history.
+        showReader()
+        edgeSwipeBack()
+        assertHasVisibleIntersection(linkedPageLink, in: app, timeout: 15)
+        assertAbsent(readerWebView)
+        XCTAssertTrue(siteMenu.waitForExistence(timeout: 5))
+
+        // Hiding Reader restores the underlying page directly.
+        showReader()
+        assertHittable(app.buttons["Hide Reader"].firstMatch).tap()
+        assertAbsent(readerWebView)
+        XCTAssertTrue(siteMenu.waitForExistence(timeout: 5))
+
+        // With no back history, a leading-edge swipe in Reader closes the story to the feed.
+        showReader()
+        edgeSwipeBack()
+        assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app)
+        assertAbsent(browserView)
+    }
+
     func testPageHistorySwipesStartAtScreenEdgeInLandscape() throws {
         let orientations = [UIDeviceOrientation.landscapeLeft, .landscapeRight]
         try launchPageHistory(

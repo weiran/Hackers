@@ -76,6 +76,7 @@ public enum AccessibilityIdentifier {
 
     public enum Browser {
         public static let view = "browser.view"
+        public static let reader = "browser.reader"
         public static let fixtureArticle = "browser.fixtureArticle"
         public static let missingFixtureArticle = "browser.fixtureArticle.missing"
         public static let commentsSheetHandle = "browser.commentsSheet.handle"

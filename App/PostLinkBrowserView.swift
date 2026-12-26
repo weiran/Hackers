@@ -282,6 +282,18 @@ struct PostLinkBrowserView: View {
                     .axisBehavior(.verticalPreferred)
                 }
                 if !commentsAreExpanded {
+                    if browserController.isReaderAvailable || browserController.isShowingReader {
+                        ToolbarItem(id: "browser.reader", placement: .primaryAction) {
+                            Button(
+                                browserController.isShowingReader ? "Hide Reader" : "Show Reader",
+                                systemImage: browserController.isShowingReader ? "doc.plaintext.fill" : "doc.plaintext"
+                            ) {
+                                browserController.toggleReader()
+                            }
+                        }
+                        .visibilityPriority(.high)
+                        .axisBehavior(.verticalPreferred)
+                    }
                     ToolbarItem(id: "browser.share", placement: .primaryAction) {
                         Button("Share", systemImage: "square.and.arrow.up") {
                             ContentSharePresenter.shared.shareURL(
