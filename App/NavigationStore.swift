@@ -35,13 +35,36 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     var showingLogin = false
     var showingSettings = false
     struct WidgetRequest: Equatable {
+        let token = UUID()
         let id: Int
         let source: PostType
         let presentation: PostLinkPresentation
     }
 
     var widgetRequest: WidgetRequest?
+    private var deepLinkTask: Task<Void, Never>?
     private var commentScrollAnchors: [Int: Int] = [:]
+    private let settingsProvider: () -> SettingsUseCase
+    private let prefersAdaptiveDarkModeSafari: () -> Bool
+    private let usesSafariPresenter: () -> Bool
+    private let dismissInAppBrowser: @MainActor () async -> Void
+
+    init(
+        settingsProvider: @escaping () -> SettingsUseCase = { DependencyContainer.shared.getSettingsUseCase() },
+        prefersAdaptiveDarkModeSafari: @escaping () -> Bool = {
+            if #available(iOS 27.3, *) { return true }
+            return false
+        },
+        usesSafariPresenter: @escaping () -> Bool = {
+            DeviceLayout.usesRegularWidthLayout || DeviceLayout.isIPhoneDuo
+        },
+        dismissInAppBrowser: @escaping @MainActor () async -> Void = { await LinkOpener.dismissInAppBrowser() }
+    ) {
+        self.settingsProvider = settingsProvider
+        self.prefersAdaptiveDarkModeSafari = prefersAdaptiveDarkModeSafari
+        self.usesSafariPresenter = usesSafariPresenter
+        self.dismissInAppBrowser = dismissInAppBrowser
+    }
 
     func showPost(_ post: Domain.Post) {
         selectedPost = post
@@ -126,15 +149,15 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         if let itemID = HackerNewsConstants.itemID(from: url) {
             destination = .comments(postID: itemID)
         } else {
-            let settings = DependencyContainer.shared.getSettingsUseCase()
+            let settings = settingsProvider()
             let mode = settings.linkBrowserMode
             guard mode != .systemBrowser else { return false }
             if LinkOpener.supportsSafariReader(in: mode) {
                 if settings.safariReaderMode { return false }
                 // Safari owns Adaptive Dark Mode. Wide windows show it over the detail
                 // column, so it doesn't cover the feed.
-                if #available(iOS 27.3, *) {
-                    guard DeviceLayout.usesRegularWidthLayout || DeviceLayout.isIPhoneDuo else { return false }
+                if prefersAdaptiveDarkModeSafari() {
+                    guard usesSafariPresenter() else { return false }
                     safariURL = url
                     return true
                 }
@@ -195,17 +218,34 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         case "widget":
             guard let id = parameters["id"].flatMap(Int.init), id > 0,
                   let source = parameters["source"].flatMap(PostType.init(rawValue:)) else { return }
-            showingSettings = false
-            showingLogin = false
-            widgetRequest = WidgetRequest(
+            let request = WidgetRequest(
                 id: id,
                 source: source,
                 presentation: parameters["open"] == "article" ? .collapsedBrowser : .expandedComments
             )
+            showingSettings = false
+            showingLogin = false
+            safariURL = nil
+            deepLinkTask?.cancel()
+            // Dismiss any full-screen In-App Browser before assigning widgetRequest so
+            // MainContentView is active when its `.task(id: widgetRequest)` observer runs.
+            deepLinkTask = Task { @MainActor in
+                await dismissInAppBrowser()
+                guard !Task.isCancelled else { return }
+                widgetRequest = request
+            }
         case "item":
             if let idString = parameters["id"],
                let id = Int(idString), id > 0 {
-                showPost(withId: id)
+                showingSettings = false
+                showingLogin = false
+                safariURL = nil
+                deepLinkTask?.cancel()
+                deepLinkTask = Task { @MainActor in
+                    await dismissInAppBrowser()
+                    guard !Task.isCancelled else { return }
+                    showPost(withId: id)
+                }
             }
         default:
             break

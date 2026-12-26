@@ -115,6 +115,27 @@ final class FoldContinuityUITests: HackersUITestCase {
         )
     }
 
+    func testBrowserHistorySurvivesSizeClassChanges() throws {
+        try launchServedArticle(configuration: .init(
+            browserMode: .customBrowser,
+            route: .story(postID: screenshotPostID, presentation: .collapsedBrowser),
+            articleSource: .live
+        ))
+        let link = app.webViews.links["Open linked page"].firstMatch
+        assertHittable(link, timeout: 15).tap()
+        let back = app.webViews.links["Return to article"].firstMatch
+        assertHittable(back, timeout: 15)
+        requestHorizontalSizeClass(regular: true)
+        assertAbsent(commentsSheetHandle)
+        assertHasVisibleIntersection(back, in: app)
+        attachScreenshot("Linked page at regular width")
+        requestHorizontalSizeClass(regular: false)
+        assertHasVisibleIntersection(commentsSheetHandle, in: app)
+        assertHittable(back).tap()
+        assertHasVisibleIntersection(link, in: app, timeout: 15)
+        attachScreenshot("Back to the article at compact width")
+    }
+
     func testBrowserFormStateSurvivesSizeClassChanges() throws {
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,
@@ -253,6 +274,9 @@ final class FoldContinuityUITests: HackersUITestCase {
             throw XCTSkip("Safari fills the detail column on iOS 27.3 or later")
         }
         try launchSafariArticle(route: .comments(postID: screenshotPostID))
+        guard app.windows.allElementsBoundByIndex.contains(where: { $0.frame.width >= 800 }) else {
+            throw XCTSkip("Requires an open landscape Duo or a wide iPad window")
+        }
         setHorizontalSizeClass(regular: true)
         let title = assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
         title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -272,6 +296,34 @@ final class FoldContinuityUITests: HackersUITestCase {
             )
         }
         assertHasVisibleIntersection(title, in: commentsList)
+    }
+
+    // Failure modes: a widget link leaves the open article on top of its story, tapping the
+    // same story again shows nothing, or the app ignores touches once Safari has gone.
+    func testWidgetLinksReplaceSafariArticle() throws {
+        guard #available(iOS 27.3, *) else {
+            throw XCTSkip("Safari shows In-App Browser links on iOS 27.3 or later")
+        }
+        try launchSafariArticle()
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8)
+        let widget = "com.weiranzhang.Hackers://widget?source=news"
+        let article = try XCTUnwrap(URL(string: "\(widget)&id=\(screenshotPostID)&open=article"))
+        let discussion = try XCTUnwrap(URL(string: "\(widget)&id=\(longCommentsPostID)&open=discussion"))
+
+        XCUIDevice.shared.system.open(article)
+        try dismissSafariArticle {
+            XCUIDevice.shared.system.open(article)
+            XCTAssertEqual(safariArticleSent.wait(timeout: .now() + 45), .success, "The same story must open again")
+            attachScreenshot("Widget article opened twice")
+            safariArticleSent.signal()
+        }
+
+        XCUIDevice.shared.system.open(article)
+        XCTAssertEqual(safariArticleSent.wait(timeout: .now() + 45), .success)
+        XCUIDevice.shared.system.open(discussion)
+        let comment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)]
+        assertHittable(comment, timeout: 20)
+        attachScreenshot("Widget discussion after an article")
     }
 
     private func assertSafariArticle(isBeside row: XCUIElement) {
@@ -510,5 +562,63 @@ final class FoldContinuityUITests: HackersUITestCase {
             .filter { !$0.1.isEmpty && $0.1.minY >= threshold && $0.1.maxY <= containerFrame.maxY }
             .min { $0.1.minY < $1.1.minY }
             .map { ($0.0, $0.1.minY) }
+    }
+
+    func testBrowserControlsAdaptToVerticalBar() throws {
+        if isIPhoneDuoSimulator {
+            XCUIDevice.shared.orientation = .landscapeRight
+        }
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .customBrowser,
+            route: .story(postID: screenshotPostID, presentation: .collapsedBrowser)
+        ))
+        assertFixtureArticleLoaded()
+        let leading = assertHittable(
+            isIPhoneDuoSimulator
+                ? app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+                : app.buttons["Close"]
+        )
+        if isIPhoneDuoSimulator {
+            let toggle = assertHittable(app.buttons["Show Comments"])
+            let share = assertHittable(app.buttons["Share"])
+            XCTAssertGreaterThan(leading.frame.midX, app.frame.width * 0.8)
+            for control in [toggle, share] {
+                XCTAssertEqual(control.frame.midX, leading.frame.midX, accuracy: 2)
+                XCTAssertGreaterThan(control.frame.minY, leading.frame.minY)
+            }
+        } else {
+            let handle = assertHasVisibleIntersection(commentsSheetHandle, in: app)
+            let controls = [leading, app.buttons["Reload"], app.buttons["Share"], app.buttons["Open in Safari"]]
+            for control in controls {
+                assertHittable(control)
+                XCTAssertGreaterThan(control.frame.minY, app.frame.midY)
+                XCTAssertLessThanOrEqual(control.frame.maxY, handle.frame.minY + 1)
+            }
+        }
+        assertHittable(collapsedCommentsHeader).tap()
+        assertHasVisibleIntersection(commentsList, in: app)
+    }
+
+    func testArticleCommentsToggleIsOnlyOnDuo() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Requires an iPhone") }
+        XCUIDevice.shared.orientation = isIPhoneDuoSimulator ? .landscapeRight : .portrait
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .customBrowser,
+            route: .story(postID: screenshotPostID, presentation: .expandedComments)
+        ))
+        assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
+
+        if isIPhoneDuoSimulator {
+            assertHittable(app.buttons["Show Article"]).tap()
+            assertFixtureArticleLoaded()
+            assertHittable(app.buttons["Show Comments"]).tap()
+            assertHasVisibleIntersection(commentsList, in: app)
+            assertHittable(app.buttons["Show Article"])
+        } else {
+            assertAbsent(app.buttons["Show Article"].firstMatch)
+            collapseCommentsByTappingTitle()
+            assertFixtureArticleLoaded()
+            assertAbsent(app.buttons["Show Comments"].firstMatch)
+        }
     }
 }

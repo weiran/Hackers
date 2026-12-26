@@ -28,6 +28,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         #endif
         let disableReviewPrompts = ProcessInfo.processInfo.arguments.contains("disableReviewPrompts")
             || !runtimePolicy.allowsReviewPrompts
+            || HackersApp.isRunningUnitTests
         ReviewPromptController.disablePrompts = disableReviewPrompts
         if ProcessInfo.processInfo.arguments.contains("skipAnimations") {
             UIView.setAnimationsEnabled(false)

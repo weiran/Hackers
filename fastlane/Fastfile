@@ -507,7 +507,7 @@ platform :ios do
 
   desc "Run the full module test suite"
   lane :test do
-    sh(File.join(REPO_ROOT, "run_tests.sh").shellescape + " -v")
+    sh("cd #{REPO_ROOT.shellescape} && ./run_tests.sh -v")
   end
 
   desc "Generate App Store screenshots from deterministic UI-test fixtures"

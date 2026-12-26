@@ -5,12 +5,12 @@ This guide covers local setup, build/test commands, coding standards, CI expecta
 ## Requirements
 
 * macOS with current Xcode support for the repo's configured Xcode version.
-* Xcode version from `.github/xcode-version` (`27.1`, required for the iPhone Duo toolbar APIs).
+* Xcode version and simulator runtime configured in `.github/ci-config.env` (single source of truth for CI and release tooling).
 * iOS Simulator runtime for iOS 26 or later.
 * Swift 6.4 toolchain.
 * Homebrew for optional tools such as SwiftLint and actionlint.
 
-The CI simulator device is `iPhone 17 Pro`.
+`run_tests.sh` and `run_ui_tests.sh` auto-detect the newest available `iPhone * Pro` simulator locally unless `DESTINATION` is set. CI defaults are configured in `.github/ci-config.env`.
 
 ## Setup
 
@@ -27,7 +27,7 @@ If the simulator is missing or stale, compare your environment with the CI setup
 scripts/ci/setup-xcode-simulator.sh
 ```
 
-That script selects/prints Xcode, runs first launch setup, and creates/boots the expected simulator when needed. It uses `.github/xcode-version` unless `CI_XCODE_VERSION` explicitly overrides it. The runtime defaults to the chosen Xcode simulator SDK version; `CI_IOS_RUNTIME_VERSION` selects a different installed runtime explicitly. PR and nightly checks use Xcode 27.2 and iOS 27.2 on iPhone 17 Pro. Release builds use the separate 27.1 pin. CI build and test commands use the selected simulator's UDID so another installed runtime with the same device name cannot be selected accidentally.
+That script reads `.github/ci-config.env` (unless `CI_XCODE_VERSION`, `CI_IOS_RUNTIME_VERSION`, or `CI_DEVICE_NAME` explicitly overrides it), selects/prints Xcode, runs first launch setup, builds UI tests when `--prepare-ui-tests` is passed, and creates/boots the simulator. CI build and test commands use the selected simulator's UDID so another installed runtime with the same device name cannot be selected accidentally.
 
 When multiple Xcode versions are installed locally, run the setup script (or set `DEVELOPER_DIR` to the selected Xcode's Developer directory) before invoking the bare `xcodebuild` commands below.
 
@@ -85,14 +85,14 @@ Specific modules:
 ./run_tests.sh Feed Comments Settings
 ```
 
-When multiple feature modules are selected, the runner groups them into one
-`Features-Package` invocation while preserving the requested test filters.
+All modules live under `Packages/Package.swift` and run in a single
+`HackersPackages-Package` invocation while preserving the requested test filters.
 
 Do not use `swift test` as the project validation command. Packages target iOS and use iOS-only APIs, so tests must run through Xcode with an iOS Simulator destination.
 
 ## UI Tests And Screenshots
 
-PR smoke tests cover feed launch, browser settings, Reader, draft reopening and thread collapse. Run them with
+UI smoke tests cover feed launch and settings, browser media autoplay blocking, sheet gestures, WebKit edge swipes, thread collapse, and comment reply/draft posting. Run them with
 
 ```bash
 ./run_ui_tests.sh smoke
@@ -101,10 +101,10 @@ PR smoke tests cover feed launch, browser settings, Reader, draft reopening and 
 To diagnose one case, use its exact identifier from the full manifest.
 
 ```bash
-./run_ui_tests.sh single CommentingUITests/testReplyShowsTargetUsernameAndFocusedEditor
+./run_ui_tests.sh single CommentingUITests/testComposerReplyDraftAndPosting
 ```
 
-**Focused UI checks** runs each case in its own Xcode invocation with its own log metadata and result bundle. On fresh GitHub iOS 27.2 simulators, setup watches for wallpaper generation to finish because it stalls XCTest after boot. This check is bounded and only affects hosted UI jobs. Each runner builds once and uses the generated `.xctestrun` file for up to five separate launches on its simulator. Use the optional workflow input for one case, or leave it blank for the regression groups in `scripts/ci/check-ui.sh`. A push to `ci/ui-check/**` runs those groups on that commit, including before the workflow is merged. A failed case fails its group. No case is retried.
+**UI Tests workflow (`.github/workflows/ui.yml`)** runs post-merge smoke tests on `master` whenever UI-impacting paths change (coalescing bursts with `cancel-in-progress: false`), and supports manual `workflow_dispatch` for `smoke`, `full` (`shard1` + `shard2`), `single`, or `adaptive`. On fresh GitHub iOS 27.2 simulators, setup watches for wallpaper generation to finish because it stalls XCTest after boot. Manual and release dispatches default to `retry: false` so release evidence is clean.
 
 Use native XCTest waits for interaction and disappearance. Use geometry checks for actual layout requirements. A polling deadline cannot interrupt an in-flight accessibility query, so the runner also enables Xcode’s five-minute per-test execution allowance.
 
@@ -114,7 +114,7 @@ Nightly validation runs every functional UI test, explicitly excluding screensho
 ./run_ui_tests.sh full
 ```
 
-UI tests write result bundles under `artifacts/xcresults` by default, then verify that the bundle contains exactly the requested test manifest. All modes use explicit `-only-testing` selectors, so screenshot generation and newly added test classes cannot enter a functional run accidentally. Keep the fully qualified manifest in `run_ui_tests.sh` in the same order as the test methods across the listed functional test source files; the runner fails before building if the class or method inventory drifts. It uses `DESTINATION` when set, otherwise a CI simulator selected by `CI_DEVICE_UDID` or `CI_DESTINATION`, and finally the local `iPhone 17 Pro` default. Prefer functional UI tests for complex features. Preserve the `.xcresult` bundle and record the exact command, destination, fixture configuration, and selected tests so the run can be verified and repeated.
+UI tests write result bundles under `artifacts/xcresults` by default, then verify that the bundle contains exactly the requested test manifest. All modes use explicit `-only-testing` selectors, so screenshot generation and newly added test classes cannot enter a functional run accidentally. Keep the fully qualified manifests in `run_ui_tests.sh` in the same order as the test methods across the listed functional and adaptive (`FoldContinuityUITests`) test source files; the runner fails before building if the class or method inventory drifts. It uses `DESTINATION` when set, otherwise a CI simulator selected by `CI_DEVICE_UDID` or `CI_DESTINATION`, and finally the newest available local `iPhone * Pro` simulator (falling back to `iPhone 17 Pro`). Prefer functional UI tests for complex features. Preserve the `.xcresult` bundle and record the exact command, destination, fixture configuration, and selected tests so the run can be verified and repeated.
 
 UI tests should use the deterministic fixture layer under `App/UITesting`, not live Hacker News or Algolia. `UITestingBootstrap.swift` owns launch parsing and dependency wiring, while fixture data, fake services, and article fixtures live in focused companion files. `HACKERS_UI_TESTING=1` is the sole opt-in and installs dependency overrides for posts, comments, public profiles, search, settings, authentication, bookmarks, read state, voting, and article content. It also selects the shared automation runtime policy, which disables nondeterministic system behavior such as review prompts and credential AutoFill without threading test flags through feature initializers. Invalid values and incompatible route options fail at launch rather than silently falling back.
 
@@ -152,16 +152,9 @@ The screenshot class is a manual generation workflow and is excluded from both `
 
 ## Test Layout
 
-Tests live beside their package:
+All local modules live under `Packages/Package.swift` with tests beside each target (`Packages/<Module>/Tests/<Module>Tests/` and `Packages/Features/<Feature>/Tests/<Feature>Tests/`), executed in a single `HackersPackages-Package` build alongside app-hosted `HackersAppTests` (`HackersAppTests/`) via `./run_tests.sh` (or `./run_tests.sh App` for app-hosted tests only).
 
-* `Domain/Tests/`
-* `Data/Tests/`
-* `Networking/Tests/`
-* `Shared/Tests/`
-* `DesignSystem/Tests/`
-* `Features/*/Tests/`
-
-End-to-end UI tests are the default. Add an isolated test only when it catches a concrete regression the UI suite cannot observe. Before writing an isolated test, list the plausible failure modes and write the test before the implementation. Use Swift Testing (`import Testing`, `@Suite`, `@Test`) when an isolated test is justified, unless an existing target clearly uses a different local pattern.
+Use Swift Testing (`import Testing`, `@Suite`, `@Test`) for unit, ViewModel, repository, routing, and app-hosted `App/` tests (`NavigationStore`, `PostCommentsSheetPresentation`, `ReplyInbox`, `ProfileModel`, `BrowserController`), and reserve `HackersUITests` for real end-to-end OS/UIKit flows (gestures, Safari, sheets, keyboard, real navigation). Keep `run_ui_tests.sh`'s manifests in source order.
 
 ## Coding Standards
 
@@ -195,17 +188,20 @@ Some existing warnings are non-blocking; do not expand unrelated lint cleanup in
 
 ## CI
 
-Build, module, UI and release jobs use the arm64 `xcode-27` image. Lint uses `macos-26` independently. UI jobs build for testing before booting the simulator, then run the built tests on that same device. A failed boot fails setup. Check the boot log in the job artifacts before diagnosing an app launch failure.
+PR CI runs two jobs on PRs and pushes to `master`:
+* `lint` (`ubuntu-latest`): verifies `Packages/Package.resolved` vs Xcode workspace pins, validates the `run_ui_tests.sh` manifests, runs script/verifier/release helper tests, and runs SwiftLint via `ghcr.io/realm/swiftlint:0.65.0`.
+* `test` (`xcode-27`): selects Xcode 27.3 and resolves the `iPhone 18 Pro` simulator UDID (`--unit-tests`), compiles the app, extensions, and `HackersUITests` via `build-for-testing`, and runs all package unit tests in one `HackersPackages-Package` invocation (`./run_tests.sh -v`).
 
-UI jobs run one simulator with no test retries. Smoke and full runs retain logs, the exact command, commit, destination and result bundle for 14 days. The UI step has its own deadline so the job can upload partial evidence after a timeout. Diagnose failures with focused tests. For release verification, compare independent first attempts on the same commit only after the first run passes. Count jobs that never acquired a runner separately.
+UI validation (`ui.yml`) runs post-merge on `master` when UI-impacting paths change (smoke suite, `cancel-in-progress: false`) and on demand via `workflow_dispatch` (`smoke`, sharded `full`, `single`, or `adaptive`).
+
+Release workflows (`release-testflight.yml` and `release-appstore.yml`) run on `macos-26` for non-compiling operations (`local_ipa_asset`, `distribute_existing`, App Store review submission) and `xcode-27` only when archiving from source.
 
 Primary workflows:
 
 * `.github/workflows/pr.yml`
-  * Runs on PRs and pushes to `master`.
-  * Checks: `lint`, `build`, `test`, and `ui smoke`.
-* `.github/workflows/nightly.yml`
-  * Runs the full functional UI suite that is too expensive for pull-request validation.
+  * Runs on PRs and pushes to `master` (and manual dispatch). Checks: `lint` and `test`.
+* `.github/workflows/ui.yml`
+  * Runs post-merge UI smoke on `master` UI changes and on-demand `smoke` / sharded `full` / `single` / `adaptive` suites.
 * `.github/workflows/release-testflight.yml`
   * Protected TestFlight release workflow.
 * `.github/workflows/release-appstore.yml`
@@ -221,11 +217,7 @@ Dependabot is configured for:
 * Bundler/fastlane
 * Swift dependencies grouped by name across the Xcode project and local packages
 
-Only Data declares SwiftSoup directly. Dependabot may skip transitive pins.
-After reviewing the version and revision in `Data/Package.resolved`, run
-`python3 scripts/ci/swiftsoup-pins.py --sync` to propagate them to the app,
-DesignSystem, Shared and Features. CI runs the same command without `--sync`
-to reject missing or mismatched pins before linting.
+`Packages/Package.swift` declares `SwiftSoup` directly. After updating `Packages/Package.resolved`, run `python3 scripts/ci/swiftsoup-pins.py --sync` to keep `Hackers.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` aligned. CI runs the same check without `--sync` before linting.
 
 Review dependency updates through PR checks. GitHub Actions updates must preserve SHA pinning. Bundler and fastlane updates deserve release-flow scrutiny because fastlane, Xcode, signing, and App Store Connect behavior are tightly coupled. Swift package updates should run the affected package tests, and parser/networking dependency updates should run the full test runner because Hacker News markup and HTTP behavior are high-risk integration points.
 

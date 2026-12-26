@@ -1,0 +1,95 @@
+name: UI Tests
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'App/**'
+      - 'HackersUITests/**'
+      - 'Packages/Features/**'
+      - 'Packages/DesignSystem/**'
+      - 'Packages/Shared/Sources/Shared/AccessibilityIdentifier.swift'
+      - 'Packages/Shared/Sources/Shared/UITest*'
+      - 'run_ui_tests.sh'
+      - 'scripts/ci/setup-xcode-simulator.sh'
+      - 'scripts/ci/verify-ui-xcresult.py'
+      - '.github/workflows/ui.yml'
+      - '.github/ci-config.env'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: UI test suite to run
+        type: choice
+        default: full
+        options:
+          - smoke
+          - full
+          - single
+          - adaptive
+      test:
+        description: ClassName/testMethod (only used when mode is single)
+        type: string
+        required: false
+      retry:
+        description: Retry failed UI tests once (leave off for release verification)
+        type: boolean
+        default: false
+      disable_posterboard:
+        description: Disable PosterBoard instead of waiting for wallpaper prewarm (falls back automatically on error)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ui:
+    name: ui (${{ matrix.target }})
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON((github.event_name == 'push' && '["smoke"]') || (inputs.mode == 'full' && '["shard1","shard2"]') || format('["{0}"]', inputs.mode || 'smoke')) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build UI tests and prepare simulator
+        env:
+          CI_DISABLE_POSTERBOARD: ${{ (github.event_name == 'push' || inputs.disable_posterboard == true) && '1' || '0' }}
+        run: scripts/ci/setup-xcode-simulator.sh --prepare-ui-tests
+
+      - name: Run UI tests
+        timeout-minutes: 45
+        env:
+          TARGET: ${{ matrix.target }}
+          SINGLE_TEST: ${{ inputs.test }}
+          UI_TEST_RETRY: ${{ (github.event_name == 'push' || inputs.retry == true) && '1' || '0' }}
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/logs
+          if [[ "$TARGET" == "single" ]]; then
+            if [[ -z "$SINGLE_TEST" ]]; then
+              echo "inputs.test is required when mode is single" >&2
+              exit 2
+            fi
+            ./run_ui_tests.sh single "$SINGLE_TEST" 2>&1 | tee "artifacts/logs/ui-single.log"
+          else
+            ./run_ui_tests.sh "$TARGET" 2>&1 | tee "artifacts/logs/ui-${TARGET}.log"
+          fi
+
+      - name: Upload UI diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-${{ matrix.target }}-diagnostics
+          path: |
+            artifacts/logs
+            artifacts/xcresults
+          if-no-files-found: ignore
+          retention-days: 14

@@ -31,7 +31,8 @@ not archive a second build.
 
 Before starting a release, confirm:
 
-* `master` is green for required checks: `lint`, `build`, `test`, and `ui smoke`.
+* The exact release commit on `master` is green for `lint` and `test` (`.github/workflows/pr.yml`, which compiles the app, extensions, and `HackersUITests`, and runs all unit tests).
+* Before App Store submission (and recommended before TestFlight builds touching UI), verify clean UI integration results on the exact release commit via `.github/workflows/ui.yml` (`mode: full`, `retry: false`) or a recorded local `./run_ui_tests.sh full` run on the release commit.
 * The `testflight` GitHub Environment exists and requires approval.
 * The `testflight` environment has these secrets:
   * `APP_STORE_CONNECT_API_KEY_ID`

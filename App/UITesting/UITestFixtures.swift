@@ -2,6 +2,7 @@
 import Data
 import Domain
 import Foundation
+import os
 import Shared
 import SwiftUI
 
@@ -49,6 +50,8 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
 
     private let failFirstCommentLoad: Bool
     private let commentSubmission: UITestLaunchConfiguration.CommentSubmissionFixture
+    private let delayedReplyID: Int?
+    private let loadedPostIDs = OSAllocatedUnfairLock(initialState: Set<Int>())
 
     init(
         profile: UITestLaunchConfiguration.FixtureProfile,
@@ -57,6 +60,7 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
     ) {
         self.failFirstCommentLoad = failFirstCommentLoad
         self.commentSubmission = commentSubmission
+        delayedReplyID = ProcessInfo.processInfo.environment["UITEST_DELAYED_REPLY"].flatMap(Int.init)
         commentsByPostID = Self.makeCommentsByPostID()
         let functionalPosts = Self.makeActivePosts()
         switch profile {
@@ -80,7 +84,7 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
     // Fixture rows intentionally stay compact so the test bootstrap remains navigable.
     // swiftlint:disable line_length
     private static let activePostFixtures: [PostFixture] = [
-        PostFixture(id: 48_345_248, url: "https://simpleflying.com/united-airlines-767-returns-newark-bluetooth-name-alert/", title: "United Airlines 767 returns to Newark after Bluetooth name sparks alert", age: "21 hours ago", commentsCount: 689, by: "Eridanus2", score: 355),
+        PostFixture(id: 48_345_248, url: "https://simpleflying.com/united-airlines-767-returns-newark-bluetooth-name-alert/", title: "United Airlines 767 returns to Newark after Bluetooth name sparks alert", age: "21 hours ago", commentsCount: 1_075, by: "Eridanus2", score: 355),
         PostFixture(id: 48_347_354, url: "https://techcrunch.com/2026/05/27/meta-officially-launches-instagram-facebook-and-whatsapp-subscriptions-with-more-to-come-including-ai-plans/", title: "Meta launches Instagram, Facebook, and WhatsApp subscriptions", age: "16 hours ago", commentsCount: 354, by: "tambourine_man", score: 224),
         PostFixture(id: 48_345_840, url: articleURL("https://hacktivis.me/articles/cloudflare-turnstile-webgl-fingerprinting", portKey: "UITEST_THREAD_PORT"), title: "Cloudflare Turnstile requiring fingerprintable WebGL", age: "19 hours ago", commentsCount: 366, by: "HypnoticOcelot", score: 675),
         PostFixture(id: UITestingBootstrap.postID, url: articleURL("https://www.swift.org/blog/swift-6.2-released/", portKey: "UITEST_SAFARI_PORT"), title: "Swift 6.2 Released", age: "10 hours ago", commentsCount: 202, by: "swiftlang", score: 279),
@@ -203,7 +207,12 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
             let network = UITestCommentPageNetwork(post: post, comments: comments(for: id))
             return try await PostRepository(networkManager: network).getPost(id: id)
         }
-        post.comments = comments(for: id)
+        let firstLoad = loadedPostIDs.withLock { $0.insert(id).inserted }
+        var postComments = comments(for: id)
+        if firstLoad, let delayedReplyID {
+            postComments.removeAll { $0.id == delayedReplyID }
+        }
+        post.comments = postComments
         if let commentCount = post.comments?.count, commentCount > 0 {
             post.commentsCount = max(post.commentsCount, commentCount)
         }

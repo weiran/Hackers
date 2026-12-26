@@ -21,12 +21,7 @@ updates:
   - package-ecosystem: swift
     directories:
       - /
-      - /Domain
-      - /Data
-      - /Networking
-      - /DesignSystem
-      - /Shared
-      - /Features
+      - /Packages
     schedule:
       interval: weekly
     groups:

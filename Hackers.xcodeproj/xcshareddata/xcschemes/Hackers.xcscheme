@@ -28,6 +28,20 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "BB1000010000000000000001"
+               BuildableName = "HackersAppTests.xctest"
+               BlueprintName = "HackersAppTests"
+               ReferencedContainer = "container:Hackers.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "4ACB6418B0D34871A7E10FEC"
                BuildableName = "HackersUITests.xctest"
                BlueprintName = "HackersUITests"
@@ -43,6 +57,17 @@
       shouldUseLaunchSchemeArgsEnv = "YES"
       codeCoverageEnabled = "YES">
       <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "BB1000010000000000000001"
+               BuildableName = "HackersAppTests.xctest"
+               BlueprintName = "HackersAppTests"
+               ReferencedContainer = "container:Hackers.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
          <TestableReference
             skipped = "NO"
             parallelizable = "NO">

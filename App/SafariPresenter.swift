@@ -60,6 +60,10 @@ final class SafariPresenterViewController: UIViewController, @MainActor SFSafari
             presenter.dismiss(animated: url == nil) { [weak self] in
                 self?.presentArticle(animated: false)
             }
+        } else if let coordinator = presentedViewController?.transitionCoordinator {
+            coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+                self?.presentArticle(animated: false)
+            }
         } else {
             presentArticle(animated: isNewArticle)
         }
@@ -73,15 +77,17 @@ final class SafariPresenterViewController: UIViewController, @MainActor SFSafari
         fullScreenTransition = safari.transitioningDelegate
         // Full-screen Safari takes this view off screen, so SwiftUI can't report that the
         // window has widened. Closing it brings the view back to present Safari again.
-        safari.registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (safari: SFSafariViewController, _: UITraitCollection) in
-            guard safari.modalPresentationStyle != .overCurrentContext, safari.traitCollection.horizontalSizeClass == .regular else { return }
+        safari.registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (safari: SFSafariViewController, _) in
+            guard safari.modalPresentationStyle != .overCurrentContext,
+                  safari.traitCollection.horizontalSizeClass == .regular else { return }
             safari.presentingViewController?.dismiss(animated: false)
         }
         return safari
     }
 
     private func presentArticle(animated: Bool) {
-        guard let safari, viewIfLoaded?.window != nil, safari.presentingViewController == nil else { return }
+        guard let safari, viewIfLoaded?.window != nil,
+              presentedViewController == nil, safari.presentingViewController == nil else { return }
         if isBesideFeed {
             safari.modalPresentationStyle = .overCurrentContext
             // UIKit doesn't resize a view presented this way when the window changes.

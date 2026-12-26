@@ -1,4 +1,4 @@
-"""Check the app and local packages against Data's direct SwiftSoup dependency."""
+"""Check the app workspace against Packages' direct SwiftSoup dependency."""
 
 import argparse
 import json
@@ -6,10 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = [
-    "Data/Package.resolved",
-    "DesignSystem/Package.resolved",
-    "Features/Package.resolved",
-    "Shared/Package.resolved",
+    "Packages/Package.resolved",
     "Hackers.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
 ]
 
@@ -30,7 +27,7 @@ def read_pin(name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sync", action="store_true", help="Copy the reviewed Data pin to consumers")
+    parser.add_argument("--sync", action="store_true", help="Copy the reviewed Packages pin to the Xcode workspace")
     args = parser.parse_args()
     source, *consumers = [read_pin(name) for name in FILES]
     expected = source[2]
@@ -43,8 +40,8 @@ def main():
             path.write_text(json.dumps(document, indent=2, separators=(",", " : "), ensure_ascii=False) + "\n")
     if mismatches and not args.sync:
         raise SystemExit(
-            f"Data pins SwiftSoup {expected['version']} ({expected['revision']}). "
-            "Review Data/Package.resolved, then run python3 scripts/ci/swiftsoup-pins.py --sync"
+            f"Packages pins SwiftSoup {expected['version']} ({expected['revision']}). "
+            "Review Packages/Package.resolved, then run python3 scripts/ci/swiftsoup-pins.py --sync"
         )
 
 

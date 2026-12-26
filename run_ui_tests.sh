@@ -1,104 +1,131 @@
 #!/bin/bash
 set -euo pipefail
 
-if [[ -n "${DESTINATION:-}" ]]; then
-  TEST_DESTINATION="$DESTINATION"
-elif [[ -n "${CI_DEVICE_UDID:-}" ]]; then
-  TEST_DESTINATION="platform=iOS Simulator,id=$CI_DEVICE_UDID"
-elif [[ -n "${CI_DESTINATION:-}" ]]; then
-  TEST_DESTINATION="$CI_DESTINATION"
-else
-  TEST_DESTINATION="platform=iOS Simulator,name=iPhone 17 Pro"
-fi
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$REPO_ROOT"
+
+resolve_default_destination() {
+  if [[ -n "${DESTINATION:-}" ]]; then
+    printf '%s' "$DESTINATION"
+    return
+  fi
+  if [[ -n "${CI_DEVICE_UDID:-}" ]]; then
+    printf 'platform=iOS Simulator,id=%s' "$CI_DEVICE_UDID"
+    return
+  fi
+  if [[ -n "${CI_DESTINATION:-}" ]]; then
+    printf '%s' "$CI_DESTINATION"
+    return
+  fi
+  local detected=""
+  if command -v xcrun >/dev/null 2>&1; then
+    detected="$(xcrun simctl list devices available -j 2>/dev/null | python3 -c '
+import json, re, sys
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+candidates = []
+for runtime, devices in data.get("devices", {}).items():
+    if "iOS" not in runtime:
+        continue
+    ver = tuple(int(n) for n in re.findall(r"\d+", runtime))
+    for d in devices:
+        if not d.get("isAvailable", True):
+            continue
+        name = d.get("name", "")
+        m = re.fullmatch(r"iPhone (\d+) Pro", name)
+        if m:
+            candidates.append((ver, int(m.group(1)), name))
+if candidates:
+    candidates.sort()
+    print(candidates[-1][2])
+' 2>/dev/null || true)"
+  fi
+  printf 'platform=iOS Simulator,name=%s' "${detected:-iPhone 17 Pro}"
+}
+
+TEST_DESTINATION="$(resolve_default_destination)"
 MODE="${1:-smoke}"
 
 SMOKE_TESTS=(
   FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
-  FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
-  FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
-  FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
-  NavigationAndCommentsUITests/testSwipingCommentRowCollapsesThread
+  BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
+  BrowserCommentsUITests/testBrowserSheetGesturesAndChrome
+  NavigationAndCommentsUITests/testPageHistoryEdgeSwipesInBrowser
+  NavigationAndCommentsUITests/testSwipeToCollapseThread
+  CommentingUITests/testComposerReplyDraftAndPosting
+)
+
+SHARD1_TESTS=(
+  FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
+  FeedAndSettingsUITests/testWidgetRoutingAndInAppBrowserDismissal
+  FeedAndSettingsUITests/testSafariReaderSettingAndPresentation
+  FeedAndSettingsUITests/testSearchByKeywordAndAuthor
+  FeedAndSettingsUITests/testFeedsAndTapToOpen
+  BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
+  BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
+  BrowserCommentsUITests/testBrowserSheetGesturesAndChrome
+)
+
+SHARD2_TESTS=(
+  BrowserCommentsUITests/testBrowserScrollPreservationAndReturnToTop
+  BrowserCommentsUITests/testBrowserLargeThreadBranchCollapseAndReturnToTop
+  NavigationAndCommentsUITests/testPageHistoryEdgeSwipesInBrowser
+  NavigationAndCommentsUITests/testPageHistorySwipesStartAtScreenEdgeInLandscape
+  NavigationAndCommentsUITests/testSwipeToCollapseThread
   NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
-  NavigationAndCommentsUITests/testSwipingNearEndAlignsCollapsedThread
-  CommentingUITests/testDraftPersistsAcrossCollapseAndReopen
+  CommentingUITests/testComposerReplyDraftAndPosting
+)
+
+ADAPTIVE_TESTS=(
+  FoldContinuityUITests/testFeedKeepsScrollPositionAcrossSizeClassChanges
+  FoldContinuityUITests/testCommentsKeepScrollPositionAndScreenAcrossSizeClassChanges
+  FoldContinuityUITests/testBrowserControlsSurviveSizeClassChanges
+  FoldContinuityUITests/testBrowserHistorySurvivesSizeClassChanges
+  FoldContinuityUITests/testBrowserFormStateSurvivesSizeClassChanges
+  FoldContinuityUITests/testCommentDraftSurvivesSizeClassChanges
+  FoldContinuityUITests/testIPadKeepsCommentsAcrossBackgroundAndRotation
+  FoldContinuityUITests/testSafariDismissesToCommentsAfterUnfolding
+  FoldContinuityUITests/testWideInAppArticleKeepsFeedVisible
+  FoldContinuityUITests/testWideSafariArticleSurvivesFolding
+  FoldContinuityUITests/testWidgetLinksReplaceSafariArticle
+  FoldContinuityUITests/testWideStoryUsesDetailBrowserAndNativeSidebar
+  FoldContinuityUITests/testWideCommentsUseDetailWithoutCustomSheet
+  FoldContinuityUITests/testWideBrowserSwitchesToCommentsAndPreservesPage
+  FoldContinuityUITests/testWideSearchStaysInFeedHeader
+  FoldContinuityUITests/testBrowserControlsAdaptToVerticalBar
+  FoldContinuityUITests/testArticleCommentsToggleIsOnlyOnDuo
 )
 
 FULL_TESTS=(
-  FeedAndSettingsUITests/testPublicProfiles
-  FeedAndSettingsUITests/testRepliesInbox
-  FeedAndSettingsUITests/testProfileVotesAndBookmarks
-  FeedAndSettingsUITests/testSmokeLaunchFeedAndSettings
-  FeedAndSettingsUITests/testWhatsNewFromSettings
-  FeedAndSettingsUITests/testSmokeOpenCustomBrowserFromFeed
-  FeedAndSettingsUITests/testWidgetOpensInSelectedBrowser
-  FeedAndSettingsUITests/testReaderOptionFollowsBrowserModeWithoutResettingPreference
-  FeedAndSettingsUITests/testReaderArticlesUseSafariAndReturnToTheirOrigin
-  FeedAndSettingsUITests/testSearchUsesMockedAlgoliaResults
-  FeedAndSettingsUITests/testSearchByAuthor
-  FeedAndSettingsUITests/testCategoryMenuUsesMockedFeeds
-  FeedAndSettingsUITests/testTapToOpen
-  FeedAndSettingsUITests/testArticlePreferenceAcrossStoryLists
-  FeedAndSettingsUITests/testBookmarkedTextPostThumbnailOpensDiscussion
-  FeedAndSettingsUITests/testLoginFailureAndSuccessUseMockedAuthentication
-  BrowserCommentsUITests/testBrowserControlsAdaptToVerticalBar
-  BrowserCommentsUITests/testArticleCommentsToggleIsOnlyOnDuo
-  BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
-  BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
-  BrowserCommentsUITests/testCustomBrowserCommentsSheetCollapsedPreview
-  BrowserCommentsUITests/testCustomBrowserExpandedCommentsChrome
-  BrowserCommentsUITests/testCustomBrowserTitlePillTapCollapsesExpandedComments
-  BrowserCommentsUITests/testCustomBrowserTitlePillDragCollapsesExpandedComments
-  BrowserCommentsUITests/testCustomBrowserTopChromeDragCollapsesExpandedComments
-  BrowserCommentsUITests/testCustomBrowserSheetContentDragCollapsesExpandedComments
-  BrowserCommentsUITests/testCustomBrowserCollapsedHandleDragExpandsComments
-  BrowserCommentsUITests/testCustomBrowserPreservesCommentScrollPositionAcrossCollapse
-  BrowserCommentsUITests/testCustomBrowserCommentsReturnToTopAfterLongScroll
-  BrowserCommentsUITests/testCustomBrowserLargeCommentListReturnsToTopAfterLongScroll
-  BrowserCommentsUITests/testCustomBrowserLargeCommentBranchCollapsesAndExpands
-  BrowserCommentsUITests/testCustomBrowserExpandedCommentPreservesScrollPosition
-  CommentVotingUITests/testUpvotingCommentShowsUpvotedStateAfterVotingCompletes
-  NavigationAndCommentsUITests/testSystemBackSwipeFromCustomBrowserCollapsedComments
-  NavigationAndCommentsUITests/testSystemBackSwipeFromCustomBrowserExpandedComments
-  NavigationAndCommentsUITests/testSystemBackSwipeFromComments
-  NavigationAndCommentsUITests/testFeedArticleBackReturnsToTopAfterViewingAnotherThread
-  NavigationAndCommentsUITests/testArticleBackRestoresScrolledComments
-  NavigationAndCommentsUITests/testOpenCommentsFromFeed
-  NavigationAndCommentsUITests/testTapCommentAuthorOpensProfileWithoutCollapsingThread
-  NavigationAndCommentsUITests/testCommentsRecoverFromInterruptedPageWithoutInteraction
-  NavigationAndCommentsUITests/testSuccessfulEmptyThreadShowsNoComments
-  NavigationAndCommentsUITests/testLaunchesDirectCommentsRoute
-  NavigationAndCommentsUITests/testLaunchesDirectCollapsedStoryRoute
-  NavigationAndCommentsUITests/testLaunchesDirectExpandedStoryRoute
-  NavigationAndCommentsUITests/testNextCommentButtonStartsAtFirstCommentThenAdvances
-  NavigationAndCommentsUITests/testCollapsingCommentKeepsRootContextAvailable
-  NavigationAndCommentsUITests/testRememberCollapsedThreadsAcrossLaunches
-  NavigationAndCommentsUITests/testSwipingCommentRowCollapsesThread
-  NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
-  NavigationAndCommentsUITests/testSwipingNearEndAlignsCollapsedThread
-  NavigationAndCommentsUITests/testPlainURLInSubmissionOpensLinkedDiscussion
-  CommentingUITests/testCommentingHiddenWhenFeatureDisabledAndAuthenticated
-  CommentingUITests/testCommentingHiddenWhenEnabledAndLoggedOut
-  CommentingUITests/testPostingFlowWithSuccessFixture
-  CommentingUITests/testPostingFailureKeepsDraft
-  CommentingUITests/testDraftPersistsAcrossCollapseAndReopen
-  CommentingUITests/testReplyShowsTargetUsernameAndFocusedEditor
-  CommentingUITests/testDirtyReplySwitchPreservesDraftWithoutConfirmation
-  CommentingUITests/testDelayedPostingLocksControlsThenDismissesKeyboard
-  CommentingUITests/testOutcomeUnknownAlertCheckAgainResolvesOnce
-  CommentingUITests/testCustomBrowserComposerRemainsAboveKeyboard
+  "${SHARD1_TESTS[@]}"
+  "${SHARD2_TESTS[@]}"
 )
 
 FUNCTIONAL_TEST_SOURCES=(
   HackersUITests/HackersUITests.swift
   HackersUITests/BrowserCommentsUITests.swift
-  HackersUITests/CommentVotingUITests.swift
   HackersUITests/NavigationAndCommentsUITests.swift
   HackersUITests/CommentingUITests.swift
+)
+
+ADAPTIVE_TEST_SOURCES=(
+  HackersUITests/FoldContinuityUITests.swift
 )
 
 case "$MODE" in
   smoke)
     SELECTED_TESTS=("${SMOKE_TESTS[@]}")
+    ;;
+  shard1)
+    SELECTED_TESTS=("${SHARD1_TESTS[@]}")
+    ;;
+  shard2)
+    SELECTED_TESTS=("${SHARD2_TESTS[@]}")
+    ;;
+  adaptive)
+    SELECTED_TESTS=("${ADAPTIVE_TESTS[@]}")
     ;;
   single)
     if [[ $# -ne 2 ]]; then
@@ -111,50 +138,73 @@ case "$MODE" in
     MODE=full
     SELECTED_TESTS=("${FULL_TESTS[@]}")
     ;;
+  validate|--validate-only)
+    MODE=validate
+    SELECTED_TESTS=("${FULL_TESTS[@]}")
+    ;;
   *)
-    echo "Unknown UI test mode: $MODE (expected smoke, full or single)" >&2
+    echo "Unknown UI test mode: $MODE (expected smoke, full, shard1, shard2, adaptive, single, or validate)" >&2
     exit 2
     ;;
 esac
 
-/usr/bin/python3 - "${FUNCTIONAL_TEST_SOURCES[@]}" -- "${FULL_TESTS[@]}" -- "${SELECTED_TESTS[@]}" <<'PY'
+python3 - "${FUNCTIONAL_TEST_SOURCES[@]}" -- "${FULL_TESTS[@]}" -- "${ADAPTIVE_TEST_SOURCES[@]}" -- "${ADAPTIVE_TESTS[@]}" -- "${SELECTED_TESTS[@]}" <<'PY'
 import re
 import sys
 
-separator = sys.argv.index("--")
-source_paths = sys.argv[1:separator]
-end = sys.argv.index("--", separator + 1)
-manifest = sys.argv[separator + 1:end]
-selected = sys.argv[end + 1:]
-if not selected or len(selected) != len(set(selected)) or not set(selected).issubset(manifest):
-    raise SystemExit(f"Invalid or duplicate functional UI test selection: {selected!r}")
-discovered = []
+args = sys.argv[1:]
+sep1 = args.index("--")
+sep2 = args.index("--", sep1 + 1)
+sep3 = args.index("--", sep2 + 1)
+sep4 = args.index("--", sep3 + 1)
+functional_sources = args[:sep1]
+functional_manifest = args[sep1 + 1:sep2]
+adaptive_sources = args[sep2 + 1:sep3]
+adaptive_manifest = args[sep3 + 1:sep4]
+selected = args[sep4 + 1:]
 
-for source_path in source_paths:
-    source = open(source_path, encoding="utf-8").read()
-    classes = re.findall(
-        r"^final class ([A-Za-z0-9_]+): HackersUITestCase \{",
-        source,
-        re.MULTILINE,
-    )
-    if len(classes) != 1:
-        raise SystemExit(f"Expected one functional UI test class in {source_path}, found {classes!r}")
-    discovered.extend(
-        f"{classes[0]}/{test_name}"
-        for test_name in re.findall(r"^    func (test[A-Za-z0-9_]+)\(", source, re.MULTILINE)
-    )
+def discover(paths):
+    found = []
+    for source_path in paths:
+        source = open(source_path, encoding="utf-8").read()
+        classes = re.findall(
+            r"^final class ([A-Za-z0-9_]+): HackersUITestCase \{",
+            source,
+            re.MULTILINE,
+        )
+        if len(classes) != 1:
+            raise SystemExit(f"Expected one UI test class in {source_path}, found {classes!r}")
+        found.extend(
+            f"{classes[0]}/{test_name}"
+            for test_name in re.findall(r"^    func (test[A-Za-z0-9_]+)\(", source, re.MULTILINE)
+        )
+    return found
 
-if len(manifest) != len(set(manifest)):
-    raise SystemExit("Full UI test manifest contains duplicate test names")
-if manifest != discovered:
-    missing = [name for name in discovered if name not in manifest]
-    stale = [name for name in manifest if name not in discovered]
-    raise SystemExit(
-        "Full UI test manifest does not match the functional UI test sources. "
-        f"Missing: {missing!r}; stale: {stale!r}; "
-        f"expected source order: {discovered!r}"
-    )
+def check_manifest(label, sources, manifest):
+    discovered = discover(sources)
+    if len(manifest) != len(set(manifest)):
+        raise SystemExit(f"{label} UI test manifest contains duplicate test names")
+    if manifest != discovered:
+        missing = [name for name in discovered if name not in manifest]
+        stale = [name for name in manifest if name not in discovered]
+        raise SystemExit(
+            f"{label} UI test manifest does not match source files. "
+            f"Missing: {missing!r}; stale: {stale!r}; "
+            f"expected source order: {discovered!r}"
+        )
+
+check_manifest("Full", functional_sources, functional_manifest)
+check_manifest("Adaptive", adaptive_sources, adaptive_manifest)
+
+all_known = set(functional_manifest) | set(adaptive_manifest)
+if not selected or len(selected) != len(set(selected)) or not set(selected).issubset(all_known):
+    raise SystemExit(f"Invalid or duplicate UI test selection: {selected!r}")
 PY
+
+if [[ "$MODE" == "validate" ]]; then
+  echo "Validated ${#FULL_TESTS[@]} functional and ${#ADAPTIVE_TESTS[@]} adaptive UI test manifest entries."
+  exit 0
+fi
 
 TEST_SELECTION=()
 EXPECTED_IDENTIFIERS=()
@@ -166,15 +216,26 @@ done
 if [[ "$MODE" == "single" ]]; then
   RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/${2//\//-}.xcresult}"
 else
-  RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/Hackers-UITests.xcresult}"
+  RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-artifacts/xcresults/Hackers-UITests-${MODE}.xcresult}"
 fi
-rm -rf "$RESULT_BUNDLE_PATH"
+if [[ "$RESULT_BUNDLE_PATH" != *.xcresult ]]; then
+  echo "RESULT_BUNDLE_PATH must end with .xcresult (got: $RESULT_BUNDLE_PATH)" >&2
+  exit 2
+fi
+if [[ -e "$RESULT_BUNDLE_PATH" ]]; then
+  rm -rf "$RESULT_BUNDLE_PATH"
+fi
 mkdir -p "$(dirname "$RESULT_BUNDLE_PATH")"
 
-if [[ -n "${CI_UI_TEST_PLAN:-}" ]]; then
-  COMMAND=(xcodebuild test-without-building -xctestrun "$CI_UI_TEST_PLAN")
+XCTESTRUN_PATH="${CI_TEST_PLAN:-${CI_UI_TEST_PLAN:-}}"
+if [[ -n "$XCTESTRUN_PATH" ]]; then
+  COMMAND=(xcodebuild test-without-building -xctestrun "$XCTESTRUN_PATH")
 else
-  COMMAND=(xcodebuild test -project Hackers.xcodeproj -scheme Hackers)
+  COMMAND=(xcodebuild test -project Hackers.xcodeproj -scheme Hackers -onlyUsePackageVersionsFromResolvedFile)
+  if [[ -z "${GITHUB_ACTIONS:-}" ]]; then
+    SPM_CACHE="${HACKERS_SPM_CACHE:-$HOME/Library/Caches/Hackers/SourcePackages}"
+    COMMAND+=(-clonedSourcePackagesDirPath "$SPM_CACHE")
+  fi
 fi
 COMMAND+=(
   -destination "$TEST_DESTINATION"
@@ -185,57 +246,38 @@ COMMAND+=(
   -resultBundlePath "$RESULT_BUNDLE_PATH"
 )
 
+if [[ "${UI_TEST_RETRY:-0}" == "1" ]]; then
+  COMMAND+=(-retry-tests-on-failure -test-iterations 2)
+fi
+
 COMMAND+=("${TEST_SELECTION[@]}")
 
 {
   xcodebuild -version
-  echo "Mode: $MODE. Functional fixtures with per-test overrides. Safari uses loopback."
+  echo "Mode: $MODE. Destination: $TEST_DESTINATION. Retry: ${UI_TEST_RETRY:-0}."
   git rev-parse HEAD
   printf '%q ' "${COMMAND[@]}"
   printf '\n'
 } | tee "${RESULT_BUNDLE_PATH%.xcresult}.txt"
 
-"${COMMAND[@]}"
+xcodebuild_status=0
+"${COMMAND[@]}" || xcodebuild_status=$?
 
-xcrun xcresulttool get test-results tests \
-  --path "$RESULT_BUNDLE_PATH" \
-  --compact | /usr/bin/python3 -c '
-import json
-import sys
+verify_status=0
+if [[ -d "$RESULT_BUNDLE_PATH" ]]; then
+  VERIFY_ARGS=("$MODE")
+  if [[ "$MODE" == "adaptive" ]]; then
+    VERIFY_ARGS=(--allow-skipped "$MODE")
+  fi
+  xcrun xcresulttool get test-results tests \
+    --path "$RESULT_BUNDLE_PATH" \
+    --compact | python3 scripts/ci/verify-ui-xcresult.py "${VERIFY_ARGS[@]}" "${EXPECTED_IDENTIFIERS[@]}" || verify_status=$?
+else
+  echo "UI test result bundle was not created at $RESULT_BUNDLE_PATH" >&2
+  verify_status=1
+fi
 
-mode = sys.argv[1]
-expected = sys.argv[2:]
-root = json.load(sys.stdin)
-cases = []
-
-def visit(node):
-    if isinstance(node, dict):
-        if node.get("nodeType") == "Test Case":
-            cases.append(node)
-        for value in node.values():
-            visit(value)
-    elif isinstance(node, list):
-        for value in node:
-            visit(value)
-
-visit(root)
-identifiers = [test.get("nodeIdentifier", test["name"]) for test in cases]
-failures = [test["name"] for test in cases if test.get("result") != "Passed"]
-if failures:
-    raise SystemExit("UI test result bundle contains non-passing cases: {}".format(", ".join(failures)))
-
-if len(identifiers) != len(set(identifiers)):
-    raise SystemExit(f"{mode.capitalize()} result contains duplicate test cases: {identifiers!r}")
-if sorted(identifiers) != sorted(expected):
-    missing = sorted(set(expected) - set(identifiers))
-    unexpected = sorted(set(identifiers) - set(expected))
-    raise SystemExit(
-        f"{mode.capitalize()} result mismatch. Missing: {missing!r}; "
-        f"unexpected: {unexpected!r}; got: {identifiers!r}"
-    )
-
-if mode == "single":
-    print(f"Verified {identifiers[0]} passed exactly once.")
-else:
-    print(f"Verified {len(identifiers)} {mode} UI test case(s) in the result bundle.")
-' "$MODE" "${EXPECTED_IDENTIFIERS[@]}"
+if [[ "$xcodebuild_status" -ne 0 ]]; then
+  exit "$xcodebuild_status"
+fi
+exit "$verify_status"

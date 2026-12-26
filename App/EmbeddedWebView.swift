@@ -50,6 +50,7 @@ final class BrowserController: ObservableObject {
         #endif
         let browserWebView = ChromeAwareWebView(frame: .zero, configuration: configuration)
         webView = browserWebView
+        webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.topEdgeEffect.isHidden = true
 
         let navigationDelegate = BrowserNavigationDelegate(controller: self)
@@ -267,6 +268,10 @@ private final class ChromeAwareWebView: WKWebView {
 /// Takes the cached web view when it reaches the window, not when SwiftUI creates it. When the
 /// window changes width, SwiftUI can build two copies of the page and keep either one, but the
 /// copy it keeps reaches the window last.
+///
+/// Keeps the page in the safe area but gives WebKit touches from the full width. Its history
+/// swipes start at the edge of the screen, which a page doesn't reach beside the camera in
+/// landscape or an iPhone Duo's vertical bar.
 private final class BrowserContainerView: UIView {
     private let webView: WKWebView
 
@@ -283,9 +288,20 @@ private final class BrowserContainerView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         guard window != nil, webView.superview !== self else { return }
-        webView.frame = bounds
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: topAnchor),
+            webView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor)
+        ])
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let view = super.hitTest(point, with: event)
+        // A cached web view may already have moved to a newer container.
+        return view === self && webView.superview === self ? webView : view
     }
 }
 
@@ -379,7 +395,7 @@ struct EmbeddedWebView: View {
         Group {
             if usesSystemBrowserLayout {
                 content
-                    .ignoresSafeArea(.container, edges: verticalControlsEdge == nil ? .bottom : [.top, .bottom])
+                    .ignoresSafeArea(.container, edges: verticalControlsEdge == nil ? [.bottom, .horizontal] : .all)
                     .background {
                         if let verticalControlsEdge {
                             Color(uiColor: controller.pageBackgroundColor)
@@ -393,6 +409,12 @@ struct EmbeddedWebView: View {
         .toolbarBackground(usesStandardTopToolbar ? .visible : usesSystemBrowserLayout ? .automatic : .hidden, for: .navigationBar)
         .toolbarBackground(usesStandardTopToolbar ? Color(uiColor: .systemBackground) : .clear, for: .navigationBar)
         .toolbar { browserToolbar }
+        .background {
+            if showsToolbar {
+                NavigationBackSwipe(isEnabled: !controller.canGoBack)
+                    .frame(width: 0, height: 0)
+            }
+        }
     }
 
     private var usesStandardTopToolbar: Bool {
@@ -406,7 +428,7 @@ struct EmbeddedWebView: View {
     private var extendedBrowserContent: some View {
         GeometryReader { proxy in
             content
-                .ignoresSafeArea(edges: .top)
+                .ignoresSafeArea(edges: [.top, .horizontal])
                 .frame(
                     width: proxy.size.width,
                     height: max(proxy.size.height - bottomPanelInsetHeight, 0),

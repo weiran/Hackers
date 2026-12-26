@@ -234,17 +234,19 @@ struct MainContentView: View {
             // An iPhone Duo turns compact just before its window shrinks. Safari waits for the
             // window, because resizing it twice loses the reader's place.
             let isBesideFeed = isRegularWidth || width == detailGeometry.width
+            let leadingInset = isBesideFeed && detailGeometry.feedWidth > insets.leading ? detailGeometry.feedWidth : 0
             SafariPresenter(url: navigationStore.safariURL, isBesideFeed: isBesideFeed) {
                 navigationStore.safariURL = nil
                 if isRegularWidth && navigationStore.detailRoot == nil { columnVisibility = .all }
             }
-                .padding(.leading, isBesideFeed && detailGeometry.feedWidth > insets.leading ? detailGeometry.feedWidth : 0)
+                .padding(.leading, leadingInset)
                 .ignoresSafeArea()
         }
         .allowsHitTesting(navigationStore.safariURL != nil)
     }
 
     private func openWidgetPost(_ request: NavigationStore.WidgetRequest) async {
+        showWhatsNew = false
         let id = request.id
         var post = feedViewModel.posts.first { $0.id == id }
         if post == nil, let story = WidgetSnapshot.load(request.source)?.stories.first(where: { $0.id == id }) {
@@ -259,6 +261,11 @@ struct MainContentView: View {
             if thread.post == nil { await thread.loadComments() }
             post = thread.post
         }
+        guard !Task.isCancelled, navigationStore.widgetRequest == request else { return }
+        // Close any open In-App Browser before navigating or presenting a new article,
+        // otherwise the old SFSafariViewController remains on top of the new destination.
+        navigationStore.safariURL = nil
+        await LinkOpener.dismissInAppBrowser()
         guard !Task.isCancelled, navigationStore.widgetRequest == request else { return }
         navigationStore.widgetRequest = nil
         guard let post, HackerNewsConstants.isItemURL(post.url) ||
@@ -289,7 +296,7 @@ struct MainContentView: View {
                     initialPost: navigationStore.selectedPost?.id == postID ? navigationStore.selectedPost : nil
                 )
             )
-            .id(postID)
+            .id(destination)
         case let .postBrowser(post, presentation):
             if isRegularWidth {
                 Group {
