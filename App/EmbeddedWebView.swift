@@ -265,6 +265,10 @@ private final class ChromeAwareWebView: WKWebView {
     }
 }
 
+/// Takes the cached web view when it reaches the window, not when SwiftUI creates it. When the
+/// window changes width, SwiftUI can build two copies of the page and keep either one, but the
+/// copy it keeps reaches the window last.
+///
 /// Keeps the page in the safe area but gives WebKit touches from the full width. Its history
 /// swipes start at the edge of the screen, which a page doesn't reach beside the camera in
 /// landscape or an iPhone Duo's vertical bar.
@@ -274,6 +278,16 @@ private final class BrowserContainerView: UIView {
     init(webView: WKWebView) {
         self.webView = webView
         super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, webView.superview !== self else { return }
         webView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(webView)
         NSLayoutConstraint.activate([
@@ -282,11 +296,6 @@ private final class BrowserContainerView: UIView {
             webView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor)
         ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

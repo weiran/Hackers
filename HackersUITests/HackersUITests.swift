@@ -531,12 +531,13 @@ extension HackersUITestCase {
         }
         assertHasVisibleIntersection(article, in: app)
         afterLoading()
-        let viewport = app.frame
-        let frame = try XCTUnwrap(waitForStableFrame(of: close, timeout: 20) {
-            isMeaningfullyVisible($0, in: viewport)
+        // The Duo application frame can still describe its inactive outer screen.
+        let windows = app.windows.allElementsBoundByIndex.map(\.frame)
+        _ = try XCTUnwrap(waitForStableFrame(of: close, timeout: 20) { frame in
+            windows.contains { isMeaningfullyVisible(frame, in: $0) }
         }, "Expected Safari's close control to be visible")
         assertAbsent(app.webViews[AccessibilityIdentifier.Browser.fixtureArticle], timeout: 1)
-        tapAbsolutePoint(x: frame.midX, y: frame.midY)
+        close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         assertAbsent(close, timeout: 8)
     }
 }

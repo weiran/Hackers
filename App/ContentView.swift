@@ -32,6 +32,7 @@ struct MainContentView: View {
     @State private var commentsViewModels = CommentsViewModelCache()
     @State private var browserControllers = BrowserControllerCache()
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var detailGeometry = DetailGeometry()
     @State private var showWhatsNew = false
     @State private var showWhatsNewPanel = false
     private var preferredCompactColumnBinding: Binding<NavigationSplitViewColumn> {
@@ -139,9 +140,16 @@ struct MainContentView: View {
             // and regular inner display. Recreate only that host at the trait boundary so
             // toolbar representations don't leave blank platform slots. Detail models and
             // scroll anchors live above it and survive the replacement.
+            .accessibilityHidden(navigationStore.safariURL != nil)
             .id(effectiveHorizontalSizeClass)
+            .onGeometryChange(for: DetailGeometry.self, of: DetailGeometry.init) { geometry in
+                // Folding rebuilds this column, which at first reports no feed beside it.
+                guard isRegularWidth, geometry.feedWidth > 0 || columnVisibility == .detailOnly else { return }
+                detailGeometry = geometry
+            }
         }
         .navigationSplitViewStyle(.balanced)
+        .overlay { safariPresenter }
         .environment(\.horizontalSizeClass, effectiveHorizontalSizeClass)
         .textScaling(for: settingsViewModel.textSize)
         .buttonStyle(AppDefaultButtonStyle())
@@ -218,6 +226,25 @@ struct MainContentView: View {
         }
     }
 
+    /// Lives above the split view because folding rebuilds everything inside its columns.
+    private var safariPresenter: some View {
+        GeometryReader { window in
+            let insets = window.safeAreaInsets
+            let width = window.size.width + insets.leading + insets.trailing
+            // An iPhone Duo turns compact just before its window shrinks. Safari waits for the
+            // window, because resizing it twice loses the reader's place.
+            let isBesideFeed = isRegularWidth || width == detailGeometry.width
+            let leadingInset = isBesideFeed && detailGeometry.feedWidth > insets.leading ? detailGeometry.feedWidth : 0
+            SafariPresenter(url: navigationStore.safariURL, isBesideFeed: isBesideFeed) {
+                navigationStore.safariURL = nil
+                if isRegularWidth && navigationStore.detailRoot == nil { columnVisibility = .all }
+            }
+                .padding(.leading, leadingInset)
+                .ignoresSafeArea()
+        }
+        .allowsHitTesting(navigationStore.safariURL != nil)
+    }
+
     private func openWidgetPost(_ request: NavigationStore.WidgetRequest) async {
         showWhatsNew = false
         let id = request.id
@@ -237,6 +264,7 @@ struct MainContentView: View {
         guard !Task.isCancelled, navigationStore.widgetRequest == request else { return }
         // Close any open In-App Browser before navigating or presenting a new article,
         // otherwise the old SFSafariViewController remains on top of the new destination.
+        navigationStore.safariURL = nil
         await LinkOpener.dismissInAppBrowser()
         guard !Task.isCancelled, navigationStore.widgetRequest == request else { return }
         navigationStore.widgetRequest = nil
@@ -358,6 +386,19 @@ struct MainContentView: View {
                 presentation: showingComments ? .collapsedBrowser : .expandedComments
             )
         }
+    }
+}
+
+/// The detail column spans the whole window and continues beneath the feed, which insets it.
+private struct DetailGeometry: Equatable {
+    var width: CGFloat = 0
+    var feedWidth: CGFloat = 0
+}
+
+extension DetailGeometry {
+    init(_ proxy: GeometryProxy) {
+        width = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
+        feedWidth = proxy.safeAreaInsets.leading
     }
 }
 

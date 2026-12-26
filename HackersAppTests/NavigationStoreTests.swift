@@ -51,13 +51,15 @@ struct NavigationStoreTests {
         #expect(store.detailRoot == .comments(postID: 11))
     }
 
-    @Test("openURLInPrimaryContext respects scheme, HN items, browser mode, Reader, and iOS 27.3 compact Safari")
+    @Test("openURLInPrimaryContext respects scheme, HN items, browser mode, Reader, and where iOS 27.3 shows Safari")
     func openURLInPrimaryContextRoutingMatrix() throws {
         let settings = StubSettings()
         var adaptiveSafari = false
+        var safariPresenter = false
         let store = NavigationStore(
             settingsProvider: { settings },
             prefersAdaptiveDarkModeSafari: { adaptiveSafari },
+            usesSafariPresenter: { safariPresenter },
             dismissInAppBrowser: {}
         )
 
@@ -83,10 +85,26 @@ struct NavigationStoreTests {
         settings.safariReaderMode = false
         adaptiveSafari = true
         #expect(!store.openURLInPrimaryContext(external))
+        #expect(store.safariURL == nil)
 
-        // Regular width (or iOS < 27.3) keeps the detail column web view and pushes onto detailPath.
+        // Wide windows and iPhone Duo show Safari over the detail screen, which stays put underneath.
+        safariPresenter = true
+        #expect(store.openURLInPrimaryContext(external))
+        #expect(store.safariURL == external)
+        #expect(store.detailRoot == .comments(postID: 42))
+        #expect(store.detailPath.isEmpty)
+        store.safariURL = nil
+
+        // Reader still covers the window at every width.
+        settings.safariReaderMode = true
+        #expect(!store.openURLInPrimaryContext(external))
+        #expect(store.safariURL == nil)
+        settings.safariReaderMode = false
+
+        // Older systems keep the detail column web view and push onto detailPath.
         adaptiveSafari = false
         #expect(store.openURLInPrimaryContext(external))
+        #expect(store.safariURL == nil)
         #expect(store.detailPath == [.web(external)])
 
         // Dismissing pops detailPath first, then clears detailRoot.
@@ -119,6 +137,46 @@ struct NavigationStoreTests {
         #expect(store.selectedPostType == .ask)
         #expect(store.detailRoot == nil)
         #expect(store.commentScrollAnchor(for: 77) == nil)
+    }
+
+    @Test("Showing another screen closes the article Safari has open", arguments: [
+        { $0.showPost(withId: 7) },
+        { $0.showProfile("pg", fromFeed: true) },
+        { $0.showInbox("weiran") },
+        { $0.selectPostType(.ask) }
+    ] as [@MainActor @Sendable (NavigationStore) -> Void])
+    func navigationClosesSafari(navigate: @MainActor @Sendable (NavigationStore) -> Void) {
+        let store = NavigationStore()
+        store.showPost(withId: 42)
+        store.safariURL = URL(string: "https://swift.org")
+
+        navigate(store)
+
+        #expect(store.safariURL == nil)
+    }
+
+    // Failure mode: Safari covers a folded iPhone Duo, so the presenter only hears that the
+    // article is closed after Safari has gone. A URL still set by then puts the article back
+    // over the story the link opens.
+    @Test("Deep links close the article before dismissing Safari", arguments: [
+        "widget?id=100&source=news&open=discussion",
+        "widget?id=100&source=news&open=article",
+        "item?id=100"
+    ])
+    func deepLinksCloseSafariFirst(link: String) async throws {
+        let bundleID = try #require(Bundle.main.bundleIdentifier)
+        var urlsWhenDismissed: [URL?] = []
+        var store: NavigationStore!
+        store = NavigationStore(dismissInAppBrowser: { urlsWhenDismissed.append(store.safariURL) })
+        store.safariURL = URL(string: "https://swift.org")
+
+        store.handleOpenURL(try #require(URL(string: "\(bundleID)://\(link)")))
+        let deadline = ContinuousClock.now + .seconds(2)
+        while urlsWhenDismissed.isEmpty, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+
+        #expect(urlsWhenDismissed == [nil])
     }
 
     @Test("Deep links dismiss sheets, cancel superseded links, and reject invalid URLs")

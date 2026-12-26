@@ -28,6 +28,8 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     var selectedPostType: Domain.PostType = .news
     var detailRoot: NavigationDetailDestination?
     var detailPath: [NavigationDetailDestination] = []
+    /// A web link that Safari shows over the detail column of a wide window.
+    var safariURL: URL?
     /// Which column a collapsed (compact-width) split view shows.
     var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
     var showingLogin = false
@@ -44,20 +46,23 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     private var commentScrollAnchors: [Int: Int] = [:]
     private let settingsProvider: () -> SettingsUseCase
     private let prefersAdaptiveDarkModeSafari: () -> Bool
+    private let usesSafariPresenter: () -> Bool
     private let dismissInAppBrowser: @MainActor () async -> Void
 
     init(
         settingsProvider: @escaping () -> SettingsUseCase = { DependencyContainer.shared.getSettingsUseCase() },
         prefersAdaptiveDarkModeSafari: @escaping () -> Bool = {
-            if #available(iOS 27.3, *) {
-                return !DeviceLayout.usesRegularWidthLayout
-            }
+            if #available(iOS 27.3, *) { return true }
             return false
+        },
+        usesSafariPresenter: @escaping () -> Bool = {
+            DeviceLayout.usesRegularWidthLayout || DeviceLayout.isIPhoneDuo
         },
         dismissInAppBrowser: @escaping @MainActor () async -> Void = { await LinkOpener.dismissInAppBrowser() }
     ) {
         self.settingsProvider = settingsProvider
         self.prefersAdaptiveDarkModeSafari = prefersAdaptiveDarkModeSafari
+        self.usesSafariPresenter = usesSafariPresenter
         self.dismissInAppBrowser = dismissInAppBrowser
     }
 
@@ -95,6 +100,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
         selectedPostId = nil
         detailRoot = nil
         detailPath.removeAll()
+        safariURL = nil
         preferredCompactColumn = .sidebar
         commentScrollAnchors.removeAll()
     }
@@ -148,10 +154,12 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
             guard mode != .systemBrowser else { return false }
             if LinkOpener.supportsSafariReader(in: mode) {
                 if settings.safariReaderMode { return false }
-                // Safari owns Adaptive Dark Mode. Keep the detail column on wide
-                // windows, where presenting Safari would cover the feed.
+                // Safari owns Adaptive Dark Mode. Wide windows show it over the detail
+                // column, so it doesn't cover the feed.
                 if prefersAdaptiveDarkModeSafari() {
-                    return false
+                    guard usesSafariPresenter() else { return false }
+                    safariURL = url
+                    return true
                 }
             }
             destination = .web(url)
@@ -188,6 +196,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
     private func showDetailRoot(_ destination: NavigationDetailDestination) {
         widgetRequest = nil
         detailPath.removeAll()
+        safariURL = nil
         detailRoot = destination
         preferredCompactColumn = .detail
     }
@@ -216,6 +225,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
             )
             showingSettings = false
             showingLogin = false
+            safariURL = nil
             deepLinkTask?.cancel()
             // Dismiss any full-screen In-App Browser before assigning widgetRequest so
             // MainContentView is active when its `.task(id: widgetRequest)` observer runs.
@@ -229,6 +239,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
                let id = Int(idString), id > 0 {
                 showingSettings = false
                 showingLogin = false
+                safariURL = nil
                 deepLinkTask?.cancel()
                 deepLinkTask = Task { @MainActor in
                     await dismissInAppBrowser()
