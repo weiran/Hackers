@@ -94,7 +94,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CommentsTests",
-            dependencies: ["Comments", "Domain", "Shared"],
+            dependencies: ["Comments", "DesignSystem", "Domain", "Shared"],
             path: "Features/Comments/Tests/CommentsTests"
         ),
         .target(

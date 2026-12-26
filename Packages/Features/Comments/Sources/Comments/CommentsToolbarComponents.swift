@@ -201,10 +201,10 @@ public struct CommentsHeaderTitlePillContent: View {
     public var body: some View {
         WidthCappedLayout(maximumWidth: maximumWidth) {
             titleContent
-                .padding(.leading, 14)
-                .padding(.trailing, 10)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 14)
         }
+        // The fixed height centres the title. Vertical padding here would leave
+        // Extra Large text without room for its second line.
         .frame(height: 44)
     }
 
@@ -243,7 +243,8 @@ private struct WidthCappedLayout: Layout {
         let cappedWidth = min(proposedWidth, maximumWidth ?? .greatestFiniteMagnitude)
         let width = min(idealSize.width, cappedWidth)
         let fittedSize = subview.sizeThatFits(.init(width: width, height: proposal.height))
-        return CGSize(width: width, height: fittedSize.height)
+        // Wrapped lines rarely fill the width on offer. Hug them to keep the padding even.
+        return CGSize(width: min(fittedSize.width, width), height: fittedSize.height)
     }
 
     func placeSubviews(
