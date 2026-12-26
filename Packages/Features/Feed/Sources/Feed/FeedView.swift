@@ -6,230 +6,133 @@ import SwiftUI
 import UIKit
 
 public struct FeedView<Store: NavigationStoreProtocol>: View {
-    @Environment(\.unreadReplies) private var unreadReplies
-    @Environment(SessionService.self) private var session
-    @Environment(\.profileNavigation) private var profileNavigation
     private let navigationStore: Store
-    let isSidebar: Bool
-    let whatsNewPanel: WhatsNewPanel?
-    @State private var viewModel: FeedViewModel
-    @State private var votingViewModel: VotingViewModel
-    @State private var selectedPostType: Domain.PostType
-    @State private var selectedPostId: Int?
-    @State private var searchText: String
-    @State private var searchPresented = false
-    @State private var editingAuthor = false
+    private let viewModel: FeedViewModel
+    private let votingViewModel: VotingViewModel
+    private let isSidebar: Bool
+    private let whatsNewPanel: WhatsNewPanel?
 
     public init(
-        navigationStore: Store,
-        viewModel: FeedViewModel = FeedViewModel(),
-        votingViewModel: VotingViewModel? = nil,
-        isSidebar: Bool = false,
-        whatsNewPanel: WhatsNewPanel? = nil
+        navigationStore: Store, viewModel: FeedViewModel, votingViewModel: VotingViewModel,
+        isSidebar: Bool, whatsNewPanel: WhatsNewPanel? = nil
     ) {
         self.navigationStore = navigationStore
-        _viewModel = State(initialValue: viewModel)
-        _selectedPostType = State(initialValue: viewModel.postType)
-        let container = DependencyContainer.shared
-        let defaultVotingViewModel = VotingViewModel(
-            votingStateProvider: container.getVotingStateProvider(),
-            commentVotingStateProvider: container.getCommentVotingStateProvider(),
-            authenticationUseCase: container.getAuthenticationUseCase()
-        )
-        _votingViewModel = State(initialValue: votingViewModel ?? defaultVotingViewModel)
-        _searchText = State(initialValue: viewModel.searchQuery)
+        self.viewModel = viewModel
+        self.votingViewModel = votingViewModel
         self.isSidebar = isSidebar
         self.whatsNewPanel = whatsNewPanel
     }
 
-    private var unreadReplyDescription: String {
-        switch unreadReplies {
-        case 0: ""
-        case 1: "1 unread reply"
-        default: "\(unreadReplies) unread replies"
+    public var body: some View {
+        Group {
+            if viewModel.isLoading && viewModel.posts.isEmpty {
+                AppLoadingStateView(message: "Loading...")
+            } else {
+                PostList(
+                    navigationStore: navigationStore, viewModel: viewModel, votingViewModel: votingViewModel,
+                    isSidebar: isSidebar, whatsNewPanel: whatsNewPanel
+                )
+                .id(viewModel.postType)
+                .refreshable { await viewModel.refreshFeed() }
+            }
+        }
+        .task { await viewModel.loadFeed() }
+        .navigationTitle(viewModel.postType.displayName)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarTitleMenu {
+                feedOptions([.news, .newest, .best, .active, .pool])
+                Divider()
+                feedOptions([.ask, .show, .jobs])
+            }
         }
     }
 
-    public var body: some View {
-        contentView
-            .navigationTitle(navigationTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                // The same system title menu in every layout, so folding doesn't swap
-                // the category control for a different kind of item.
-                if !viewModel.hasActiveSearch {
-                    ToolbarTitleMenu {
-                        postTypeTitleMenu
-                    }
-                }
-                if session.authenticationState == .authenticated, let username = session.username {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("My Profile", systemImage: "person.crop.circle") {
-                            if unreadReplies > 0 {
-                                profileNavigation?.showInbox(username)
-                            } else {
-                                profileNavigation?.showProfile(username, fromFeed: true)
-                            }
-                        }
-                        .badge(unreadReplies)
-                        .accessibilityValue(unreadReplyDescription)
-                    }
-                }
-                if #available(iOS 27.1, *), isSidebar, UIDevice.current.userInterfaceIdiom == .phone {
-                    DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
-                        .axisBehavior(.horizontalOnly)
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                        .axisBehavior(.horizontalOnly)
-                    settingsToolbarItem
-                } else {
-                    settingsToolbarItem
-                    ToolbarSpacer(.flexible, placement: .bottomBar)
-                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
-                }
+    private func feedOptions(_ types: [Domain.PostType]) -> some View {
+        ForEach(types, id: \.self) { type in
+            // Menu toggles preserve the group divider and the system's checkmark.
+            Toggle(isOn: Binding(get: { viewModel.postType == type }, set: { selected in
+                guard selected else { return }
+                navigationStore.selectPostType(type)
+                Task { await viewModel.changePostType(type) }
+            })) {
+                Label(type.displayName, systemImage: type.iconName)
             }
-            .searchable(
-                text: $searchText, isPresented: $searchPresented, placement: .toolbar, prompt: "Search Hacker News"
-            )
-            .onChange(of: searchPresented) { _, presented in
-                // In a sidebar, opening a menu minimises an empty search field.
-                // The author filter stays on screen and can still be cleared directly.
-                guard !presented, !editingAuthor else { return }
-                if !isSidebar || !searchText.isEmpty { viewModel.closeSearch() }
-            }
-            .onChange(of: editingAuthor) { _, editing in
-                if !editing { searchPresented = true }
-            }
-            .searchToolbarBehavior(.minimize)
-            .onChange(of: searchText) { _, newValue in
-                viewModel.updateSearchQuery(newValue)
-            }
-            .onChange(of: viewModel.searchQuery) { _, newValue in
-                if newValue != searchText {
-                    searchText = newValue
-                }
-            }
-            .onChange(of: selectedPostType) { _, newType in
-                selectedPostId = nil
-                Task { await viewModel.changePostType(newType) }
-            }
-            .task { @Sendable in
-                votingViewModel.navigationStore = navigationStore
-                await viewModel.loadFeed()
-            }
-            .onChange(of: navigationStore.selectedPost) { _, newPost in
-                if let updatedPost = newPost {
-                    viewModel.replacePost(updatedPost)
-                }
-            }
-            .alert(
-                "Vote Error",
-                isPresented: Binding(
-                    get: { votingViewModel.lastError != nil },
-                    set: { newValue in
-                        if newValue == false { votingViewModel.clearError() }
-                    },
-                ),
-            ) {
-                Button("OK") { votingViewModel.clearError() }
-            } message: {
-                Text(votingViewModel.lastError?.localizedDescription ?? "Failed to vote. Please try again.")
-            }
-            .alert(
-                "Couldn’t Load More Stories",
-                isPresented: Binding(
-                    get: { viewModel.paginationError != nil },
-                    set: { if !$0 { viewModel.clearPaginationError() } }
-                )
-            ) {
-                Button("Retry") {
-                    Task { await viewModel.loadNextPage() }
-                }
-                Button("Cancel", role: .cancel) {
-                    viewModel.clearPaginationError()
-                }
-            } message: {
-                Text("Check your connection and try again.")
-            }
-            .onAppear {
-                votingViewModel.navigationStore = navigationStore
-                if isSidebar {
-                    selectedPostId = navigationStore.selectedPostId
-                }
-            }
-            .onChange(of: navigationStore.selectedPostId) { _, postID in
-                if isSidebar { selectedPostId = postID }
-            }
+            .menuActionDismissBehavior(.enabled)
+            .accessibilityIdentifier(AccessibilityIdentifier.Feed.category(type.rawValue))
+        }
     }
 }
 
-private extension FeedView {
-    @ToolbarContentBuilder
-    var settingsToolbarItem: some ToolbarContent {
-        if #available(iOS 27.1, *) {
-            // Moves into the vertical toolbar rail on iPhone Duo; unchanged elsewhere.
-            ToolbarItem(id: "feed.settings", placement: .navigationBarTrailing) {
-                settingsButton
-            }
-            .axisBehavior(.verticalPreferred)
-        } else {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                settingsButton
-            }
-        }
+public struct LibraryView<Store: NavigationStoreProtocol>: View {
+    private let navigationStore: Store
+    private let viewModel: FeedViewModel
+    private let votingViewModel: VotingViewModel
+    private let isSidebar: Bool
+
+    public init(navigationStore: Store, viewModel: FeedViewModel, votingViewModel: VotingViewModel, isSidebar: Bool) {
+        self.navigationStore = navigationStore
+        self.viewModel = viewModel
+        self.votingViewModel = votingViewModel
+        self.isSidebar = isSidebar
     }
 
-    var navigationTitle: String {
-        viewModel.hasActiveSearch ? "Search" : selectedPostType.displayName
-    }
-
-    var primaryPostTypes: [Domain.PostType] {
-        [.news, .ask, .show, .jobs, .newest, .best, .active, .pool]
-    }
-
-    var secondaryPostTypes: [Domain.PostType] {
-        [.bookmarks]
-    }
-
-    var shouldShowBookmarksEmptyState: Bool {
-        viewModel.postType == .bookmarks
-            && viewModel.posts.isEmpty
-            && !viewModel.isLoading
-            && !viewModel.hasActiveSearch
-    }
-
-    var contentView: some View {
+    public var body: some View {
         Group {
-            if searchPresented || editingAuthor || viewModel.hasActiveSearch {
-                searchContentView
-            } else if viewModel.isLoading && viewModel.posts.isEmpty && viewModel.postType != .bookmarks {
-                AppLoadingStateView(message: "Loading...")
-            } else if shouldShowBookmarksEmptyState {
+            if viewModel.posts.isEmpty && !viewModel.isLoading {
                 AppEmptyStateView(
-                    iconSystemName: "bookmark",
-                    title: "No bookmarks yet",
+                    iconSystemName: "bookmark", title: "No bookmarks yet",
                     subtitle: "Save stories to keep them here."
                 )
             } else {
-                feedListView(posts: viewModel.posts, enablePagination: true)
-                    .refreshable {
-                        await viewModel.refreshFeed()
-                    }
+                PostList(
+                    navigationStore: navigationStore, viewModel: viewModel, votingViewModel: votingViewModel,
+                    isSidebar: isSidebar
+                )
+                .refreshable { await viewModel.refreshFeed() }
             }
         }
-        .animation(.default, value: viewModel.hasActiveSearch)
+        .task { await viewModel.loadFeed() }
+        .navigationTitle("Library")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+public struct SearchView<Store: NavigationStoreProtocol>: View {
+    private let navigationStore: Store
+    private let viewModel: FeedViewModel
+    private let votingViewModel: VotingViewModel
+    private let isSidebar: Bool
+    @FocusState private var searchFocused: Bool
+
+    public init(navigationStore: Store, viewModel: FeedViewModel, votingViewModel: VotingViewModel, isSidebar: Bool) {
+        self.navigationStore = navigationStore
+        self.viewModel = viewModel
+        self.votingViewModel = votingViewModel
+        self.isSidebar = isSidebar
     }
 
-    @ViewBuilder
-    private var searchContentView: some View {
+    public var body: some View {
         VStack(spacing: 0) {
-            SearchFilters(viewModel: viewModel, editingAuthor: $editingAuthor)
+            SearchFilters(viewModel: viewModel)
             Divider()
             if viewModel.hasActiveSearch {
                 searchResultsContent
             } else {
-                feedListView(posts: viewModel.posts, enablePagination: true)
+                ContentUnavailableView("Search Hacker News", systemImage: "magnifyingglass")
             }
         }
+        .navigationTitle("Search")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(
+            text: Binding(get: { viewModel.searchQuery }, set: viewModel.updateSearchQuery),
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Search Hacker News"
+        )
+        .searchPresentationToolbarBehavior(.avoidHidingContent)
+        .searchFocused($searchFocused)
+        .onSubmit(of: .search) { searchFocused = false }
+        .onChange(of: navigationStore.selectedPostId) { _, _ in searchFocused = false }
     }
 
     @ViewBuilder
@@ -253,291 +156,10 @@ private extension FeedView {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            feedListView(posts: viewModel.searchResults, enablePagination: false, enableSearchPagination: true)
-        }
-    }
-
-    private func feedListView(
-        posts: [Domain.Post],
-        enablePagination: Bool,
-        enableSearchPagination: Bool = false
-    ) -> some View {
-        // Keep one List for both the sidebar and compact presentations. Width changes (such
-        // as folding an iPhone Duo) then resize this same scroll view, and the system keeps
-        // the reader's place, instead of tearing down one list and building another.
-        List {
-            feedRows(
-                posts: posts,
-                enablePagination: enablePagination,
-                enableSearchPagination: enableSearchPagination
+            PostList(
+                navigationStore: navigationStore, viewModel: viewModel, votingViewModel: votingViewModel,
+                isSidebar: isSidebar, isSearch: true
             )
         }
-        .listStyle(.plain)
-        .scrollContentBackground(isSidebar ? .hidden : .automatic)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .id(selectedPostType)
-        .accessibilityIdentifier(
-            enableSearchPagination ? AccessibilityIdentifier.Feed.searchResults : AccessibilityIdentifier.Feed.list
-        )
-    }
-
-    @ViewBuilder
-    private func feedRows(
-        posts: [Domain.Post],
-        enablePagination: Bool,
-        enableSearchPagination: Bool
-    ) -> some View {
-        if !enableSearchPagination, let whatsNewPanel {
-            WhatsNewPanelRow(panel: whatsNewPanel)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-        }
-        ForEach(posts, id: \.id) { post in
-            postRow(
-                for: post,
-                enablePagination: enablePagination,
-                enableSearchPagination: enableSearchPagination
-            )
-        }
-        if enableSearchPagination {
-            searchPaginationFooter
-        }
-    }
-
-    private func postRow(
-        for post: Domain.Post,
-        enablePagination: Bool = true,
-        enableSearchPagination: Bool = false
-    ) -> some View {
-        PostRowView(
-            post: post,
-            votingViewModel: votingViewModel,
-            showThumbnails: viewModel.showThumbnails,
-            compactMode: viewModel.compactFeedDesign,
-            dimReadPost: viewModel.dimReadPosts,
-            opensArticle: viewModel.opensArticle(for: post),
-            onRowTap: {
-                if viewModel.opensArticle(for: post) {
-                    handleLinkTap(post: post)
-                } else {
-                    handleCommentsTap(post: post)
-                }
-            },
-            onLinkTap: { handleLinkTap(post: post) },
-            onCommentsTap: { handleCommentsTap(post: post) },
-            onPostUpdated: { updatedPost in
-                viewModel.replacePost(updatedPost)
-            },
-            onBookmarkToggle: {
-                await viewModel.toggleBookmark(for: post)
-            }
-        )
-        // Same row structure in both presentations, so rows keep their identity when the
-        // width changes; only values differ.
-        .listRowBackground(sidebarRowBackground(isSelected: isSidebar && selectedPostId == post.id))
-        .onAppear {
-            if enablePagination, post == viewModel.posts.last {
-                Task {
-                    await viewModel.loadNextPage()
-                }
-            }
-            if enableSearchPagination, post == viewModel.searchResults.last {
-                Task {
-                    await viewModel.loadNextSearchPage()
-                }
-            }
-        }
-        .if(shouldShowVoteActions(for: post)) { view in
-            view.swipeActions(edge: .leading, allowsFullSwipe: true) {
-                voteSwipeAction(for: post)
-            }
-        }
-        .listRowSeparator(.hidden, edges: .top)
-        .listRowSeparator(.visible, edges: .bottom)
-        .contextMenu { contextMenuContent(for: post) }
-        .menuOrder(.fixed)
-        .accessibilityValue(post.isRead ? (viewModel.dimReadPosts ? "read, dimmed" : "read") : "unread")
-    }
-
-    @ViewBuilder
-    private func sidebarRowBackground(isSelected: Bool) -> some View {
-        if isSelected {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(.tertiarySystemFill))
-                .padding(.horizontal, 8)
-        } else {
-            Color.clear
-        }
-    }
-
-    @ViewBuilder
-    private func voteSwipeAction(for post: Domain.Post) -> some View {
-        if post.upvoted && post.voteLinks?.unvote != nil {
-            Button {
-                Task {
-                    var mutablePost = post
-                    await votingViewModel.unvote(post: &mutablePost)
-                    await MainActor.run {
-                        if !mutablePost.upvoted {
-                            if let existingLinks = mutablePost.voteLinks {
-                                mutablePost.voteLinks = VoteLinks(upvote: existingLinks.upvote, unvote: nil)
-                            }
-                            viewModel.replacePost(mutablePost)
-                        }
-                    }
-                }
-            } label: {
-                Image(systemName: "arrow.uturn.down")
-            }
-            .tint(.orange)
-            .accessibilityLabel("Unvote")
-        } else {
-            Button {
-                Task {
-                    var mutablePost = post
-                    await votingViewModel.upvote(post: &mutablePost)
-                    await MainActor.run {
-                        if mutablePost.upvoted {
-                            viewModel.replacePost(mutablePost)
-                        }
-                    }
-                }
-            } label: {
-                Image(systemName: "arrow.up")
-            }
-            .tint(AppColors.upvotedColor)
-            .accessibilityLabel("Upvote")
-        }
-    }
-
-    @ViewBuilder
-    private func contextMenuContent(for post: Domain.Post) -> some View {
-        VotingContextMenuItems.postVotingMenuItems(
-            for: post,
-            onVote: {
-                Task { @MainActor in
-                    var mutablePost = post
-                    await votingViewModel.upvote(post: &mutablePost)
-                    await MainActor.run {
-                        if mutablePost.upvoted {
-                            viewModel.replacePost(mutablePost)
-                        }
-                    }
-                }
-            },
-            onUnvote: {
-                Task { @MainActor in
-                    var mutablePost = post
-                    await votingViewModel.unvote(post: &mutablePost)
-                    await MainActor.run {
-                        if !mutablePost.upvoted {
-                            if let existingLinks = mutablePost.voteLinks {
-                                mutablePost.voteLinks = VoteLinks(upvote: existingLinks.upvote, unvote: nil)
-                            }
-                            viewModel.replacePost(mutablePost)
-                        }
-                    }
-                }
-            }
-        )
-
-        Divider()
-
-        if !HackerNewsConstants.isItemURL(post.url) {
-            Button { handleLinkTap(post: post) } label: {
-                Label("Open Link", systemImage: "safari")
-            }
-        }
-
-        Button {
-            Task {
-                _ = await viewModel.toggleBookmark(for: post)
-            }
-        } label: {
-            Label(
-                post.isBookmarked ? "Remove Bookmark" : "Save Bookmark",
-                systemImage: post.isBookmarked ? "bookmark.slash" : "bookmark"
-            )
-        }
-
-        Button { ContentSharePresenter.shared.sharePost(post) } label: {
-            Label("Share", systemImage: "square.and.arrow.up")
-        }
-        ProfileButton(post.by, fromFeed: true)
-    }
-
-    @ViewBuilder
-    private var postTypeTitleMenu: some View {
-        ForEach(primaryPostTypes, id: \.self) { postType in
-            postTypeMenuButton(for: postType)
-        }
-        if !secondaryPostTypes.isEmpty {
-            Divider()
-            ForEach(secondaryPostTypes, id: \.self) { postType in
-                postTypeMenuButton(for: postType)
-            }
-        }
-    }
-
-    private var settingsButton: some View {
-        Button {
-            navigationStore.showSettings()
-        } label: {
-            Label("Settings", systemImage: "gearshape")
-                .labelStyle(.iconOnly)
-                .font(.headline)
-                .foregroundStyle(.primary)
-        }
-        .accessibilityLabel("Settings")
-        .accessibilityIdentifier(AccessibilityIdentifier.Feed.settingsButton)
-    }
-
-    @ViewBuilder
-    private var searchPaginationFooter: some View {
-        if viewModel.isLoadingMoreSearchResults {
-            HStack {
-                Spacer()
-                ProgressView()
-                    .tint(nil)
-                Spacer()
-            }
-            .listRowSeparator(.hidden)
-        } else if let error = viewModel.searchError, !viewModel.searchResults.isEmpty {
-            Text(error.localizedDescription)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .listRowSeparator(.hidden)
-        }
-    }
-
-    private func postTypeMenuButton(for postType: Domain.PostType) -> some View {
-        Button {
-            selectedPostType = postType
-        } label: {
-            HStack {
-                Image(systemName: postType.iconName)
-                Text(postType.displayName)
-                if postType == selectedPostType {
-                    Spacer()
-                    Image(systemName: "checkmark")
-                }
-            }
-        }
-        .accessibilityIdentifier(AccessibilityIdentifier.Feed.category(postType.rawValue))
-    }
-
-    private func handleCommentsTap(post: Domain.Post) {
-        viewModel.openPost(post, presentation: .expandedComments, in: navigationStore, isSidebar: isSidebar)
-    }
-
-    private func handleLinkTap(post: Domain.Post) {
-        viewModel.openPost(post, presentation: .collapsedBrowser, in: navigationStore, isSidebar: isSidebar)
-    }
-
-    private func shouldShowVoteActions(for post: Domain.Post) -> Bool {
-        (post.voteLinks?.upvote != nil && !post.upvoted)
-            || (post.voteLinks?.unvote != nil && post.upvoted)
     }
 }

@@ -63,6 +63,8 @@ final class FoldContinuityUITests: HackersUITestCase {
         }
         let reference = try XCTUnwrap(topVisibleElement(prefix: "comments.comment.", in: commentsList))
         attachScreenshot("Comments before unfold")
+        let back = app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+        if isIPhoneDuoSimulator { assertHittable(back) }
 
         for cycle in 1...3 {
             setHorizontalSizeClass(regular: true)
@@ -70,6 +72,11 @@ final class FoldContinuityUITests: HackersUITestCase {
                 waitForStableFrame(of: element(reference.identifier), timeout: 3) { _ in true }
             )
             if cycle == 1 { attachScreenshot("Comments unfolded") }
+            if isIPhoneDuoSimulator {
+                assertHittable(app.buttons["Share"])
+                assertHittable(app.buttons[AccessibilityIdentifier.Comments.nextCommentButton])
+                XCTAssertFalse(back.isHittable)
+            }
             XCTAssertLessThanOrEqual(
                 abs(unfolded.minY - reference.minY),
                 maxShift,
@@ -88,6 +95,11 @@ final class FoldContinuityUITests: HackersUITestCase {
             )
         }
         attachScreenshot("Comments after three fold cycles")
+        if isIPhoneDuoSimulator {
+            assertHittable(app.buttons["Share"])
+            assertHittable(app.buttons[AccessibilityIdentifier.Comments.nextCommentButton])
+            assertHittable(back)
+        }
     }
 
     /// The persistent split detail must update the comments host when the bar changes axis;
@@ -228,6 +240,8 @@ final class FoldContinuityUITests: HackersUITestCase {
         assertHittable(post, timeout: 8)
         tapPost(post)
         assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
+        assertNotVisible(app.buttons["Library"], in: app)
+        assertHittable(app.buttons["Show Sidebar"])
         attachScreenshot("iPad comments before backgrounding")
 
         // Cover the OS snapshot and resize with a detail selected from the feed.
@@ -240,6 +254,9 @@ final class FoldContinuityUITests: HackersUITestCase {
                 orientation.isPortrait ? $0.height > $0.width : $0.width > $0.height
             })
             assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
+            assertHittable(post)
+            assertNotVisible(app.buttons["Library"], in: app)
+            assertHittable(app.buttons["Show Sidebar"])
         }
         attachScreenshot("iPad comments after backgrounding and rotation")
     }
@@ -279,8 +296,8 @@ final class FoldContinuityUITests: HackersUITestCase {
         }
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
         try dismissSafariArticle {
-            assertSafariArticle(isBeside: row)
             attachScreenshot("In-App Browser beside the feed")
+            assertSafariArticle(isBeside: row)
         }
         assertHittable(row)
         let title = assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
@@ -302,6 +319,7 @@ final class FoldContinuityUITests: HackersUITestCase {
             throw XCTSkip("Requires an open landscape Duo or a wide iPad window")
         }
         setHorizontalSizeClass(regular: true)
+        let row = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)])
         let title = assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList)
         title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         try dismissSafariArticle {
@@ -313,6 +331,7 @@ final class FoldContinuityUITests: HackersUITestCase {
                 XCTAssertNotNil(waitForStableFrame(of: article, timeout: 8) { $0.width > 0 })
                 assertHasVisibleIntersection(article, in: app)
                 attachScreenshot("Article at \(regular ? "regular" : "compact") width")
+                if regular { assertSafariArticle(isBeside: row) }
             }
             XCTAssertEqual(
                 safariArticleSent.wait(timeout: .now() + 2), .timedOut,
@@ -353,7 +372,7 @@ final class FoldContinuityUITests: HackersUITestCase {
     private func assertSafariArticle(isBeside row: XCUIElement) {
         let article = app.webViews.firstMatch
         XCTAssertTrue(row.isHittable, "The feed must stay usable while an article is open")
-        XCTAssertGreaterThanOrEqual(article.frame.minX + 1, row.frame.maxX)
+        XCTAssertEqual(article.frame.minX, row.frame.maxX, accuracy: 2, "Safari should fill the detail column")
     }
 
     func testWideStoryUsesDetailBrowserAndNativeSidebar() throws {
@@ -382,9 +401,19 @@ final class FoldContinuityUITests: HackersUITestCase {
         let note = assertHittable(article.textFields["Reader note"])
         note.tap()
         note.typeText("Keep this page when hiding the feed")
-        article.staticTexts["Swift 6.2 Released"].tap()
+        finishEditingArticle(in: window)
         attachScreenshot("Wide native browser with sidebar")
 
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            assertHittable(window.buttons["Show Sidebar"]).tap()
+            assertHittable(window.buttons["Library"])
+            assertHittable(window.buttons["Hide Sidebar"]).tap()
+            assertNotVisible(window.buttons["Library"], in: window)
+            assertHittable(post)
+            XCTAssertTrue((note.value as? String)?.contains("Keep this page") == true)
+            assertViewportTitleFits()
+            return
+        }
         let sidebarButton = window.buttons.matching(NSPredicate(
             format: "identifier CONTAINS[c] 'sidebar' OR label CONTAINS[c] 'sidebar'"
         )).firstMatch
@@ -400,7 +429,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         let feed = window.descendants(matching: .any)
             .matching(identifier: AccessibilityIdentifier.Feed.list).firstMatch
         assertHasVisibleIntersection(feed, in: window)
-        assertHittable(window.buttons[AccessibilityIdentifier.Feed.settingsButton])
+        assertHittable(feedMenu("Top"))
         XCTAssertTrue((note.value as? String)?.contains("Keep this page") == true)
         attachScreenshot("Wide native browser sidebar restored")
         assertViewportTitleFits()
@@ -429,8 +458,14 @@ final class FoldContinuityUITests: HackersUITestCase {
         XCTAssertFalse(collapsedCommentsHeader.exists)
         assertWideToolbarButton("Show Article", in: window)
         XCTAssertFalse(window.buttons["Refresh"].exists)
-        assertWideToolbarButton("Share", in: window)
+        let share = assertWideToolbarButton("Share", in: window)
         attachScreenshot("Wide comments in native detail")
+        if isIPhoneDuoSimulator {
+            let next = assertHittable(window.buttons[AccessibilityIdentifier.Comments.nextCommentButton])
+            XCTAssertEqual(next.frame.midX, share.frame.midX, accuracy: 3)
+            XCTAssertGreaterThan(next.frame.minY, share.frame.maxY)
+            XCTAssertLessThan(next.frame.maxY, assertHittable(window.buttons["Feed"]).frame.minY)
+        }
     }
 
     // Failure modes: missing/inaccessible toggle, wrong post's comments, custom sheet
@@ -448,7 +483,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         let note = assertHittable(article.textFields["Reader note"])
         note.tap()
         note.typeText("Preserve this page through comments")
-        article.staticTexts["Swift 6.2 Released"].tap()
+        finishEditingArticle(in: window)
         assertWideToolbarButton("Show Comments", in: window).tap()
         assertHasVisibleIntersection(commentsList, in: window)
         XCTAssertFalse(commentsSheetHandle.exists)
@@ -463,44 +498,108 @@ final class FoldContinuityUITests: HackersUITestCase {
         attachScreenshot("Wide toolbar restored browser page")
     }
 
-    // Failure modes: search remains in the detail rail, duplicate search controls,
-    // activation searches the wrong column, or opening search loses the article.
-    func testWideSearchStaysInFeedHeader() throws {
-        launchApp(configuration: UITestLaunchConfiguration(
-            browserMode: .customBrowser,
+    func testWideSearchAndReturnToArticle() throws {
+        launchApp(configuration: .init(
             route: .story(postID: screenshotPostID, presentation: .collapsedBrowser)
         ))
         guard let window = app.windows.allElementsBoundByIndex.first(where: { $0.frame.width >= 800 }) else {
             throw XCTSkip("Requires an open landscape Duo or a wide iPad window")
         }
         assertFixtureArticleLoaded()
-        let feed = window.descendants(matching: .any)
-            .matching(identifier: AccessibilityIdentifier.Feed.list).firstMatch
-        assertHasVisibleIntersection(feed, in: window)
-        let feedFrame = feed.frame
-        let search = assertWideToolbarButton("Search", in: window)
-        XCTAssertEqual(window.buttons.matching(NSPredicate(format: "label == 'Search'")).count, 1)
-        XCTAssertLessThanOrEqual(search.frame.maxX, feedFrame.maxX + 1)
-        let settings = window.buttons[AccessibilityIdentifier.Feed.settingsButton]
-        XCTAssertLessThanOrEqual(abs(search.frame.midY - settings.frame.midY), 1)
-        // Search should have its own chrome to the left of Settings; inspect the
-        // retained screenshot for separate groups as well as checking their order.
-        XCTAssertLessThan(search.frame.maxX, settings.frame.minX)
-        attachScreenshot("Duo search in feed header with article open")
-        search.tap()
-        let field = window.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertTrue(field.isHittable)
+        let note = assertHittable(window.webViews.textFields["Reader note"])
+        note.tap()
+        note.typeText("Keep the article")
+        finishEditingArticle(in: window)
+        selectDestination("Search")
+        let field = assertHittable(window.searchFields.firstMatch)
         field.tap()
         field.typeText("Migration Guide")
         let result = window.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)]
         assertHasVisibleIntersection(result, in: window, timeout: 8)
-        XCTAssertLessThanOrEqual(result.frame.maxX, feedFrame.maxX + 1)
-        XCTAssertTrue(window.webViews[AccessibilityIdentifier.Browser.fixtureArticle].exists)
-        attachScreenshot("Duo feed search results with article retained")
+        XCTAssertLessThan(result.frame.width, window.frame.width * 0.75)
+        attachScreenshot("Wide Search results")
+        selectDestination("Feed")
+        assertFixtureArticleLoaded()
+        XCTAssertTrue((assertHittable(note).value as? String)?.contains("Keep the article") == true)
+    }
+
+    func testIPadSidebarAndCompactNavigation() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("Requires an iPad") }
+        launchApp()
+        let show = app.buttons["Show Sidebar"]
+        let library = app.buttons["Library"]
+        assertHittable(show)
+        assertNotVisible(library, in: app)
+        show.tap()
+        assertHittable(library)
+        attachScreenshot("iPad sidebar open")
+        library.tap()
+        assertNotVisible(library, in: app)
+        assertHasVisibleIntersection(app.staticTexts["No bookmarks yet"], in: app)
+        attachScreenshot("iPad Library after dismissing sidebar")
+        requestHorizontalSizeClass(regular: false)
+        assertHittable(show)
+        selectDestination("Search")
+        let field = assertHittable(app.searchFields.firstMatch)
+        field.tap()
+        field.typeText("Migration")
+        let result = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)])
+        XCTAssertGreaterThan(result.frame.width, app.windows.firstMatch.frame.width * 0.75)
+        assertHittable(show)
+        attachScreenshot("Compact iPad Search")
+        selectDestination("You")
+        assertHittable(app.buttons["Sign In"])
+        selectDestination("Feed")
+        tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]))
+        assertHasVisibleIntersection(commentsList, in: app)
+        edgeSwipeBack()
+        assertHittable(show)
+        requestHorizontalSizeClass(regular: true)
+        assertHittable(feedMenu("Top"))
+        assertNotVisible(library, in: app)
+    }
+
+    func testSearchStoryKeepsPositionAcrossFolds() throws {
+        guard isIPhoneDuoSimulator else { throw XCTSkip("Requires an iPhone Duo") }
+        launchApp(linkBrowserMode: .inAppBrowser)
+        setHorizontalSizeClass(regular: false)
+        selectDestination("Search")
+        let field = assertHittable(app.searchFields.firstMatch)
+        field.tap()
+        field.typeText("Cloudflare")
+        let result = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)])
+        assertHittable(result.buttons["366 comments"]).tap()
+        assertHasVisibleIntersection(commentsList, in: app)
+        dragUp(commentsList, count: 3)
+        let reference = try XCTUnwrap(topVisibleElement(prefix: "comments.comment.", in: commentsList))
+        attachScreenshot("Search discussion folded")
+        requestHorizontalSizeClass(regular: true)
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)])
+        assertHasVisibleIntersection(element(reference.identifier), in: commentsList)
+        attachScreenshot("Search discussion unfolded")
+        setHorizontalSizeClass(regular: false)
+        attachScreenshot("Search discussion refolded")
+        let row = try XCTUnwrap(waitForStableFrame(of: element(reference.identifier), timeout: 5) { _ in true })
+        XCTAssertLessThanOrEqual(abs(row.minY - reference.minY), maxShift)
+        let back = app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'"))
+        assertHittable(back.firstMatch).tap()
+        XCTAssertEqual(assertHittable(field).value as? String, "Cloudflare")
+        attachScreenshot("Search restored after folding")
     }
 
     // MARK: - Helpers
+
+    // WebKit's keyboard can cover the selected row on iPad or intercept a tab tap on Duo.
+    private func finishEditingArticle(in window: XCUIElement) {
+        let dismiss = UIDevice.current.userInterfaceIdiom == .pad
+            ? app.buttons["Hide keyboard"].firstMatch
+            : app.toolbars.buttons["Done"].firstMatch
+        if dismiss.waitForExistence(timeout: 2), dismiss.isHittable {
+            dismiss.tap()
+        } else {
+            window.webViews.staticTexts["Swift 6.2 Released"].tap()
+        }
+    }
 
     /// Duo's application frame can describe the inactive outer display. Toolbar buttons
     /// on the inner display must be checked against the actual wide window instead.

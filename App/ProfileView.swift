@@ -17,6 +17,57 @@ extension ProfileRepository {
     }
 }
 
+struct YouView: View {
+    @Environment(SessionService.self) private var session
+    @Environment(ReplyInbox.self) private var inbox
+    let repository: ProfileRepository
+    let feed: FeedViewModel
+    let voting: VotingViewModel
+    let navigation: ReadingNavigation
+
+    var body: some View {
+        Group {
+            if let username = session.username {
+                if inbox.username == username {
+                    ProfileView(username: username, repository: repository, feed: feed,
+                                voting: voting, navigation: navigation, isYou: true)
+                        .id(username)
+                } else {
+                    ProgressView()
+                }
+            } else {
+                ContentUnavailableView {
+                    Label("Sign in to Hacker News", systemImage: "person.crop.circle")
+                } description: {
+                    Text("Vote, comment and see your replies.")
+                } actions: {
+                    Button("Sign In", action: navigation.showLogin)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                }
+            }
+        }
+        .navigationTitle("You")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if session.username == nil || inbox.username != session.username {
+                SettingsToolbarItem(navigation: navigation)
+            }
+        }
+    }
+}
+
+private struct SettingsToolbarItem: ToolbarContent {
+    let navigation: ReadingNavigation
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("Settings", systemImage: "gearshape", action: navigation.showSettings)
+                .accessibilityIdentifier(AccessibilityIdentifier.Feed.settingsButton)
+        }
+    }
+}
+
 enum ProfileTab { case posts, comments, replies }
 
 struct ProfileView: View {
@@ -28,12 +79,26 @@ struct ProfileView: View {
     let repository: ProfileRepository
     let feed: FeedViewModel
     let voting: VotingViewModel
-    let navigation: NavigationStore
+    let navigation: ReadingNavigation
     @State private var model = ProfileModel()
-    @State var kind = ProfileTab.posts
+    let isYou: Bool
+    @State private var kind: ProfileTab
     @State private var canPage = false
     @State private var unreadOnly = false
     @State private var sort = SearchSort.recent
+
+    init(
+        username: String, repository: ProfileRepository, feed: FeedViewModel,
+        voting: VotingViewModel, navigation: ReadingNavigation, isYou: Bool = false
+    ) {
+        self.username = username
+        self.repository = repository
+        self.feed = feed
+        self.voting = voting
+        self.navigation = navigation
+        self.isYou = isYou
+        _kind = State(initialValue: isYou ? .replies : .posts)
+    }
 
     private var history: ProfileHistoryModel {
         if kind == .comments { return model.comments }
@@ -50,11 +115,12 @@ struct ProfileView: View {
                 .padding(.vertical, 18)
                 Section {
                     if kind == .replies && own {
-                        ReplyRows(navigation: navigation, unreadOnly: unreadOnly, canPage: canPage)
+                        ReplyRows(navigation: navigation, unreadOnly: unreadOnly,
+                                  canPage: canPage, fromList: isYou)
                     } else {
                         HistoryRows(
                             username: username, repository: repository, history: history,
-                            model: model, feed: feed, voting: voting, navigation: navigation
+                            model: model, feed: feed, voting: voting, navigation: navigation, fromList: isYou
                         )
                         .id(ObjectIdentifier(history))
                     }
@@ -86,7 +152,7 @@ struct ProfileView: View {
             }
             await summary
         }
-        .navigationTitle("Profile")
+        .navigationTitle(isYou ? "You" : "Profile")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if kind == .replies && own {
@@ -104,7 +170,9 @@ struct ProfileView: View {
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
-            if let url = URL(string: "https://news.ycombinator.com/user?id=\(username)") {
+            if isYou {
+                SettingsToolbarItem(navigation: navigation)
+            } else if let url = URL(string: "https://news.ycombinator.com/user?id=\(username)") {
                 ToolbarItem(placement: .topBarTrailing) {
                     ShareLink(item: url)
                 }
@@ -119,9 +187,9 @@ private struct HistoryTabs: View {
 
     var body: some View {
         Picker("History", selection: $selection) {
+            if own { Text("Replies").tag(ProfileTab.replies) }
             Text("Posts").tag(ProfileTab.posts)
             Text("Comments").tag(ProfileTab.comments)
-            if own { Text("Replies").tag(ProfileTab.replies) }
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("profile.history")

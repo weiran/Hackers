@@ -2,6 +2,7 @@ import Domain
 import Foundation
 @testable import Hackers
 import Shared
+import SwiftUI
 import Testing
 
 @Suite("NavigationStore Tests")
@@ -39,7 +40,7 @@ struct NavigationStoreTests {
 
     @Test("showPostLink routes external links to browser and HN item links to comments")
     func showPostLinkRoutesByURLKind() {
-        let store = NavigationStore()
+        let store = ReadingNavigation()
         let external = samplePost(id: 10, url: "https://example.com/article")
         let internalItem = samplePost(id: 11, url: "https://news.ycombinator.com/item?id=11")
 
@@ -56,11 +57,10 @@ struct NavigationStoreTests {
         let settings = StubSettings()
         var adaptiveSafari = false
         var safariPresenter = false
-        let store = NavigationStore(
+        let store = ReadingNavigation(
             settingsProvider: { settings },
             prefersAdaptiveDarkModeSafari: { adaptiveSafari },
-            usesSafariPresenter: { safariPresenter },
-            dismissInAppBrowser: {}
+            usesSafariPresenter: { safariPresenter }
         )
 
         let mailto = try #require(URL(string: "mailto:test@example.com"))
@@ -118,7 +118,7 @@ struct NavigationStoreTests {
 
     @Test("Profile navigation and scroll anchors behave across root and pushed transitions")
     func profileAndScrollAnchorTransitions() {
-        let store = NavigationStore()
+        let store = ReadingNavigation()
         store.showPost(withId: 77)
         store.setCommentScrollAnchor(900, for: 77)
         #expect(store.commentScrollAnchor(for: 77) == 900)
@@ -130,9 +130,6 @@ struct NavigationStoreTests {
         #expect(store.detailRoot == .profile("dang"))
         #expect(store.detailPath.isEmpty)
 
-        store.showInbox("weiran")
-        #expect(store.detailRoot == .profile("weiran", replies: true))
-
         store.selectPostType(.ask)
         #expect(store.selectedPostType == .ask)
         #expect(store.detailRoot == nil)
@@ -142,17 +139,89 @@ struct NavigationStoreTests {
     @Test("Showing another screen closes the article Safari has open", arguments: [
         { $0.showPost(withId: 7) },
         { $0.showProfile("pg", fromFeed: true) },
-        { $0.showInbox("weiran") },
         { $0.selectPostType(.ask) }
-    ] as [@MainActor @Sendable (NavigationStore) -> Void])
-    func navigationClosesSafari(navigate: @MainActor @Sendable (NavigationStore) -> Void) {
-        let store = NavigationStore()
+    ] as [@MainActor @Sendable (ReadingNavigation) -> Void])
+    func navigationClosesSafari(navigate: @MainActor @Sendable (ReadingNavigation) -> Void) {
+        let store = ReadingNavigation()
         store.showPost(withId: 42)
         store.safariURL = URL(string: "https://swift.org")
 
         navigate(store)
 
         #expect(store.safariURL == nil)
+    }
+
+    @Test("Each place keeps its own detail, path and reading position")
+    func separateReadingStacks() {
+        let store = NavigationStore(isPad: false)
+        #expect(store.destination == .feed)
+        store.feed.showPost(withId: 77)
+        store.feed.setCommentScrollAnchor(42, for: 77)
+        store.feed.showProfile("pg", fromFeed: false)
+        for place in [AppDestination.library, .you, .search] {
+            store.destination = place
+            #expect(store.current.detailRoot == nil)
+            #expect(store.current.preferredCompactColumn == .sidebar)
+            store.current.showPost(withId: 77)
+            #expect(store.current.detailPath.isEmpty)
+            #expect(store.current.commentScrollAnchor(for: 77) == nil)
+            store.current.setCommentScrollAnchor(91, for: 77)
+        }
+        store.destination = .feed
+        #expect(store.current.detailRoot == .comments(postID: 77))
+        #expect(store.current.detailPath == [.profile("pg")])
+        #expect(store.current.commentScrollAnchor(for: 77) == 42)
+        #expect(store.current.preferredCompactColumn == .detail)
+    }
+
+    @Test("You replaces its story, while a profile pushed from a thread keeps a Back path")
+    func replyDestinations() {
+        let store = NavigationStore(isPad: true)
+        store.destination = .you
+        let you = store.current
+        #expect(you.preferredCompactColumn == .content)
+        you.showDiscussion(postID: 1, target: 12, fromList: true)
+        you.setCommentScrollAnchor(12, for: 1)
+        you.showProfile("pg", fromFeed: false)
+        you.showDiscussion(postID: 2, target: 23, fromList: false)
+        #expect(you.detailPath == [.profile("pg"), .comments(postID: 2, target: 23)])
+        you.showDiscussion(postID: 1, target: 13, fromList: true)
+        #expect(you.detailRoot == .comments(postID: 1, target: 13))
+        #expect(you.commentScrollAnchor(for: 1) == nil)
+        #expect(you.detailPath.isEmpty)
+        #expect(you.preferredCompactColumn == .detail)
+        you.dismissDetail()
+        #expect(you.preferredCompactColumn == .content)
+    }
+
+    @Test("The system expanding the iPad window must not reopen a dismissed sidebar")
+    func sidebarStaysDismissed() {
+        let store = NavigationStore(isPad: true)
+        store.columnVisibility = .all
+        store.reconcileSidebar()
+        #expect(store.columnVisibility == .doubleColumn)
+        store.showSidebar(compact: true)
+        store.reconcileSidebar()
+        #expect(store.columnVisibility == .all)
+        #expect(store.current.preferredCompactColumn == .sidebar)
+        store.select(.search)
+        #expect(store.current.preferredCompactColumn == .content)
+        store.columnVisibility = .all
+        store.reconcileSidebar()
+        #expect(store.columnVisibility == .doubleColumn)
+    }
+
+    @Test("Picking a destination closes the iPad sidebar, even when reselecting")
+    func sidebarSelection() {
+        let store = NavigationStore(isPad: true)
+        #expect(store.columnVisibility == .doubleColumn)
+        for place in [AppDestination.feed, .library, .you, .search, .feed] {
+            store.showSidebar(compact: false)
+            store.select(place)
+            #expect(store.destination == place)
+            #expect(store.columnVisibility == .doubleColumn)
+            #expect(store.current.preferredCompactColumn == .content)
+        }
     }
 
     // Failure mode: Safari covers a folded iPhone Duo, so the presenter only hears that the
@@ -166,9 +235,14 @@ struct NavigationStoreTests {
     func deepLinksCloseSafariFirst(link: String) async throws {
         let bundleID = try #require(Bundle.main.bundleIdentifier)
         var urlsWhenDismissed: [URL?] = []
-        var store: NavigationStore!
-        store = NavigationStore(dismissInAppBrowser: { urlsWhenDismissed.append(store.safariURL) })
-        store.safariURL = URL(string: "https://swift.org")
+        weak var search: ReadingNavigation?
+        let store = NavigationStore(dismissInAppBrowser: { urlsWhenDismissed.append(search?.safariURL) })
+        store.destination = .search
+        search = store.current
+        store.showingWhatsNew = true
+        store.current.showPost(withId: 777)
+        store.columnVisibility = .all
+        store.current.safariURL = URL(string: "https://swift.org")
 
         store.handleOpenURL(try #require(URL(string: "\(bundleID)://\(link)")))
         let deadline = ContinuousClock.now + .seconds(2)
@@ -177,6 +251,33 @@ struct NavigationStoreTests {
         }
 
         #expect(urlsWhenDismissed == [nil])
+        #expect(!store.showingWhatsNew)
+        #expect(store.columnVisibility == .doubleColumn)
+        #expect(store.destination == .feed)
+        #expect(store.navigation(for: .search).detailRoot == .comments(postID: 777))
+        #expect(store.navigation(for: .search).safariURL == nil)
+        if link.hasPrefix("widget") {
+            #expect(store.feed.widgetRequest?.id == 100)
+        } else {
+            #expect(store.feed.detailRoot == .comments(postID: 100))
+        }
+    }
+
+    @Test("Leaving Feed during browser dismissal cancels the pending route")
+    func leavingFeedCancelsRoute() async throws {
+        let bundleID = try #require(Bundle.main.bundleIdentifier)
+        var dismissed = false
+        let store = NavigationStore(dismissInAppBrowser: { dismissed = true })
+        store.feed.showPost(withId: 77)
+        store.handleOpenURL(try #require(URL(string: "\(bundleID)://item?id=100")))
+        store.destination = .library
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !dismissed && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(dismissed)
+        #expect(store.destination == .library)
+        #expect(store.feed.detailRoot == .comments(postID: 77))
     }
 
     @Test("Deep links dismiss sheets, cancel superseded links, and reject invalid URLs")
@@ -204,23 +305,28 @@ struct NavigationStoreTests {
             }
         }
 
+        store.destination = .library
         // Wrong scheme and invalid IDs are ignored even after yielding to main-actor tasks.
         store.handleOpenURL(try #require(URL(string: "other.scheme://widget?id=10&source=news&open=article")))
         store.handleOpenURL(try #require(URL(string: "\(bundleID)://widget?id=0&source=news")))
         store.handleOpenURL(try #require(URL(string: "\(bundleID)://item?id=-5")))
         try? await Task.sleep(for: .milliseconds(20))
+        #expect(store.destination == .library)
         #expect(dismissCount == 0)
-        #expect(store.widgetRequest == nil)
-        #expect(store.detailRoot == nil)
+        #expect(store.feed.widgetRequest == nil)
+        #expect(store.current.detailRoot == nil)
 
-        store.showingSettings = true
-        store.showingLogin = true
+        store.current.showingSettings = true
+        store.current.showingLogin = true
 
         // First widget deep link suspends during browser dismissal.
         let firstURL = try #require(URL(string: "\(bundleID)://widget?id=100&source=news&open=article"))
         store.handleOpenURL(firstURL)
-        #expect(!store.showingSettings)
-        #expect(!store.showingLogin)
+        #expect(store.destination == .feed)
+        #expect(!store.navigation(for: .library).showingSettings)
+        #expect(!store.navigation(for: .library).showingLogin)
+        #expect(!store.current.showingSettings)
+        #expect(!store.current.showingLogin)
 
         let startDeadline = ContinuousClock.now + .seconds(2)
         while firstContinuation == nil && ContinuousClock.now < startDeadline && !Task.isCancelled {
@@ -236,7 +342,7 @@ struct NavigationStoreTests {
         // Release the cancelled first task and wait for BOTH tasks to settle.
         pending.resume()
         let settleDeadline = ContinuousClock.now + .seconds(2)
-        while (!firstTaskFinished || store.detailRoot != .comments(postID: 200))
+        while (!firstTaskFinished || store.current.detailRoot != .comments(postID: 200))
             && ContinuousClock.now < settleDeadline
             && !Task.isCancelled
         {
@@ -244,7 +350,7 @@ struct NavigationStoreTests {
         }
 
         #expect(firstTaskFinished, "Cancelled first task should have finished running")
-        #expect(store.widgetRequest == nil, "Cancelled first widget request should not overwrite second deep link")
-        #expect(store.detailRoot == .comments(postID: 200))
+        #expect(store.feed.widgetRequest == nil, "Cancelled first widget request should not overwrite second deep link")
+        #expect(store.current.detailRoot == .comments(postID: 200))
     }
 }

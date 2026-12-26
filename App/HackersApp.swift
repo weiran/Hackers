@@ -125,12 +125,12 @@ struct HackersApp: App {
         case let .story(postID, presentation):
             do {
                 let post = try fixtures.feedPost(id: postID)
-                navigationStore.showPostLinkForUITesting(post, presentation: presentation)
+                navigationStore.feed.showPostLinkForUITesting(post, presentation: presentation)
             } catch {
                 preconditionFailure("Validated UI-test story route failed to load post \(postID): \(error)")
             }
         case let .comments(postID):
-            navigationStore.showPost(withId: postID)
+            navigationStore.feed.showPost(withId: postID)
         }
         #endif
     }

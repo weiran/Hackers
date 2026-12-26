@@ -22,6 +22,15 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertLessThan(age.frame.maxY, app.staticTexts["Swift 6.2 Released"].frame.minY)
         XCTAssertFalse(feed.buttons["swiftlang"].exists)
 
+        attachScreenshot("Feed destinations")
+        selectDestination("Library")
+        assertHasVisibleIntersection(app.staticTexts["No bookmarks yet"], in: app)
+        selectDestination("You")
+        let signIn = assertHittable(app.buttons["Sign In"])
+        attachScreenshot("You signed out")
+        signIn.tap()
+        assertHittable(app.textFields[AccessibilityIdentifier.Login.username])
+        assertHittable(app.buttons[AccessibilityIdentifier.Login.close]).tap()
         let settingsButton = assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton])
         settingsButton.tap()
 
@@ -42,6 +51,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons["Continue"]).tap()
         assertHittable(app.buttons["Close"]).tap()
         assertHittable(settingsButton)
+        selectDestination("Feed")
         assertHasVisibleIntersection(age, in: feed)
         XCTAssertLessThan(age.frame.maxY, app.staticTexts["Swift 6.2 Released"].frame.minY)
         XCTAssertFalse(feed.buttons["swiftlang"].exists)
@@ -49,10 +59,14 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let shortCount = assertHittable(feed.buttons["202 comments"]).frame
         let longCount = assertHittable(feed.buttons["1,075 comments"]).frame
         XCTAssertGreaterThan(longCount.width, shortCount.width + 1)
+
+        feed.swipeUp()
+        attachScreenshot("Feed after scrolling")
     }
 
     func testWidgetRoutingAndInAppBrowserDismissal() throws {
         launchApp(linkBrowserMode: .customBrowser)
+        selectDestination("Library")
         let route = "com.weiranzhang.Hackers://widget?id=\(screenshotPostID)"
         XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: route + "&source=news&open=discussion")))
         assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)])
@@ -72,6 +86,18 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             in: commentsList
         )
         XCTAssertFalse(browserView.exists)
+
+        edgeSwipeBack()
+        assertHittable(feedMenu("Top"))
+        selectDestination("You")
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close])
+        let item = "com.weiranzhang.Hackers://item?id=\(longCommentsPostID)"
+        XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: item)))
+        assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)])
+        edgeSwipeBack()
+        assertHittable(feedMenu("Top"))
+        attachScreenshot("Feed after item and widget links")
 
         // Verify widget deep links dismiss and replace an open In-App Browser (SFSafariViewController).
         let firstSent = DispatchSemaphore(value: 0)
@@ -146,6 +172,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     func testSafariReaderSettingAndPresentation() throws {
         try launchSafariArticle(reader: false)
 
+        selectDestination("You")
         let (settings, picker) = openBrowserSettings()
         let reader = app.switches[AccessibilityIdentifier.Settings.safariReaderMode]
         scroll(settings, untilVisible: reader)
@@ -164,6 +191,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertEqual(assertHittable(reader).value as? String, "1")
         assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
 
+        selectDestination("Feed")
         let row = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)])
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
         try dismissSafariArticle(reader: true)
@@ -185,7 +213,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'"))
             assertHittable(back.firstMatch).tap()
         }
-        assertHittable(app.navigationBars.buttons["Top"]).tap()
+        assertHittable(feedMenu("Top")).tap()
         assertHittable(app.buttons["Ask"]).tap()
         let askRow = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.askPostID)])
         askRow.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
@@ -231,17 +259,26 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     func testSearchByKeywordAndAuthor() throws {
         launchApp()
         assertFullyContained(app.collectionViews[AccessibilityIdentifier.Feed.list], in: app, timeout: 8)
-        assertHittable(app.buttons["Search"]).tap()
+        selectDestination("Search")
+        assertHittable(app.searchFields.firstMatch)
+        attachScreenshot("Search field on entry")
 
         let author = app.buttons[AccessibilityIdentifier.Feed.searchAuthor]
         let clear = app.buttons[AccessibilityIdentifier.Feed.clearSearchAuthor]
         let alert = app.alerts["Filter by Author"]
         let field = alert.textFields["Username"]
+        func applyAuthor() {
+            // Typing can briefly move the alert as the software keyboard returns.
+            let apply = alert.buttons["Apply"]
+            XCTAssertTrue(apply.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            XCTAssertNotNil(waitForStableFrame(of: apply, timeout: 5) { _ in true })
+            assertHittable(apply).tap()
+        }
         assertHittable(author).tap()
         assertHittable(field)
         XCTAssertFalse(alert.buttons["Apply"].isEnabled)
         field.typeText("swiftlang")
-        assertHittable(alert.buttons["Apply"]).tap()
+        applyAuthor()
 
         let results = app.collectionViews[AccessibilityIdentifier.Feed.searchResults]
         let migration = results.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)]
@@ -255,9 +292,6 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons["Past Week"]).tap()
         assertHittable(clear)
 
-        if !app.searchFields.firstMatch.isHittable {
-            assertHittable(app.buttons["Search"]).tap()
-        }
         let search = assertHittable(app.searchFields.firstMatch)
         search.tap()
         search.typeText("Migration")
@@ -278,20 +312,62 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         assertHittable(author).tap()
         assertHittable(field).typeText("SwiftLang")
-        assertHittable(alert.buttons["Apply"]).tap()
+        applyAuthor()
         assertHasVisibleIntersection(app.staticTexts["Usernames are case sensitive."], in: app)
 
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            assertHittable(clear).tap()
-            assertHasVisibleIntersection(migration, in: results)
-            return
-        }
-        let dismiss = app.buttons.matching(NSPredicate(format: "label ==[c] 'close' OR label == 'Cancel'"))
-        assertHittable(dismiss.firstMatch).tap()
-        assertHittable(app.navigationBars.buttons["Top"])
-        assertHittable(app.buttons["Search"]).tap()
+        assertHittable(clear).tap()
+        assertHasVisibleIntersection(migration, in: results)
+        attachScreenshot("Search with results")
+        selectDestination("Feed")
+        assertHittable(feedMenu("Top"))
+        selectDestination("Search")
         assertHittable(author)
         assertAbsent(clear)
+        assertHittable(migration)
+        XCTAssertEqual(search.value as? String, "Migration")
+    }
+
+    func testSignedInYouAndReplies() throws {
+        launchApp(configuration: .init(authenticated: true))
+        selectDestination("You")
+        let tabs = app.segmentedControls["profile.history"]
+        XCTAssertTrue(assertHittable(tabs.buttons["Replies"]).isSelected)
+        assertHittable(app.buttons["reply.101"])
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
+        assertHittable(tabs.buttons["Posts"]).tap()
+        assertHittable(app.buttons["profile.item.\(screenshotPostID)"])
+        assertHittable(tabs.buttons["Comments"]).tap()
+        let target = UITestFixtureReference.laterScreenshotCommentID
+        assertHittable(app.buttons["profile.item.\(target)"])
+        assertHittable(tabs.buttons["Replies"]).tap()
+        let reply = assertHittable(app.buttons["reply.\(target)"])
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let badge = pad ? app.buttons["Show Sidebar"] : app.tabBars.buttons["You"]
+        XCTAssertEqual(reply.value as? String, "Unread")
+        XCTAssertTrue((badge.value as? String)?.contains("2") == true)
+        attachScreenshot("You with two unread replies")
+        reply.tap()
+        let highlighted = assertHasVisibleIntersection(
+            app.buttons[AccessibilityIdentifier.Comments.comment(target)], in: commentsList
+        )
+        XCTAssertTrue(highlighted.isSelected)
+        attachScreenshot("Reply in context")
+        if !pad {
+            assertNotVisible(badge, in: app)
+            edgeSwipeBack()
+        }
+        assertHittable(badge)
+        XCTAssertTrue((badge.value as? String)?.contains("1") == true)
+        assertHittable(app.buttons["Reply options"]).tap()
+        assertHittable(app.buttons["Mark All as Read"]).tap()
+        XCTAssertFalse((badge.value as? String)?.contains("1") == true)
+        selectDestination("Library")
+        assertHasVisibleIntersection(app.staticTexts["No bookmarks yet"], in: app)
+        selectDestination("Search")
+        assertHittable(app.searchFields.firstMatch)
+        selectDestination("Feed")
+        assertHittable(feedMenu("Top"))
     }
 
     func testFeedsAndTapToOpen() throws {
@@ -300,16 +376,24 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertFullyContained(feed, in: app, timeout: 8)
 
         // Category menu: Pool cursor pagination + Ask HN.
-        assertHittable(app.navigationBars.buttons["Top"]).tap()
+        assertHittable(feedMenu("Top")).tap()
         let pool = assertHittable(app.buttons["Pool"])
         XCTAssertLessThan(app.buttons["Active"].frame.midY, pool.frame.midY)
-        XCTAssertLessThan(pool.frame.midY, app.buttons["Bookmarks"].frame.midY)
+        XCTAssertLessThan(pool.frame.midY, app.buttons["Ask"].frame.midY)
+        XCTAssertFalse(app.buttons["Bookmarks"].exists)
+        attachScreenshot("Feed menu with Pool")
+        let top = app.buttons["Top"]
+        XCTAssertTrue(top.isSelected || top.value as? String == "1", "Only the current feed should be checked")
+        XCTAssertFalse(pool.isSelected || pool.value as? String == "1")
         pool.tap()
-        assertHittable(app.navigationBars.buttons["Pool"])
+        assertHittable(feedMenu("Pool"))
         assertHasVisibleIntersection(feed.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)], in: feed)
         XCTAssertEqual(feed.buttons.matching(identifier: AccessibilityIdentifier.Feed.post(screenshotPostID)).count, 1)
 
-        app.navigationBars.buttons["Pool"].tap()
+        selectDestination("Library")
+        assertHasVisibleIntersection(app.staticTexts["No bookmarks yet"], in: app)
+        selectDestination("Feed")
+        assertHittable(feedMenu("Pool")).tap()
         assertHittable(app.buttons["Top"]).tap()
 
         // Tap-to-Open Article vs comment count in standard & compact layouts + Ask HN text post.
@@ -340,23 +424,27 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             checkDiscussion()
         }
 
+        selectDestination("You")
         assertHittable(settings, timeout: 8).tap()
         assertHittable(close)
         scroll(form, untilVisible: preference, horizontalOffset: 0.08)
         assertHittable(preference).tap()
         assertHittable(app.buttons["Article"]).tap()
         assertHittable(close).tap()
+        selectDestination("Feed")
         checkArticleAndCount()
 
+        selectDestination("You")
         assertHittable(settings).tap()
         assertHittable(close)
         scroll(form, untilVisible: compact, horizontalOffset: 0.08)
         assertHittable(compact).coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         XCTAssertEqual(compact.value as? String, "1")
         assertHittable(close).tap()
+        selectDestination("Feed")
         checkArticleAndCount()
 
-        assertHittable(app.navigationBars.buttons["Top"]).tap()
+        assertHittable(feedMenu("Top")).tap()
         assertHittable(app.buttons["Ask"]).tap()
         let askRow = feed.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.askPostID)]
         assertHittable(askRow).tap()
@@ -369,14 +457,14 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         // while a bookmarked text post's thumbnail still opens its discussion.
         assertHittable(askRow).press(forDuration: 0.8)
         assertHittable(app.buttons["Save Bookmark"].firstMatch).tap()
-        assertHittable(app.navigationBars.buttons["Ask"]).tap()
+        assertHittable(feedMenu("Ask")).tap()
         assertHittable(app.buttons["Top"]).tap()
         let story = feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
         assertHittable(story).press(forDuration: 0.8)
         assertHittable(app.buttons["Save Bookmark"].firstMatch).tap()
-        assertHittable(app.navigationBars.buttons["Top"]).tap()
-        assertHittable(app.buttons["Bookmarks"]).tap()
-        assertHittable(app.navigationBars.buttons["Bookmarks"])
+        selectDestination("Library")
+        assertHasVisibleIntersection(app.navigationBars["Library"], in: app)
+        attachScreenshot("Library with saved stories")
         assertHittable(story)
         assertHittable(askRow)
         assertHittable(app.staticTexts["Swift 6.2 Released"]).tap()
@@ -388,7 +476,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
         if !sidebar { edgeSwipeBack() }
 
-        assertHittable(app.buttons["Search"]).tap()
+        selectDestination("Search")
         let field = assertHittable(app.searchFields.firstMatch)
         field.tap()
         field.typeText("Migration")
