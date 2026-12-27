@@ -23,6 +23,7 @@ struct FeedViewModelTests {
         let viewModel = FeedViewModel(
             postUseCase: postUseCase,
             voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
             bookmarksController: bookmarksController,
             searchUseCase: searchUseCase
         )
@@ -46,6 +47,7 @@ struct FeedViewModelTests {
         let viewModel = FeedViewModel(
             postUseCase: postUseCase,
             voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
             bookmarksController: bookmarksController,
             searchUseCase: searchUseCase
         )
@@ -67,6 +69,7 @@ struct FeedViewModelTests {
         posts.enqueue(.success([SampleData.post(id: 21), SampleData.post(id: 21)]))
         let model = FeedViewModel(
             postUseCase: posts, voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
             bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase())
         )
         await model.changePostType(.pool)
@@ -93,6 +96,7 @@ struct FeedViewModelTests {
         let viewModel = FeedViewModel(
             postUseCase: postUseCase,
             voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
             bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase())
         )
 
@@ -117,6 +121,7 @@ struct FeedViewModelTests {
         let viewModel = FeedViewModel(
             postUseCase: postUseCase,
             voteUseCase: voteUseCase,
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
             bookmarksController: bookmarksController
         )
         await viewModel.loadFeed()
@@ -217,6 +222,7 @@ struct FeedViewModelTests {
         let viewModel = FeedViewModel(
             postUseCase: postUseCase,
             voteUseCase: voteUseCase,
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
             bookmarksController: bookmarksController,
             searchUseCase: searchUseCase
         )
@@ -241,6 +247,7 @@ struct FeedViewModelTests {
         let viewModel = FeedViewModel(
             postUseCase: postUseCase,
             voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
             bookmarksController: bookmarksController,
             searchUseCase: searchUseCase
         )
@@ -269,6 +276,7 @@ struct FeedViewModelTests {
         let viewModel = FeedViewModel(
             postUseCase: postUseCase,
             voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
             bookmarksController: bookmarksController,
             searchUseCase: searchUseCase
         )
@@ -291,6 +299,7 @@ struct FeedViewModelTests {
         let viewModel = FeedViewModel(
             postUseCase: postUseCase,
             voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
             bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
             readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
             searchUseCase: StubSearchUseCase()
@@ -311,6 +320,7 @@ struct FeedViewModelTests {
         let viewModel = FeedViewModel(
             postUseCase: postUseCase,
             voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
             bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
             readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
             searchUseCase: StubSearchUseCase()
@@ -764,7 +774,12 @@ extension FeedViewModelTests {
         let useCase = StubBookmarksUseCase()
         let posts = StubPostUseCase()
         posts.enqueue(.success([SampleData.post(id: 1)]))
-        let viewModel = FeedViewModel(postUseCase: posts, voteUseCase: StubVoteUseCase(), bookmarksController: BookmarksController(bookmarksUseCase: useCase))
+        let viewModel = FeedViewModel(
+            postUseCase: posts,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: useCase)
+        )
         await viewModel.loadFeed()
         viewModel.searchResults = [SampleData.post(id: 1)]
         _ = try await useCase.toggleBookmark(post: SampleData.post(id: 1))
