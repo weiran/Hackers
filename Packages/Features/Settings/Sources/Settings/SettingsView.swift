@@ -158,7 +158,9 @@ public struct SettingsView: View {
                 Section(header: Text("Browser")) {
                     Picker(selection: $viewModel.linkBrowserMode) {
                         Text("In-App Browser").tag(LinkBrowserMode.inAppBrowser)
-                        Text("Embedded Browser").tag(LinkBrowserMode.customBrowser)
+                        if DeviceLayout.supportsEmbeddedBrowser {
+                            Text("Embedded Browser").tag(LinkBrowserMode.customBrowser)
+                        }
                         Text("System Browser").tag(LinkBrowserMode.systemBrowser)
                     } label: {
                         Label("Open Links Using", systemImage: "safari")

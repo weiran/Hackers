@@ -144,7 +144,7 @@ class NavigationStore: NavigationStoreProtocol, ProfileNavigation {
             destination = .comments(postID: itemID)
         } else {
             let settings = settingsProvider()
-            let mode = settings.linkBrowserMode
+            let mode = settings.effectiveLinkBrowserMode
             guard mode != .systemBrowser else { return false }
             if LinkOpener.supportsSafariReader(in: mode) {
                 if settings.safariReaderMode { return false }

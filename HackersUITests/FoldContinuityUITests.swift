@@ -242,7 +242,8 @@ final class FoldContinuityUITests: HackersUITestCase {
     }
 
     func testWideInAppArticleKeepsFeedVisible() throws {
-        launchApp(linkBrowserMode: .inAppBrowser)
+        // Exercise an old iPad preference before the user visits Settings.
+        launchApp(linkBrowserMode: UIDevice.current.userInterfaceIdiom == .pad ? .customBrowser : .inAppBrowser)
         let row = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8)
         guard row.frame.width < app.frame.width * 0.75 else {
             throw XCTSkip("Requires a visible sidebar and detail column")
@@ -252,6 +253,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         let article = app.webViews[AccessibilityIdentifier.Browser.fixtureArticle]
         assertHittable(row)
         XCTAssertLessThanOrEqual(row.frame.maxX, article.frame.minX + 1)
+        XCTAssertFalse(app.buttons["Show Comments"].exists)
         attachScreenshot("In-App Browser beside the feed")
     }
 

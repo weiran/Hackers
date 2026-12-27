@@ -66,7 +66,7 @@ public final class SettingsViewModel: @unchecked Sendable {
 
     private func loadSettings() {
         safariReaderMode = settingsUseCase.safariReaderMode
-        linkBrowserMode = settingsUseCase.linkBrowserMode
+        linkBrowserMode = settingsUseCase.effectiveLinkBrowserMode
         showThumbnails = settingsUseCase.showThumbnails
         tapToOpen = settingsUseCase.tapToOpen
         rememberFeedCategory = settingsUseCase.rememberFeedCategory

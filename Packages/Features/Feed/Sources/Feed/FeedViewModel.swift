@@ -281,7 +281,7 @@ extension FeedViewModel {
             navigation.showPost(post)
             return
         }
-        if settingsUseCase.linkBrowserMode == .customBrowser,
+        if settingsUseCase.effectiveLinkBrowserMode == .customBrowser,
            presentation == .collapsedBrowser || !isSidebar {
             navigation.showPostLink(post, presentation: presentation)
             return

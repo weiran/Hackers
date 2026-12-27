@@ -144,14 +144,19 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     }
 
     func testSafariReaderSettingAndPresentation() throws {
-        try launchSafariArticle(reader: false)
+        // An iPad upgraded with Embedded selected must have a valid selection and Reader controls.
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        try launchServedArticle(configuration: .init(browserMode: isPad ? .customBrowser : .inAppBrowser))
 
         let (settings, picker) = openBrowserSettings()
+        if isPad {
+            XCTAssertTrue(picker.label.contains("In-App Browser") || picker.value as? String == "In-App Browser")
+        }
         let reader = app.switches[AccessibilityIdentifier.Settings.safariReaderMode]
         scroll(settings, untilVisible: reader)
         try enableReader(reader)
 
-        for mode in ["Embedded Browser", "System Browser"] {
+        for mode in isPad ? ["System Browser"] : ["Embedded Browser", "System Browser"] {
             try selectBrowserMode(mode, using: picker)
             let nextRow = app.switches[AccessibilityIdentifier.Settings.dimReadPosts]
             scroll(settings, untilVisible: nextRow)
@@ -221,7 +226,11 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let viewport = app.frame
         _ = try XCTUnwrap(waitForStableFrame(of: picker, timeout: 10) { viewport.contains($0) })
         picker.press(forDuration: 0.2)
-        assertHittable(app.buttons[mode]).tap()
+        let option = assertHittable(app.buttons[mode])
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertFalse(app.buttons["Embedded Browser"].exists)
+        }
+        option.tap()
         let selection = NSPredicate(format: "value == %@ OR label CONTAINS %@", mode, mode)
         let selected = app.buttons.matching(identifier: AccessibilityIdentifier.Settings.linkBrowserMode)
             .matching(selection).firstMatch

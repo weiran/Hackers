@@ -10,6 +10,7 @@ import Foundation
 @testable import Feed
 import Shared
 import Testing
+import UIKit
 
 @Suite("FeedViewModel", .serialized)
 struct FeedViewModelTests {
@@ -828,10 +829,18 @@ extension FeedViewModelTests {
         #expect(navigation.shownPosts.map(\.id) == [11])
         #expect(navigation.shownLinks.isEmpty)
 
+        navigation.primaryContextHandlesURLs = true
         viewModel.openPost(externalPost, presentation: .collapsedBrowser, in: navigation, isSidebar: false)
-        #expect(navigation.shownLinks.count == 1)
-        #expect(navigation.shownLinks.first?.post.id == 10)
-        #expect(navigation.shownLinks.first?.presentation == .collapsedBrowser)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // A narrow iPad window must still use the In-App route.
+            #expect(navigation.shownLinks.isEmpty)
+            #expect(navigation.openedPrimaryURLs == [externalPost.url])
+        } else {
+            #expect(navigation.shownLinks.count == 1)
+            #expect(navigation.shownLinks.first?.post.id == 10)
+            #expect(navigation.shownLinks.first?.presentation == .collapsedBrowser)
+            #expect(navigation.openedPrimaryURLs.isEmpty)
+        }
 
         // In sidebar mode with custom browser, expandedComments opens comments directly.
         viewModel.openPost(externalPost, presentation: .expandedComments, in: navigation, isSidebar: true)
@@ -839,7 +848,7 @@ extension FeedViewModelTests {
 
         // In-App Browser routes external article links through primary context when accepted.
         settings.linkBrowserMode = .inAppBrowser
-        navigation.primaryContextHandlesURLs = true
+        navigation.openedPrimaryURLs.removeAll()
         viewModel.openPost(externalPost, presentation: .collapsedBrowser, in: navigation, isSidebar: true)
         #expect(navigation.openedPrimaryURLs == [externalPost.url])
 

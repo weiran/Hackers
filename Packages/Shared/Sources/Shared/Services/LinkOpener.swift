@@ -54,7 +54,8 @@ public enum LinkOpener {
     public static func openURL(_ url: URL, with _: Post? = nil) {
         // Determine user preference for opening links via injected settings use case
         let settings = settingsProvider()
-        let preferSystemBrowser = settings.linkBrowserMode == .systemBrowser || DeviceLayout.isRunningOnMac
+        let mode = settings.effectiveLinkBrowserMode
+        let preferSystemBrowser = mode == .systemBrowser || DeviceLayout.isRunningOnMac
 
         // For http/https, either open in-app (SFSafariViewController) or system browser based on preference
         if isWebURL(url) {
@@ -62,8 +63,7 @@ public enum LinkOpener {
                 systemOpener(url)
             } else if let presenter = presenterProvider() {
                 let config = SFSafariViewController.Configuration()
-                config.entersReaderIfAvailable =
-                    supportsSafariReader(in: settings.linkBrowserMode) && settings.safariReaderMode
+                config.entersReaderIfAvailable = supportsSafariReader(in: mode) && settings.safariReaderMode
 
                 let safariVC = safariControllerFactory(url, config)
                 activeSafariController = safariVC

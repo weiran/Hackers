@@ -9,6 +9,7 @@
 import Foundation
 @testable import Settings
 import Testing
+import UIKit
 
 @MainActor
 @Suite("SettingsViewModel Tests")
@@ -64,6 +65,17 @@ struct SettingsViewModelTests {
         #expect(viewModel.dimReadPosts == false)
         #expect(viewModel.swipeCollapseThreads == false)
         #expect(viewModel.showNextCommentButton == false)
+    }
+
+    @Test("An Embedded preference resolves to In-App only on iPad and leaves saved settings intact")
+    func embeddedBrowserPreference() {
+        mockSettingsUseCase.linkBrowserMode = .customBrowser
+        mockSettingsUseCase.safariReaderMode = true
+        let viewModel = settingsViewModel
+
+        #expect(viewModel.linkBrowserMode == (UIDevice.current.userInterfaceIdiom == .pad ? .inAppBrowser : .customBrowser))
+        #expect(mockSettingsUseCase.linkBrowserMode == .customBrowser)
+        #expect(viewModel.safariReaderMode)
     }
 
     @Test("Setting changes persist to use case")

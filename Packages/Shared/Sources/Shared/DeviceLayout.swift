@@ -7,10 +7,16 @@
 //
 
 import Darwin
+import Domain
 import UIKit
 
 @MainActor
 public enum DeviceLayout {
+    /// Resizing an iPad window or unfolding an iPhone Duo must not change browser choices.
+    public static var supportsEmbeddedBrowser: Bool {
+        UIDevice.current.userInterfaceIdiom != .pad || isRunningOnMac
+    }
+
     /// True when the window currently has a regular horizontal size class, so the root
     /// split view shows feed and detail side by side (iPad, iPhone Duo inner display, Mac).
     ///
@@ -45,5 +51,14 @@ public enum DeviceLayout {
         #else
         return ProcessInfo.processInfo.isiOSAppOnMac
         #endif
+    }
+}
+
+public extension SettingsUseCase {
+    /// Older installs and new defaults can both select Embedded. Keep the saved preference intact.
+    @MainActor
+    var effectiveLinkBrowserMode: LinkBrowserMode {
+        let mode = linkBrowserMode
+        return mode == .customBrowser && !DeviceLayout.supportsEmbeddedBrowser ? .inAppBrowser : mode
     }
 }
