@@ -287,7 +287,12 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         assertHittable(author).tap()
         assertHittable(field).typeText("SwiftLang")
-        assertHittable(alert.buttons["Apply"]).tap()
+        // XCTest can treat the second alert as an interruption and tap Cancel during a button tap.
+        let apply = assertHittable(alert.buttons["Apply"]).frame
+        alert.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: apply.midX - alert.frame.minX, dy: apply.midY - alert.frame.minY))
+            .tap()
+        assertAbsent(alert)
         assertHasVisibleIntersection(app.staticTexts["Usernames are case sensitive."], in: app)
 
         if UIDevice.current.userInterfaceIdiom == .pad {
