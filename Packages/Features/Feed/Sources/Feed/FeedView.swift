@@ -28,6 +28,14 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
             if viewModel.isLoading, viewModel.posts.isEmpty,
                !viewModel.isAllCaughtUp, !viewModel.isAllFilteredOut {
                 AppLoadingStateView(message: "Loading...")
+            } else if viewModel.posts.isEmpty, viewModel.error != nil || viewModel.paginationError != nil {
+                ContentUnavailableView {
+                    Label("Couldn’t Load Stories", systemImage: "exclamationmark.triangle")
+                } actions: {
+                    Button("Retry") {
+                        Task { await viewModel.refreshFeed() }
+                    }
+                }
             } else if viewModel.isAllCaughtUp {
                 allCaughtUpView
             } else if viewModel.isAllFilteredOut {

@@ -11,14 +11,16 @@ import SwiftUI
 public enum VotingContextMenuItems {
     // MARK: - Post Voting Menu Items
 
+    @MainActor
     @ViewBuilder
     public static func postVotingMenuItems(
         for post: Post,
-        onVote: @escaping @Sendable () -> Void,
-        onUnvote: @escaping @Sendable () -> Void = {},
+        resolvesVoteOnTap: Bool = false,
+        onVote: @escaping @MainActor () -> Void,
+        onUnvote: @escaping @MainActor () -> Void = {},
     ) -> some View {
         // Show upvote if available and not already upvoted
-        if post.voteLinks?.upvote != nil, !post.upvoted {
+        if post.voteLinks?.upvote != nil || resolvesVoteOnTap, !post.upvoted {
             Button {
                 onVote()
             } label: {
@@ -26,7 +28,7 @@ public enum VotingContextMenuItems {
             }
         }
         // Show unvote if available and already upvoted
-        if post.voteLinks?.unvote != nil, post.upvoted {
+        if post.voteLinks?.unvote != nil || resolvesVoteOnTap, post.upvoted {
             Button {
                 onUnvote()
             } label: {

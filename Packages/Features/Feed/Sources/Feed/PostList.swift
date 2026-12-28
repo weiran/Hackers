@@ -5,7 +5,7 @@ import Shared
 import SwiftUI
 import UIKit
 
-/// All three lists share row actions and appearance. Keep each list's identity
+/// All lists share row actions and appearance. Keep each list's identity
 /// stable when the phone folds and its primary column changes width.
 struct PostList<Store: NavigationStoreProtocol>: View {
     @Environment(SessionService.self) private var session
@@ -218,31 +218,12 @@ private extension PostList {
 
     @ViewBuilder
     private func contextMenuContent(for post: Domain.Post) -> some View {
-        if post.voteLinks == nil, resolvesVoteOnTap(for: post) {
-            if post.upvoted {
-                Button {
-                    Task { _ = await unvote(post) }
-                } label: {
-                    Label("Unvote", systemImage: "arrow.uturn.down")
-                }
-            } else {
-                Button {
-                    Task { _ = await upvote(post) }
-                } label: {
-                    Label("Upvote", systemImage: "arrow.up")
-                }
-            }
-        } else {
-            VotingContextMenuItems.postVotingMenuItems(
-                for: post,
-                onVote: {
-                    Task { _ = await upvote(post) }
-                },
-                onUnvote: {
-                    Task { _ = await unvote(post) }
-                }
-            )
-        }
+        VotingContextMenuItems.postVotingMenuItems(
+            for: post,
+            resolvesVoteOnTap: resolvesVoteOnTap(for: post),
+            onVote: { Task { _ = await upvote(post) } },
+            onUnvote: { Task { _ = await unvote(post) } }
+        )
 
         Divider()
 
@@ -268,6 +249,11 @@ private extension PostList {
         }
         ProfileButton(post.by, fromFeed: true)
 
+        hideDomainAction(for: post)
+    }
+
+    @ViewBuilder
+    private func hideDomainAction(for post: Domain.Post) -> some View {
         if !isSearch,
            viewModel.postType != .bookmarks,
            let domain = StoryFilters.storyDomain(for: post.url) {
