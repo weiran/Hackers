@@ -21,6 +21,26 @@ public struct WhatsNewData: Sendable {
             title: "What's New in Hackers 6.0",
             items: [
                 WhatsNewItem(
+                    title: "Find your way around",
+                    subtitle: "Switch between Feed, Library, You and Search. You’ll find Settings and replies in You.",
+                    systemImage: "square.grid.2x2"
+                ),
+                WhatsNewItem(
+                    title: "Browsing history",
+                    subtitle: "Open Library to revisit stories you’ve read or saved.",
+                    systemImage: "clock"
+                ),
+                WhatsNewItem(
+                    title: "Feed filters",
+                    subtitle: "Hide read posts, filter out phrases or block domains in Settings.",
+                    systemImage: "line.3.horizontal.decrease.circle"
+                ),
+                WhatsNewItem(
+                    title: "Best over time",
+                    subtitle: "Tap the calendar in Best to see top stories from the past day, week, month or year.",
+                    systemImage: "calendar"
+                ),
+                WhatsNewItem(
                     title: "Reader mode",
                     subtitle: "In Embedded Browser, tap Reader to hide menus and sidebars. Tap again to go back.",
                     systemImage: "doc.plaintext"
