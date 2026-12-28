@@ -82,6 +82,8 @@ and split-view navigation. Text-only posts open their discussion.
 
 Feed opens on the last category used unless the reader disabled Remember Feed Category. Its title menu groups Top, New, Best, Active and Pool above Ask, Show and Jobs. `FeedViewModel` loads `PostType` feeds, deduplicates posts by ID, annotates fetched posts with bookmark/read state, and handles pagination. Top, Ask, Show, Best and Active use page numbers. New, Jobs and [Pool](images/pool-feed.png) use the Hacker News `next` cursor. Library displays Bookmarks from the local and iCloud data in `BookmarksController`. Its own `FeedViewModel` keeps the saved category and Feed pagination intact.
 
+When Best is selected, a range menu offers Default, Day, Week, Month and Year. Default keeps the existing Best list. Day and Week load Hacker News `/best?h=24` and `/best?h=168` with page numbers. Month and Year use popular Algolia search with empty keywords and the past-month/past-year cutoffs; their vote links resolve from the Hacker News item only when voting. Changing range clears the list, resets pagination and discards stale page responses, and switching to another feed returns Best to Default. Range fetching stays separate from common page annotation, deduplication and pagination so feed filters and read-post paging apply consistently.
+
 Search uses `SearchUseCase` and keeps its own pagination state. Readers can sort by popularity or date, select a date range and [filter by author](images/author-search.png) with or without keywords. Usernames are case sensitive. Search results show the same bookmark and read state as the feed.
 
 You opens on Replies for signed-in readers, with Posts and Comments alongside. Signed-out readers can sign in here. Settings is available from You in both states. Login and Settings use sheets. To open another profile, tap a comment username or choose View Profile in a post or comment context menu. Feed rows and discussion headers omit post bylines. `App/ProfileView.swift` uses `Data.ProfileRepository` for the public Hacker News bio, karma and join date. The profile keeps independent paginated Algolia results for newest posts, popular posts and recent comments. Pulling to refresh reloads the profile and active history. Results are limited to indexed items.
@@ -194,6 +196,7 @@ Common integration areas:
 Endpoint patterns:
 
 * Feed pages use `https://news.ycombinator.com/<postType>?p=<page>` for most categories.
+* Best ranges use `https://news.ycombinator.com/best?h=24` for Day and `?h=168` for Week, adding `&p=<page>` after the first page.
 * Newest, Jobs and Pool use `https://news.ycombinator.com/<postType>?next=<lastPostId>`.
 * Active uses `https://news.ycombinator.com/active?p=<page>`.
 * Story/comment pages use `https://news.ycombinator.com/item?id=<id>`.

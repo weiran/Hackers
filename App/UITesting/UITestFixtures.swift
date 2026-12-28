@@ -42,10 +42,15 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
 
     private let posts: [Post]
     private let searchPosts: [Post]
+    private let bestRangePages: [BestRange: [[Post]]]
     private let commentsByPostID: [Int: [Comment]]
 
+    private var bestRangePosts: [Post] {
+        bestRangePages.values.flatMap { $0.flatMap { $0 } }
+    }
+
     private var availablePosts: [Post] {
-        searchPosts + [askPost, showPost, jobPost]
+        searchPosts + bestRangePosts + [askPost, showPost, jobPost]
     }
 
     private let failFirstCommentLoad: Bool
@@ -62,6 +67,7 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
         self.commentSubmission = commentSubmission
         delayedReplyID = ProcessInfo.processInfo.environment["UITEST_DELAYED_REPLY"].flatMap(Int.init)
         commentsByPostID = Self.makeCommentsByPostID()
+        bestRangePages = Self.makeBestRangePages()
         let functionalPosts = Self.makeActivePosts()
         switch profile {
         case .functional:
@@ -111,6 +117,50 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
 
     private static func makeActivePosts() -> [Post] {
         activePostFixtures.map(makePost)
+    }
+
+    private static func makeBestRangePages() -> [BestRange: [[Post]]] {
+        [
+            .day: makeBestRangePages(baseID: 48_510_000, label: "Day"),
+            .week: makeBestRangePages(baseID: 48_520_000, label: "Week"),
+            .month: makeBestRangePages(
+                baseID: 48_530_000,
+                label: "Month",
+                firstPageFirstScore: UITestFixtureReference.bestMonthUpvoteScore
+            ),
+            .year: makeBestRangePages(baseID: 48_540_000, label: "Year")
+        ]
+    }
+
+    private static func makeBestRangePages(
+        baseID: Int,
+        label: String,
+        firstPageFirstScore: Int? = nil
+    ) -> [[Post]] {
+        func makePage(page: Int, startOrdinal: Int, count: Int) -> [Post] {
+            (0 ..< count).map { index in
+                let ordinal = startOrdinal + index
+                let score: Int
+                if page == 1, index == 0, let firstPageFirstScore {
+                    score = firstPageFirstScore
+                } else {
+                    score = 1_000 - ordinal
+                }
+                return makePost(PostFixture(
+                    id: baseID + page * 100 + index + 1,
+                    url: "https://example.com/best-\(label.lowercased())-\(page)-\(ordinal)",
+                    title: "\(label) Best Fixture \(ordinal)",
+                    age: "\(ordinal) hours ago",
+                    commentsCount: 100 - ordinal,
+                    by: "fixture_\(label.lowercased())",
+                    score: score
+                ))
+            }
+        }
+        return [
+            makePage(page: 1, startOrdinal: 1, count: 10),
+            makePage(page: 2, startOrdinal: 11, count: 2)
+        ]
     }
 
     private static func makeMarketingPosts(from posts: [Post]) -> [Post] {
@@ -192,6 +242,14 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
         case .bookmarks:
             return []
         }
+    }
+
+    func getBestPosts(range: BestRange, page: Int) async throws -> [Post] {
+        if range == .default {
+            return try await getPosts(type: .best, page: page, nextId: nil)
+        }
+        guard let pages = bestRangePages[range], page >= 1, page <= pages.count else { return [] }
+        return pages[page - 1]
     }
 
     func feedPost(id: Int) throws -> Post {
@@ -312,12 +370,29 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
         query: String,
         author: String?,
         sort _: SearchSort,
-        dateRange _: SearchDateRange,
+        dateRange: SearchDateRange,
         page: Int,
         hitsPerPage: Int
     ) async throws -> SearchResultsPage {
         let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !normalizedQuery.isEmpty || author != nil else {
+        if normalizedQuery.isEmpty, author == nil {
+            let range: BestRange?
+            switch dateRange {
+            case .pastMonth: range = .month
+            case .pastYear: range = .year
+            default: range = nil
+            }
+            if let range, let pages = bestRangePages[range] {
+                let pagePosts = page >= 0 && page < pages.count ? pages[page] : []
+                let totalResults = pages.reduce(0) { $0 + $1.count }
+                return SearchResultsPage(
+                    posts: pagePosts.map { searchResultCopy(of: $0) },
+                    page: page,
+                    totalPages: pages.count,
+                    totalResults: totalResults,
+                    hasMore: page + 1 < pages.count
+                )
+            }
             return SearchResultsPage(posts: [], page: page, totalPages: 0, totalResults: 0, hasMore: false)
         }
         let matches = searchPosts.filter { post in
@@ -330,12 +405,19 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
         let pagePosts = start < matches.count ? Array(matches.dropFirst(start).prefix(pageSize)) : []
         let totalPages = Int(ceil(Double(matches.count) / Double(pageSize)))
         return SearchResultsPage(
-            posts: pagePosts,
+            posts: pagePosts.map { searchResultCopy(of: $0) },
             page: page,
             totalPages: totalPages,
             totalResults: matches.count,
             hasMore: page + 1 < totalPages
         )
+    }
+
+    private func searchResultCopy(of post: Post) -> Post {
+        var copy = post
+        copy.voteLinks = nil
+        copy.upvoted = false
+        return copy
     }
 
     private var askPost: Post {

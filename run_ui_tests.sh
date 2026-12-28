@@ -64,6 +64,8 @@ SHARD1_TESTS=(
   FeedAndSettingsUITests/testSearchByKeywordAndAuthor
   FeedAndSettingsUITests/testSignedInYouAndReplies
   FeedAndSettingsUITests/testFeedsAndTapToOpen
+  FeedAndSettingsUITests/testBestRangesAndPagination
+  FeedAndSettingsUITests/testBestMonthUpvoteResolvesVoteLinks
   BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
   BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
   BrowserCommentsUITests/testBrowserSheetGesturesAndChrome

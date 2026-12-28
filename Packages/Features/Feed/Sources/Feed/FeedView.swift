@@ -45,6 +45,11 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                 Divider()
                 feedOptions([.ask, .show, .jobs])
             }
+            if viewModel.postType == .best {
+                ToolbarItem(placement: .topBarTrailing) {
+                    BestRangeMenu(viewModel: viewModel)
+                }
+            }
         }
     }
 
@@ -61,6 +66,31 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
             .menuActionDismissBehavior(.enabled)
             .accessibilityIdentifier(AccessibilityIdentifier.Feed.category(type.rawValue))
         }
+    }
+}
+
+private struct BestRangeMenu: View {
+    let viewModel: FeedViewModel
+
+    var body: some View {
+        Menu("Range", systemImage: "calendar") {
+            ForEach(BestRange.allCases, id: \.self) { range in
+                Button {
+                    Task { await viewModel.changeBestRange(range) }
+                } label: {
+                    HStack {
+                        Text(range.displayName)
+                        if range == viewModel.bestRange {
+                            Spacer()
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+                .accessibilityIdentifier(AccessibilityIdentifier.Feed.bestRange(range.rawValue))
+            }
+        }
+        .accessibilityIdentifier(AccessibilityIdentifier.Feed.bestRangeMenu)
+        .accessibilityValue(viewModel.bestRange.displayName)
     }
 }
 

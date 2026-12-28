@@ -8,9 +8,14 @@ public enum AccessibilityIdentifier {
         public static let authorField = "search.author.field"
         public static let clearSearchAuthor = "search.author.clear"
         public static let searchDateMenu = "search.date.menu"
+        public static let bestRangeMenu = "feed.bestRange.menu"
 
         public static func category(_ value: String) -> String {
             "feed.category.\(value)"
+        }
+
+        public static func bestRange(_ value: String) -> String {
+            "feed.bestRange.\(value)"
         }
 
         public static func post(_ id: Int) -> String {
