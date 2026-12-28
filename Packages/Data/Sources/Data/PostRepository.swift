@@ -41,6 +41,16 @@ public final class PostRepository: PostUseCase, VoteUseCase, CommentUseCase, Sen
         return pagePosts
     }
 
+    public func getBestPosts(range: BestRange, page: Int) async throws -> [Post] {
+        if range == .default {
+            return try await getPosts(type: .best, page: page, nextId: nil)
+        }
+        guard range.hackerNewsHours != nil else { throw HackersKitError.requestFailure }
+        let html = try await fetchBestPostsHtml(range: range, page: page)
+        let tableElement = try postsTableElement(from: html)
+        return try posts(from: tableElement, type: .best)
+    }
+
     public func getPost(id: Int) async throws -> Post {
         try await loadPostResolvingCommentIfNeeded(id: id)
     }

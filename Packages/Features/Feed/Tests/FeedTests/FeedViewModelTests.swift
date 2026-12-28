@@ -504,6 +504,364 @@ struct FeedViewModelTests {
         #expect(viewModel.searchError is StubError)
         #expect(viewModel.isLoadingMoreSearchResults == false)
     }
+
+    @MainActor
+    @Test("Best default keeps the existing list and each range uses its source")
+    func bestRangesLoadFromExpectedSources() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 20)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 22)]))
+        let searchUseCase = StubSearchUseCase()
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 30)], page: 0, totalPages: 2)
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 31)], page: 0, totalPages: 1)
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            searchUseCase: searchUseCase
+        )
+
+        await viewModel.changePostType(.best)
+        #expect(viewModel.bestRange == .default)
+        #expect(viewModel.posts.map(\.id) == [1])
+        #expect(postUseCase.requestedTypes == [.best])
+        #expect(postUseCase.requestedBestRanges.isEmpty)
+
+        await viewModel.changeBestRange(.day)
+        #expect(viewModel.bestRange == .day)
+        #expect(viewModel.posts.map(\.id) == [20])
+        #expect(postUseCase.requestedBestRanges == [.day])
+        #expect(postUseCase.requestedBestPages == [1])
+
+        // Choosing the active range must not clear or refetch the list.
+        await viewModel.changeBestRange(.day)
+        #expect(viewModel.posts.map(\.id) == [20])
+        #expect(postUseCase.requestedBestRanges == [.day])
+
+        await viewModel.changeBestRange(.week)
+        #expect(viewModel.bestRange == .week)
+        #expect(viewModel.posts.map(\.id) == [22])
+        #expect(postUseCase.requestedBestRanges == [.day, .week])
+        #expect(postUseCase.requestedBestPages == [1, 1])
+
+        await viewModel.changeBestRange(.month)
+        #expect(viewModel.bestRange == .month)
+        #expect(viewModel.posts.map(\.id) == [30])
+        await viewModel.changeBestRange(.year)
+        #expect(viewModel.bestRange == .year)
+        #expect(viewModel.posts.map(\.id) == [31])
+
+        let rangeRequests = searchUseCase.receivedRequests.filter { $0.query.isEmpty }
+        #expect(rangeRequests.map(\.author) == [nil, nil])
+        #expect(rangeRequests.map(\.sort) == [.popular, .popular])
+        #expect(rangeRequests.map(\.dateRange) == [.pastMonth, .pastYear])
+        #expect(rangeRequests.map(\.page) == [0, 0])
+        #expect(rangeRequests.map(\.hitsPerPage) == [20, 20])
+    }
+
+    @MainActor
+    @Test("Changing range discards a next page still loading from the old range")
+    func rangeChangeDiscardsStaleNextPage() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 10), SampleData.post(id: 11)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 12)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 20)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 21)]))
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            searchUseCase: StubSearchUseCase()
+        )
+        await viewModel.changePostType(.best)
+        await viewModel.changeBestRange(.day)
+        postUseCase.beforeBestResponse = { [weak viewModel] range, page in
+            if range == .day, page == 2 {
+                await viewModel?.changeBestRange(.week)
+            }
+        }
+
+        await viewModel.loadNextPage()
+
+        #expect(viewModel.bestRange == .week)
+        #expect(viewModel.posts.map(\.id) == [20])
+        #expect(viewModel.isLoadingMore == false)
+        #expect(viewModel.paginationError == nil)
+
+        postUseCase.beforeBestResponse = nil
+        await viewModel.loadNextPage()
+        #expect(viewModel.posts.map(\.id) == [20, 21])
+        #expect(postUseCase.requestedBestPages == [1, 2, 1, 2])
+    }
+
+    @MainActor
+    @Test("Changing range discards a first page still loading from the old range")
+    func rangeChangeDiscardsStaleFirstPage() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 10)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 20)]))
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            searchUseCase: StubSearchUseCase()
+        )
+        await viewModel.changePostType(.best)
+        postUseCase.beforeBestResponse = { [weak viewModel] range, page in
+            if range == .day, page == 1 {
+                await viewModel?.changeBestRange(.week)
+            }
+        }
+
+        await viewModel.changeBestRange(.day)
+
+        #expect(viewModel.bestRange == .week)
+        #expect(viewModel.posts.map(\.id) == [20])
+        #expect(viewModel.isLoading == false)
+        #expect(viewModel.error == nil)
+        #expect(postUseCase.requestedBestRanges == [.day, .week])
+    }
+
+    @MainActor
+    @Test("Changing range discards a stale Algolia next page")
+    func rangeChangeDiscardsStaleAlgoliaPage() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1)]))
+        let searchUseCase = StubSearchUseCase()
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 30)], page: 0, totalPages: 3)
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 31)], page: 1, totalPages: 3)
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 40)], page: 0, totalPages: 1)
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            searchUseCase: searchUseCase
+        )
+        await viewModel.changePostType(.best)
+        await viewModel.changeBestRange(.month)
+        searchUseCase.beforeResponse = { [weak viewModel] request in
+            if request.dateRange == .pastMonth, request.page == 1 {
+                await viewModel?.changeBestRange(.year)
+            }
+        }
+
+        await viewModel.loadNextPage()
+
+        #expect(viewModel.bestRange == .year)
+        #expect(viewModel.posts.map(\.id) == [40])
+        #expect(viewModel.isLoadingMore == false)
+        #expect(viewModel.paginationError == nil)
+
+        searchUseCase.beforeResponse = nil
+        await viewModel.loadNextPage()
+        let rangeRequests = searchUseCase.receivedRequests.filter { $0.query.isEmpty }
+        #expect(rangeRequests.map(\.dateRange) == [.pastMonth, .pastMonth, .pastYear])
+        #expect(rangeRequests.map(\.page) == [0, 1, 0])
+    }
+
+    @MainActor
+    @Test("Best ranges preserve independent search state and pagination")
+    func bestRangesPreserveSearchState() async throws {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1)]))
+        let searchUseCase = StubSearchUseCase()
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 100)], page: 0, totalPages: 3)
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 101)], page: 1, totalPages: 3)
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 30)], page: 0, totalPages: 2)
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            searchUseCase: searchUseCase
+        )
+        viewModel.updateSearchQuery("swift")
+        #expect(await waitForSearchCompletion(of: viewModel))
+        await viewModel.loadNextSearchPage()
+        #expect(await waitForSearchCompletion(of: viewModel))
+        let searchResultIDs = viewModel.searchResults.map(\.id)
+        let searchPage = viewModel.searchPage
+        let canLoadMore = viewModel.canLoadMoreSearchResults
+        #expect(searchResultIDs == [100, 101])
+        #expect(searchPage == 1)
+        #expect(canLoadMore)
+
+        await viewModel.changePostType(.best)
+        await viewModel.changeBestRange(.month)
+
+        #expect(viewModel.posts.map(\.id) == [30])
+        #expect(viewModel.searchQuery == "swift")
+        #expect(viewModel.searchResults.map(\.id) == searchResultIDs)
+        #expect(viewModel.searchPage == searchPage)
+        #expect(viewModel.canLoadMoreSearchResults == canLoadMore)
+        #expect(viewModel.isSearchInProgress == false)
+        #expect(viewModel.searchAuthor == nil)
+        #expect(viewModel.searchSort == .popular)
+        #expect(viewModel.searchDateRange == .allTime)
+
+        let monthRequest = try #require(searchUseCase.receivedRequests.last)
+        #expect(monthRequest.query == "")
+        #expect(monthRequest.author == nil)
+        #expect(monthRequest.sort == .popular)
+        #expect(monthRequest.dateRange == .pastMonth)
+        #expect(monthRequest.page == 0)
+        #expect(monthRequest.hitsPerPage == 20)
+    }
+
+    @MainActor
+    @Test("Best Month paginates Algolia pages and stops at the final page")
+    func monthPaginationStopsAtEnd() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1)]))
+        let searchUseCase = StubSearchUseCase()
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 1)], page: 0, totalPages: 2)
+        searchUseCase.enqueuePage(
+            posts: [SampleData.post(id: 1), SampleData.post(id: 2)],
+            page: 1,
+            totalPages: 2
+        )
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 3)], page: 0, totalPages: 1)
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            searchUseCase: searchUseCase
+        )
+        await viewModel.changePostType(.best)
+        await viewModel.changeBestRange(.month)
+        await viewModel.loadNextPage()
+        #expect(viewModel.posts.map(\.id) == [1, 2])
+        let monthRequests = searchUseCase.receivedRequests.filter { $0.dateRange == .pastMonth }
+        #expect(monthRequests.map(\.page) == [0, 1])
+        #expect(monthRequests.map(\.query) == ["", ""])
+
+        await viewModel.loadNextPage()
+        #expect(searchUseCase.receivedRequests.filter { $0.dateRange == .pastMonth }.count == 2)
+
+        await viewModel.changeBestRange(.year)
+        #expect(viewModel.posts.map(\.id) == [3])
+        let yearRequest = searchUseCase.receivedRequests.last
+        #expect(yearRequest?.dateRange == .pastYear)
+        #expect(yearRequest?.page == 0)
+    }
+
+    @MainActor
+    @Test("Best range results receive bookmark and read annotations")
+    func bestRangeResultsAnnotated() async {
+        let postUseCase = StubPostUseCase()
+        let first = SampleData.post(id: 1)
+        let second = SampleData.post(id: 2)
+        postUseCase.enqueue(.success([first, second]))
+        postUseCase.enqueue(.success([first, second]))
+        let bookmarksUseCase = StubBookmarksUseCase(posts: [first])
+        let readStatusUseCase = StubReadStatusUseCase(readIDs: [2])
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: bookmarksUseCase),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: StubSearchUseCase()
+        )
+        await viewModel.changePostType(.best)
+        await viewModel.changeBestRange(.day)
+
+        #expect(viewModel.posts.first(where: { $0.id == 1 })?.isBookmarked == true)
+        #expect(viewModel.posts.first(where: { $0.id == 2 })?.isRead == true)
+
+        let didBookmark = await viewModel.toggleBookmark(for: viewModel.posts[1])
+        #expect(didBookmark)
+        #expect(viewModel.posts.first(where: { $0.id == 2 })?.isBookmarked == true)
+
+        viewModel.markPostRead(viewModel.posts[0])
+        #expect(viewModel.posts.first(where: { $0.id == 1 })?.isRead == true)
+    }
+
+    @MainActor
+    @Test("Leaving Best resets the range to the default list")
+    func leavingBestResetsRange() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 2)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 3)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 4)]))
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            searchUseCase: StubSearchUseCase()
+        )
+
+        await viewModel.changePostType(.best)
+        await viewModel.changeBestRange(.day)
+        #expect(viewModel.bestRange == .day)
+
+        await viewModel.changePostType(.news)
+        #expect(viewModel.bestRange == .default)
+        #expect(viewModel.posts.map(\.id) == [3])
+
+        await viewModel.changePostType(.best)
+        #expect(viewModel.bestRange == .default)
+        #expect(viewModel.posts.map(\.id) == [4])
+        #expect(postUseCase.requestedTypes == [.best, .news, .best])
+        #expect(postUseCase.requestedBestRanges == [.day])
+    }
+
+    @MainActor
+    @Test("Vote details resolve on demand only for posts without vote links")
+    func resolveVoteOnDemand() async throws {
+        let postUseCase = StubPostUseCase()
+        var resolved = SampleData.post(id: 7)
+        resolved.voteLinks = VoteLinks(upvote: URL(string: "https://news.ycombinator.com/vote?id=7&how=up")!, unvote: nil)
+        resolved.score = 123
+        resolved.comments = [
+            Comment(id: 1, age: "1h", text: "comment", by: "someone", level: 0, upvoted: false)
+        ]
+        postUseCase.postToReturn = resolved
+        let bookmarksController = BookmarksController(bookmarksUseCase: StubBookmarksUseCase(posts: [SampleData.post(id: 7)]))
+        let readStatusController = ReadStatusController(readStatusUseCase: StubReadStatusUseCase(readIDs: [7]))
+        await bookmarksController.refreshBookmarks()
+        await readStatusController.refreshReadStatus()
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: bookmarksController,
+            readStatusController: readStatusController,
+            searchUseCase: StubSearchUseCase()
+        )
+        let searchResult = SampleData.post(id: 7)
+
+        let result = try await viewModel.resolveVote(for: searchResult)
+
+        #expect(postUseCase.requestedPostIDs == [7])
+        #expect(result.id == 7)
+        #expect(result.voteLinks?.upvote != nil)
+        #expect(result.score == 123)
+        #expect(result.comments == nil)
+        #expect(result.isBookmarked == true)
+        #expect(result.isRead == true)
+
+        var alreadyResolved = SampleData.post(id: 8)
+        alreadyResolved.voteLinks = resolved.voteLinks
+        let unchanged = try await viewModel.resolveVote(for: alreadyResolved)
+        #expect(unchanged == alreadyResolved)
+        #expect(postUseCase.requestedPostIDs == [7])
+
+        postUseCase.postToReturn = SampleData.post(id: 99)
+        await #expect(throws: HackersKitError.self) {
+            _ = try await viewModel.resolveVote(for: searchResult)
+        }
+    }
 }
 
 @MainActor
@@ -525,8 +883,13 @@ private enum StubError: Error {
 private final class StubPostUseCase: PostUseCase, @unchecked Sendable {
     private var responses: [Result<[Post], Error>] = []
     var beforeResponse: (@Sendable (PostType, Int?) async -> Void)?
+    var beforeBestResponse: (@Sendable (BestRange, Int) async -> Void)?
+    var postToReturn: Post?
     private(set) var requestedTypes: [PostType] = []
     private(set) var requestedPages: [Int] = []
+    private(set) var requestedBestRanges: [BestRange] = []
+    private(set) var requestedBestPages: [Int] = []
+    private(set) var requestedPostIDs: [Int] = []
 
     func enqueue(_ result: Result<[Post], Error>) {
         responses.append(result)
@@ -546,8 +909,24 @@ private final class StubPostUseCase: PostUseCase, @unchecked Sendable {
         }
     }
 
-    func getPost(id _: Int) async throws -> Post {
-        throw StubError.network
+    func getBestPosts(range: BestRange, page: Int) async throws -> [Post] {
+        requestedBestRanges.append(range)
+        requestedBestPages.append(page)
+        guard !responses.isEmpty else { return [] }
+        let result = responses.removeFirst()
+        await beforeBestResponse?(range, page)
+        switch result {
+        case let .success(posts):
+            return posts
+        case let .failure(error):
+            throw error
+        }
+    }
+
+    func getPost(id: Int) async throws -> Post {
+        requestedPostIDs.append(id)
+        guard let postToReturn else { throw StubError.network }
+        return postToReturn
     }
 }
 
@@ -638,6 +1017,7 @@ private final class StubSearchUseCase: SearchUseCase, @unchecked Sendable {
     var receivedQueries: [String] = []
     var receivedRequests: [SearchRequest] = []
     var shouldThrow = false
+    var beforeResponse: (@Sendable (SearchRequest) async -> Void)?
     private var responses: [Result<SearchResultsPage, Error>] = []
 
     func enqueue(_ result: Result<SearchResultsPage, Error>) {
@@ -656,24 +1036,27 @@ private final class StubSearchUseCase: SearchUseCase, @unchecked Sendable {
 
     func searchPosts(
         query: String,
-        author _: String?,
+        author: String?,
         sort: SearchSort,
         dateRange: SearchDateRange,
         page: Int,
         hitsPerPage: Int
     ) async throws -> SearchResultsPage {
         receivedQueries.append(query)
-        receivedRequests.append(SearchRequest(
+        let request = SearchRequest(
             query: query,
+            author: author,
             sort: sort,
             dateRange: dateRange,
             page: page,
             hitsPerPage: hitsPerPage
-        ))
+        )
+        receivedRequests.append(request)
         if shouldThrow { throw StubError.network }
-        if !responses.isEmpty {
-            let result = responses.removeFirst()
-            switch result {
+        let queued = responses.isEmpty ? nil : responses.removeFirst()
+        await beforeResponse?(request)
+        if let queued {
+            switch queued {
             case let .success(page):
                 return page
             case let .failure(error):
@@ -690,8 +1073,9 @@ private final class StubSearchUseCase: SearchUseCase, @unchecked Sendable {
     }
 }
 
-private struct SearchRequest {
+private struct SearchRequest: Sendable {
     let query: String
+    let author: String?
     let sort: SearchSort
     let dateRange: SearchDateRange
     let page: Int

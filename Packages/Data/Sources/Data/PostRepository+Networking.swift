@@ -54,6 +54,25 @@ extension PostRepository {
         return try await networkManager.get(url: url)
     }
 
+    func fetchBestPostsHtml(range: BestRange, page: Int) async throws -> String {
+        guard let hours = range.hackerNewsHours else {
+            throw HackersKitError.requestFailure
+        }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "news.ycombinator.com"
+        components.path = "/best"
+        var queryItems = [URLQueryItem(name: "h", value: String(hours))]
+        if page > 1 {
+            queryItems.append(URLQueryItem(name: "p", value: String(page)))
+        }
+        components.queryItems = queryItems
+        guard let url = components.url else {
+            throw HackersKitError.requestFailure
+        }
+        return try await networkManager.get(url: url)
+    }
+
     /// Fetches the full HTML for an item page, following Hacker News' comment pagination.
     ///
     /// HN serves comments roughly 30 per page behind a `<a class="morelink" href="...&p=N">`

@@ -214,6 +214,56 @@ struct PostRepositoryTests {
         #expect(posts.first?.commentsCount == 5)
     }
 
+    @Test("Best day and week use hours and page numbers")
+    func getBestPostsRanges() async throws {
+        mockNetworkManager.stubbedGetResponse = createMockPostsHTML()
+
+        let day = try await postRepository.getBestPosts(range: .day, page: 1)
+        #expect(mockNetworkManager.lastGetURL?.absoluteString == "https://news.ycombinator.com/best?h=24")
+        #expect(day.first?.postType == .best)
+        #expect(day.first?.title == "Test Article Title")
+
+        _ = try await postRepository.getBestPosts(range: .day, page: 2)
+        #expect(mockNetworkManager.lastGetURL?.absoluteString == "https://news.ycombinator.com/best?h=24&p=2")
+
+        _ = try await postRepository.getBestPosts(range: .week, page: 1)
+        #expect(mockNetworkManager.lastGetURL?.absoluteString == "https://news.ycombinator.com/best?h=168")
+
+        _ = try await postRepository.getBestPosts(range: .week, page: 3)
+        #expect(mockNetworkManager.lastGetURL?.absoluteString == "https://news.ycombinator.com/best?h=168&p=3")
+    }
+
+    @Test("Best default keeps the existing endpoint and widget callback")
+    func getBestPostsDefault() async throws {
+        let callbackRecorder = FirstPageRecorder()
+        let repository = PostRepository(
+            networkManager: mockNetworkManager,
+            onFirstPage: { type, posts in callbackRecorder.record(type: type, posts: posts) }
+        )
+        mockNetworkManager.stubbedGetResponse = createMockPostsHTML()
+
+        let posts = try await repository.getBestPosts(range: .default, page: 1)
+
+        #expect(mockNetworkManager.lastGetURL?.absoluteString == "https://news.ycombinator.com/best?p=1")
+        #expect(posts.map(\.id) == [123])
+        #expect(callbackRecorder.calls == [.init(type: .best, postIDs: [123])])
+
+        mockNetworkManager.stubbedGetResponse = createMockPostsHTML()
+        _ = try await repository.getBestPosts(range: .day, page: 1)
+        #expect(callbackRecorder.calls.count == 1, "Ranged Best must not overwrite the default Best widget snapshot")
+    }
+
+    @Test("Best month and year are rejected by the HTML repository")
+    func getBestPostsRejectsAlgoliaRanges() async {
+        await #expect(throws: HackersKitError.self) {
+            _ = try await postRepository.getBestPosts(range: .month, page: 1)
+        }
+        await #expect(throws: HackersKitError.self) {
+            _ = try await postRepository.getBestPosts(range: .year, page: 1)
+        }
+        #expect(mockNetworkManager.getCallCount == 0)
+    }
+
     @Test("Malformed feed HTML surfaces scraper error")
     func malformedFeedHTMLThrows() async {
         mockNetworkManager.stubbedGetResponse = "<html><body><p>No table</p></body></html>"
@@ -1157,6 +1207,26 @@ struct PostRepositoryTests {
         </body>
         </html>
         """
+    }
+}
+
+private final class FirstPageRecorder: @unchecked Sendable {
+    struct Call: Equatable {
+        let type: PostType
+        let postIDs: [Int]
+    }
+
+    private let lock = NSLock()
+    private var stored: [Call] = []
+
+    var calls: [Call] {
+        lock.withLock { stored }
+    }
+
+    func record(type: PostType, posts: [Post]) {
+        lock.withLock {
+            stored.append(Call(type: type, postIDs: posts.map(\.id)))
+        }
     }
 }
 

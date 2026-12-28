@@ -18,11 +18,13 @@ public final class FeedViewModel: @unchecked Sendable {
     public var isLoadingMore = false
     public private(set) var paginationError: Error?
     public private(set) var postType: Domain.PostType = .news
+    public private(set) var bestRange: BestRange = .default
 
     private var postIds: Set<Int> = Set()
     private var pageIndex = 1
     private var lastPostId = 0
     private var feedGeneration = 0
+    private var canLoadMoreBestRange = true
 
     private let postUseCase: any PostUseCase
     private let voteUseCase: any VoteUseCase
@@ -38,6 +40,14 @@ public final class FeedViewModel: @unchecked Sendable {
     private var rememberFeedCategorySetting: Bool
     private var searchResultIds: Set<Int> = Set()
     private let searchHitsPerPage = 20
+
+    private var pageFetcher: FeedPageFetcher {
+        FeedPageFetcher(
+            postUseCase: postUseCase,
+            searchUseCase: searchUseCase,
+            searchHitsPerPage: searchHitsPerPage
+        )
+    }
 
     public var posts: [Domain.Post] { feedLoader.data }
     public var isLoading: Bool { feedLoader.isLoading }
@@ -105,8 +115,10 @@ extension FeedViewModel {
     public func loadNextPage() async {
         guard !isLoadingMore && !isLoading && !posts.isEmpty else { return }
         guard postType != .bookmarks else { return }
+        guard canLoadMoreBestRange else { return }
 
         let generation = feedGeneration
+        let requestedBestRange = bestRange
         isLoadingMore = true
         paginationError = nil
         defer {
@@ -118,8 +130,9 @@ extension FeedViewModel {
         let requestedNextID = usesCursorPagination ? (posts.last?.id ?? lastPostId) : lastPostId
 
         do {
-            let fetchedPosts = try await postUseCase.getPosts(
-                type: postType,
+            let page = try await pageFetcher.fetchPage(
+                postType: postType,
+                bestRange: requestedBestRange,
                 page: requestedPage,
                 nextId: requestedNextID > 0 ? requestedNextID : nil,
             )
@@ -127,7 +140,10 @@ extension FeedViewModel {
             await bookmarksController.refreshBookmarks()
             await readStatusController.refreshReadStatus()
             guard generation == feedGeneration else { return }
-            let newPosts = annotatedPosts(from: fetchedPosts).filter { postIds.insert($0.id).inserted }
+            if let hasMore = page.hasMore {
+                canLoadMoreBestRange = hasMore
+            }
+            let newPosts = annotatedPosts(from: page.posts).filter { postIds.insert($0.id).inserted }
             feedLoader.data.append(contentsOf: newPosts)
             pageIndex = requestedPage
             lastPostId = requestedNextID
@@ -156,6 +172,7 @@ extension FeedViewModel {
 
     private func fetchFeed() async throws -> [Domain.Post] {
         let generation = feedGeneration
+        let requestedBestRange = bestRange
         let posts: [Domain.Post]
         if postType == .bookmarks {
             let storedPosts = await bookmarksController.bookmarkedPosts()
@@ -165,10 +182,17 @@ extension FeedViewModel {
             await bookmarksController.refreshBookmarks()
             await readStatusController.refreshReadStatus()
             guard generation == feedGeneration else { return [] }
-            let fetched = try await postUseCase.getPosts(
-                type: postType, page: pageIndex, nextId: lastPostId > 0 ? lastPostId : nil
+            let page = try await pageFetcher.fetchPage(
+                postType: postType,
+                bestRange: requestedBestRange,
+                page: pageIndex,
+                nextId: lastPostId > 0 ? lastPostId : nil
             )
-            posts = annotatedPosts(from: fetched)
+            guard generation == feedGeneration else { return [] }
+            if let hasMore = page.hasMore {
+                canLoadMoreBestRange = hasMore
+            }
+            posts = annotatedPosts(from: page.posts)
         }
         // LoadingStateManager protects its data, but the ID index and cursor
         // belong to this model and must follow the same feed refresh.
@@ -181,9 +205,19 @@ extension FeedViewModel {
     public func changePostType(_ newType: Domain.PostType) async {
         guard postType != .bookmarks, newType != .bookmarks, postType != newType else { return }
 
+        bestRange = .default
         postType = newType
         persistLastFeedCategoryIfNeeded()
         reset(clearPosts: true)  // Clear posts immediately to prevent flash of old data
+        await feedLoader.refresh()
+    }
+
+    @MainActor
+    public func changeBestRange(_ range: BestRange) async {
+        guard postType == .best, bestRange != range else { return }
+
+        bestRange = range
+        reset(clearPosts: true)
         await feedLoader.refresh()
     }
 
@@ -196,6 +230,7 @@ extension FeedViewModel {
         pageIndex = 1
         lastPostId = 0
         feedGeneration += 1
+        canLoadMoreBestRange = true
         isLoadingMore = false
         paginationError = nil
         feedLoader.reset()
@@ -225,6 +260,20 @@ extension FeedViewModel {
     // Algolia has no session-specific vote links. Resolve them only on an explicit tap.
     public func resolveProfileVote(for post: Domain.Post) async throws -> Domain.Post {
         guard post.voteLinks == nil else { return post }
+        return try await resolveVoteLinks(for: post)
+    }
+
+    public func resolveVote(for post: Domain.Post) async throws -> Domain.Post {
+        guard post.voteLinks == nil else { return post }
+        var resolved = try await resolveVoteLinks(for: post)
+        if let current = posts.first(where: { $0.id == post.id }) {
+            resolved.isRead = current.isRead
+            resolved.isBookmarked = current.isBookmarked
+        }
+        return resolved
+    }
+
+    private func resolveVoteLinks(for post: Domain.Post) async throws -> Domain.Post {
         var resolved = try await postUseCase.getPost(id: post.id)
         guard resolved.id == post.id else { throw HackersKitError.requestFailure }
         resolved.comments = nil
