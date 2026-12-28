@@ -31,8 +31,30 @@ public enum AccessibilityIdentifier {
         public static let linkBrowserMode = "settings.linkBrowserMode"
         public static let safariReaderMode = "settings.safariReaderMode"
         public static let dimReadPosts = "settings.dimReadPosts"
+        public static let filters = "settings.filters"
         public static let swipeCollapseThreads = "settings.swipeCollapseThreads"
         public static let showNextCommentButton = "settings.showNextCommentButton"
+    }
+
+    public enum Filters {
+        public static let list = "filters.list"
+        public static let addPhrase = "filters.addPhrase"
+        public static let addDomain = "filters.addDomain"
+        public static let phraseField = "filters.phraseField"
+        public static let domainField = "filters.domainField"
+
+        public static func phrase(_ value: String) -> String {
+            "filters.phrase.\(value)"
+        }
+
+        public static func domain(_ value: String) -> String {
+            "filters.domain.\(value)"
+        }
+    }
+
+    public enum Toast {
+        public static let banner = "toast.banner"
+        public static let action = "toast.action"
     }
 
     public enum Login {

@@ -59,8 +59,14 @@ struct StoriesProvider: AppIntentTimelineProvider {
     }
 
     private func entry(_ options: StoriesOptions, _ type: PostType, _ cache: WidgetSnapshot?) -> StoryEntry {
-        StoryEntry(date: cache?.updated ?? .now, source: type,
-                   stories: Array((cache?.stories ?? []).prefix(4)), destination: options.destination)
+        let filters = WidgetStoryFilters.load()
+        let stories = cache?.visibleStories(applying: filters, limit: 4) ?? []
+        return StoryEntry(
+            date: cache?.updated ?? .now,
+            source: type,
+            stories: stories,
+            destination: options.destination
+        )
     }
 }
 

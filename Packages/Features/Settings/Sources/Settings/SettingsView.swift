@@ -22,6 +22,7 @@ public struct SettingsView: View {
     let onLogout: () async throws -> Void
     let onWhatsNewDismiss: () -> Void
     @State private var viewModel: SettingsViewModel
+    @State private var filtersViewModel: FiltersViewModel
     @State private var mailResult: Result<MFMailComposeResult, Error>?
     @State private var showSupport = false
     @State private var showMailView = false
@@ -34,6 +35,7 @@ public struct SettingsView: View {
 
     public init(
         viewModel: SettingsViewModel = SettingsViewModel(),
+        filtersViewModel: FiltersViewModel = FiltersViewModel(),
         isAuthenticated: Bool = false,
         currentUsername: String? = nil,
         onLogin: @escaping (String, String) async throws -> Void = { _, _ in },
@@ -41,6 +43,7 @@ public struct SettingsView: View {
         onWhatsNewDismiss: @escaping () -> Void = {}
     ) {
         _viewModel = State(initialValue: viewModel)
+        _filtersViewModel = State(initialValue: filtersViewModel)
         self.isAuthenticated = isAuthenticated
         self.currentUsername = currentUsername
         self.onLogin = onLogin
@@ -192,6 +195,19 @@ public struct SettingsView: View {
                         Label("Dim Read Posts", systemImage: "circle.lefthalf.filled")
                     }
                     .accessibilityIdentifier(AccessibilityIdentifier.Settings.dimReadPosts)
+
+                    NavigationLink {
+                        FiltersView(viewModel: filtersViewModel)
+                    } label: {
+                        HStack {
+                            Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
+                            Spacer()
+                            if filtersViewModel.totalCount > 0 {
+                                Text("\(filtersViewModel.totalCount)").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.filters)
                 }
 
                 if #available(iOS 27, *) {
@@ -264,6 +280,9 @@ public struct SettingsView: View {
             }
         }
         .textScaling(for: viewModel.textSize)
+        .task {
+            await filtersViewModel.load()
+        }
     }
 }
 

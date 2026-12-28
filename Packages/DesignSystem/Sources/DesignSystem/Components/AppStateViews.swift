@@ -79,9 +79,11 @@ public struct AppEmptyStateView: View {
 
 public struct ToastBanner: View {
     private let toast: ToastMessage
+    private let onAction: (() -> Void)?
 
-    public init(message: ToastMessage) {
+    public init(message: ToastMessage, onAction: (() -> Void)? = nil) {
         toast = message
+        self.onAction = onAction
     }
 
     public var body: some View {
@@ -97,11 +99,28 @@ public struct ToastBanner: View {
                 .scaledFont(.callout)
                 .bold()
                 .foregroundStyle(.primary)
+
+            if let action = toast.action {
+                Button {
+                    onAction?()
+                } label: {
+                    Text(action.title)
+                        .scaledFont(.callout)
+                        .bold()
+                        .foregroundStyle(AppColors.appTintColor)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(action.accessibilityIdentifier ?? AccessibilityIdentifier.Toast.action)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .glassEffect()
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: toast.action == nil ? .combine : .contain)
+        .accessibilityIdentifier(AccessibilityIdentifier.Toast.banner)
     }
 
     private var iconName: String? {
@@ -134,12 +153,14 @@ private struct ToastOverlayModifier: ViewModifier {
         content
             .overlay(alignment: .top) {
                 if isActive, let toast = presenter.message {
-                    ToastBanner(message: toast)
-                        .padding(.horizontal)
-                        .padding(.top, 16)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                        .allowsHitTesting(false)
-                        .zIndex(1)
+                    ToastBanner(message: toast) {
+                        presenter.performAction(for: toast.id)
+                    }
+                    .padding(.horizontal)
+                    .padding(.top, 16)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .allowsHitTesting(toast.action != nil)
+                    .zIndex(1)
                 }
             }
     }

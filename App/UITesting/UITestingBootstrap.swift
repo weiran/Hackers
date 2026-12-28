@@ -50,9 +50,11 @@ enum UITestingBootstrap {
         )
         let bookmarksUseCase = UITestBookmarksUseCase()
         let readStatusUseCase = UITestReadStatusUseCase()
+        let storyFiltersUseCase = UITestStoryFiltersUseCase()
         let votingStateProvider = UITestVotingStateProvider()
         let bookmarksController = BookmarksController(bookmarksUseCase: bookmarksUseCase)
         let readStatusController = ReadStatusController(readStatusUseCase: readStatusUseCase)
+        let storyFiltersController = StoryFiltersController(storyFiltersUseCase: storyFiltersUseCase)
 
         DependencyContainer.setOverrides(DependencyContainer.Overrides(
             postUseCase: { fixtures },
@@ -61,6 +63,7 @@ enum UITestingBootstrap {
             settingsUseCase: { settingsUseCase },
             bookmarksUseCase: { bookmarksUseCase },
             readStatusUseCase: { readStatusUseCase },
+            storyFiltersUseCase: { storyFiltersUseCase },
             searchUseCase: { fixtures },
             supportUseCase: { UITestSupportUseCase() },
             votingStateProvider: { votingStateProvider },
@@ -69,7 +72,8 @@ enum UITestingBootstrap {
             whatsNewUseCase: { UITestWhatsNewUseCase() },
             sessionService: { SessionService(authenticationUseCase: authenticationUseCase) },
             bookmarksController: { bookmarksController },
-            readStatusController: { readStatusController }
+            readStatusController: { readStatusController },
+            storyFiltersController: { storyFiltersController }
         ))
     }
 }

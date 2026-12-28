@@ -84,6 +84,43 @@ final class UITestReadStatusUseCase: ReadStatusUseCase, @unchecked Sendable {
     }
 }
 
+final class UITestStoryFiltersUseCase: StoryFiltersUseCase, @unchecked Sendable {
+    private let lock = NSLock()
+    private var currentFilters: StoryFilters = .empty
+
+    func filters() async -> StoryFilters {
+        lock.withLock { currentFilters }
+    }
+
+    func addPhrase(_ phrase: String) async throws -> StoryFilters {
+        lock.withLock {
+            currentFilters = currentFilters.addingPhrase(phrase)
+            return currentFilters
+        }
+    }
+
+    func removePhrase(_ phrase: String) async throws -> StoryFilters {
+        lock.withLock {
+            currentFilters = currentFilters.removingPhrase(phrase)
+            return currentFilters
+        }
+    }
+
+    func addDomain(_ domain: String) async throws -> StoryFilters {
+        lock.withLock {
+            currentFilters = currentFilters.addingDomain(domain)
+            return currentFilters
+        }
+    }
+
+    func removeDomain(_ domain: String) async throws -> StoryFilters {
+        lock.withLock {
+            currentFilters = currentFilters.removingDomain(domain)
+            return currentFilters
+        }
+    }
+}
+
 final class UITestAuthenticationUseCase: AuthenticationUseCase, @unchecked Sendable {
     private let lock = NSLock()
     private var user: User?
