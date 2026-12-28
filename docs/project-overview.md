@@ -56,11 +56,11 @@ Current package set:
 ## Home Screen widgets
 
 The app and `HackersWidgets` share snapshots in `group.com.weiranzhang.Hackers`.
-The app publishes bookmark changes through `WidgetSync` and first-page
+The app publishes bookmark changes and story filters through `WidgetSync` and first-page
 feed results through the production repository callback. Stories can also refresh
 anonymously using the existing feed parser. Stories preserves the selected feed’s
-order regardless of reading history. Bookmarks uses the saved metadata
-from the last app sync. The extension never needs the app’s login session.
+order regardless of reading history while applying the shared story filters. Bookmarks uses the saved metadata
+from the last app sync without applying story filters. The extension never needs the app’s login session.
 
 Widget taps carry a post ID, source and destination. The app selects Feed, closes any open sheets or Safari article and resolves the
 post from the feed, the shared snapshot or the cached thread model. Both widget
@@ -142,7 +142,7 @@ Settings use `UserDefaults` through `UserDefaultsProtocol` for testability. Curr
 
 Bookmarks use `NSUbiquitousKeyValueStore` under `Bookmarks.posts`. Stored bookmark entries include enough post metadata to render the Bookmarks feed offline from HN feed pages, plus optional vote links and the bookmark timestamp used for recency ordering.
 
-Read state uses `NSUbiquitousKeyValueStore` under `ReadStatus.posts`. It stores recent read IDs with timestamps and trims to 5,000 entries. The repository checks stored bytes before each read or mutation and reuses decoded entries only while those bytes are unchanged. Bookmark and read-history repositories preserve malformed stored payloads and their last valid snapshots, refusing writes until valid data returns. Feed and search rows are annotated from this state, and `readPostsDisplay` (`show`, `dim`, or `hide`) controls whether read rows are shown normally, visually dimmed, or hidden on feed load/refresh (while staying visible and dimmed in Bookmarks, Search, and profiles). Shared controllers refresh external changes without applying snapshots invalidated by local mutations; generic bookmark changes update Feed and Comments annotations.
+Read state uses `NSUbiquitousKeyValueStore` under `ReadStatus.posts`. It stores recent read IDs with timestamps and trims to 5,000 entries. The repository checks stored bytes before each read or mutation and reuses decoded entries only while those bytes are unchanged. Bookmark, read-history, and story-filter repositories preserve malformed stored payloads and their last valid snapshots, refusing writes until valid data returns. Story filters use `NSUbiquitousKeyValueStore` under `StoryFilters.rules` (separate phrase and domain lists) and mirror to the app group for the Stories widget. Feed and search rows are annotated from read state, and `readPostsDisplay` (`show`, `dim`, or `hide`) controls whether read rows are shown normally, visually dimmed, or hidden on feed load/refresh (while staying visible and dimmed in Bookmarks, Search, and profiles); story filters hide matching titles (whole words/phrases ignoring case and accents) and domains (including subdomains) across story feeds and the Stories widget while leaving Bookmarks, History, profiles, and search unaffected. Shared controllers refresh external changes without applying snapshots invalidated by local mutations; generic bookmark changes update Feed and Comments annotations.
 
 `App/ReplyInbox.swift` keeps a separate Application Support snapshot per account with the discovery index, recent replies, unread items and subscription choices. The first sync establishes a local cutoff so importing older pages stays quiet. Reply read IDs and the Mark All as Read timestamp merge through `NSUbiquitousKeyValueStore` under `Replies.read.<username>`. UI tests exercise the parser through `ReplyFixture` with disk writes and iCloud disabled.
 

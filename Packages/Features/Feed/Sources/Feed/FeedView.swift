@@ -25,10 +25,13 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
 
     public var body: some View {
         Group {
-            if viewModel.isLoading && viewModel.posts.isEmpty && !viewModel.isAllCaughtUp {
+            if viewModel.isLoading, viewModel.posts.isEmpty,
+               !viewModel.isAllCaughtUp, !viewModel.isAllFilteredOut {
                 AppLoadingStateView(message: "Loading...")
             } else if viewModel.isAllCaughtUp {
                 allCaughtUpView
+            } else if viewModel.isAllFilteredOut {
+                allFilteredOutView
             } else {
                 PostList(
                     navigationStore: navigationStore, viewModel: viewModel, votingViewModel: votingViewModel,
@@ -68,6 +71,19 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
         }
         .refreshable { await viewModel.refreshFeed() }
         .accessibilityIdentifier(AccessibilityIdentifier.Feed.allCaughtUp)
+    }
+
+    private var allFilteredOutView: some View {
+        ScrollView {
+            ContentUnavailableView {
+                Label("No Stories to Show", systemImage: "line.3.horizontal.decrease.circle")
+            } description: {
+                Text("All loaded stories are hidden by your filters.")
+            }
+            .containerRelativeFrame([.horizontal, .vertical])
+        }
+        .refreshable { await viewModel.refreshFeed() }
+        .accessibilityIdentifier(AccessibilityIdentifier.Feed.allFilteredOut)
     }
 
     private func feedOptions(_ types: [Domain.PostType]) -> some View {

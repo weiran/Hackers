@@ -65,6 +65,7 @@ SHARD1_TESTS=(
   FeedAndSettingsUITests/testSignedInYouAndReplies
   FeedAndSettingsUITests/testFeedsAndTapToOpen
   FeedAndSettingsUITests/testReadPostsModesMigrationAndFullyReadFirstPage
+  FeedAndSettingsUITests/testStoryFiltersPhraseDomainAndUndo
   BrowserCommentsUITests/testCustomBrowserExpandedCommentsBlockMediaAutoplay
   BrowserCommentsUITests/testCustomBrowserCollapsedCommentsRetainMediaAutoplay
   BrowserCommentsUITests/testBrowserSheetGesturesAndChrome

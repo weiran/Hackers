@@ -24,14 +24,18 @@ public final class FeedViewModel: @unchecked Sendable {
 
     private var paginator = FeedPaginator()
     private var feedGeneration = 0
+    private var fetchedFeedPosts: [Domain.Post] = []
+    private var hiddenByReadPostIDs: Set<Int> = []
     private var hiddenReadPosts: [Domain.Post] = []
     private var hasOnlyHiddenReadPosts = false
+    private var hasOnlyFilteredPosts = false
     private var isShowingReadPostsOverride = false
 
     private let postUseCase: any PostUseCase
     private let voteUseCase: any VoteUseCase
     private let bookmarksController: BookmarksController
     private let readStatusController: ReadStatusController
+    private let storyFiltersController: StoryFiltersController
     private let searchUseCase: any SearchUseCase
     private let storyFilter: StoryFilter
     private let pageFetcher: FeedPageFetcher
@@ -40,7 +44,9 @@ public final class FeedViewModel: @unchecked Sendable {
     private var settingsCancellable: AnyCancellable?
     private var bookmarksObservation: AnyCancellable?
     private var readStatusObservation: AnyCancellable?
+    private var storyFiltersObservation: AnyCancellable?
     private var settingsReloadTask: Task<Void, Never>?
+    private var filterBackfillTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var rememberFeedCategorySetting: Bool
     private var searchResultIds: Set<Int> = Set()
@@ -50,6 +56,9 @@ public final class FeedViewModel: @unchecked Sendable {
     public var isLoading: Bool { feedLoader.isLoading }
     public var error: Error? { feedLoader.error }
     public var isAllCaughtUp: Bool { hasOnlyHiddenReadPosts && posts.isEmpty && error == nil }
+    public var isAllFilteredOut: Bool {
+        hasOnlyFilteredPosts && !hasOnlyHiddenReadPosts && posts.isEmpty && error == nil
+    }
     public var showThumbnails: Bool
     private var tapToOpen: TapToOpen
     public var compactFeedDesign: Bool
@@ -74,7 +83,7 @@ public final class FeedViewModel: @unchecked Sendable {
     }
 
     private var hasLoadedOrIsLoadingFeed: Bool {
-        feedLoader.hasAttemptedLoad || isLoading || !posts.isEmpty || hasOnlyHiddenReadPosts
+        feedLoader.hasAttemptedLoad || isLoading || !posts.isEmpty || hasOnlyHiddenReadPosts || hasOnlyFilteredPosts
     }
 
     @MainActor
@@ -84,6 +93,7 @@ public final class FeedViewModel: @unchecked Sendable {
         settingsUseCase: any SettingsUseCase = DependencyContainer.shared.getSettingsUseCase(),
         bookmarksController: BookmarksController? = nil,
         readStatusController: ReadStatusController? = nil,
+        storyFiltersController: StoryFiltersController? = nil,
         searchUseCase: any SearchUseCase = DependencyContainer.shared.getSearchUseCase(),
         library: Bool = false,
         storyFilter: StoryFilter? = nil,
@@ -94,6 +104,7 @@ public final class FeedViewModel: @unchecked Sendable {
         self.settingsUseCase = settingsUseCase
         self.bookmarksController = bookmarksController ?? DependencyContainer.shared.makeBookmarksController()
         self.readStatusController = readStatusController ?? DependencyContainer.shared.makeReadStatusController()
+        self.storyFiltersController = storyFiltersController ?? DependencyContainer.shared.makeStoryFiltersController()
         self.searchUseCase = searchUseCase
         self.storyFilter = storyFilter ?? { _ in true }
         self.pageFetcher = pageFetcher ?? { type, request in
@@ -120,6 +131,7 @@ public final class FeedViewModel: @unchecked Sendable {
         settingsCancellable = startObservingSettings()
         bookmarksObservation = startObservingBookmarks()
         readStatusObservation = startObservingReadStatus()
+        storyFiltersObservation = startObservingStoryFilters()
     }
 }
 
@@ -146,18 +158,26 @@ extension FeedViewModel {
         }
 
         do {
+            _ = await storyFiltersController.refreshFilters()
+            guard generation == feedGeneration else { return }
+            let hideRead = shouldHideReadPosts
+            let predicate = currentStoryPredicate()
             guard let batch = try await loadPages(
                 using: &localPaginator,
                 postType: activePostType,
                 generation: generation,
-                hideRead: shouldHideReadPosts,
-                commitEachPage: true
+                commitEachPage: true,
+                shouldInclude: { post in predicate(post) && (!hideRead || !post.isRead) }
             ) else {
                 return
             }
 
             guard generation == feedGeneration else { return }
             paginator = localPaginator
+            fetchedFeedPosts.append(contentsOf: batch.allPosts)
+            if hideRead {
+                hiddenByReadPostIDs.formUnion(batch.allPosts.filter(\.isRead).map(\.id))
+            }
             if !batch.visiblePosts.isEmpty {
                 feedLoader.data.append(contentsOf: batch.visiblePosts)
             }
@@ -170,10 +190,9 @@ extension FeedViewModel {
         using localPaginator: inout FeedPaginator,
         postType activePostType: Domain.PostType,
         generation: Int,
-        hideRead: Bool,
-        commitEachPage: Bool
+        commitEachPage: Bool,
+        shouldInclude: (Domain.Post) -> Bool
     ) async throws -> FeedBatchResult? {
-        let storyPredicate = storyFilter
         let fetcher = pageFetcher
         return try await localPaginator.loadBatch(
             fetchPage: { request in
@@ -192,9 +211,7 @@ extension FeedViewModel {
                 guard commitEachPage, let self, self.feedGeneration == generation else { return }
                 self.paginator = updatedPaginator
             },
-            shouldInclude: { post in
-                storyPredicate(post) && (!hideRead || !post.isRead)
-            }
+            shouldInclude: shouldInclude
         )
     }
 
@@ -202,9 +219,41 @@ extension FeedViewModel {
     public func showReadPosts() {
         guard !hiddenReadPosts.isEmpty else { return }
         isShowingReadPostsOverride = true
+        hiddenByReadPostIDs.removeAll(keepingCapacity: true)
         hasOnlyHiddenReadPosts = false
-        feedLoader.data = annotatedPosts(from: hiddenReadPosts)
+        hasOnlyFilteredPosts = false
+        let predicate = currentStoryPredicate()
+        let visible = fetchedFeedPosts.filter { predicate($0) }
+        feedLoader.data = annotatedPosts(from: visible)
         hiddenReadPosts = []
+    }
+
+    @MainActor
+    @discardableResult
+    public func hideDomain(_ domain: String) async -> Bool {
+        do {
+            let previous = storyFiltersController.filters
+            let updated = try await storyFiltersController.addDomain(domain)
+            guard updated != previous else { return false }
+            applyCurrentStoryFilters()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    @MainActor
+    @discardableResult
+    public func unhideDomain(_ domain: String) async -> Bool {
+        do {
+            let previous = storyFiltersController.filters
+            let updated = try await storyFiltersController.removeDomain(domain)
+            guard updated != previous else { return false }
+            applyCurrentStoryFilters()
+            return true
+        } catch {
+            return false
+        }
     }
 
     public func clearPaginationError() {
@@ -236,21 +285,27 @@ extension FeedViewModel {
             var seen: Set<Int> = []
             let unique = annotated.filter { seen.insert($0.id).inserted }
             paginator.reset(usesCursorPagination: false)
+            fetchedFeedPosts = []
+            hiddenByReadPostIDs = []
             hiddenReadPosts = []
             hasOnlyHiddenReadPosts = false
+            hasOnlyFilteredPosts = false
             return unique
         }
 
+        _ = await storyFiltersController.refreshFilters()
+        guard generation == feedGeneration else { return [] }
+
         let hideRead = shouldHideReadPosts
-        let storyPredicate = storyFilter
+        let storyPredicate = currentStoryPredicate()
         var localPaginator = FeedPaginator(usesCursorPagination: activePostType.usesCursorPagination)
 
         guard let batch = try await loadPages(
             using: &localPaginator,
             postType: activePostType,
             generation: generation,
-            hideRead: hideRead,
-            commitEachPage: false
+            commitEachPage: false,
+            shouldInclude: { post in storyPredicate(post) && (!hideRead || !post.isRead) }
         ) else {
             return []
         }
@@ -259,15 +314,20 @@ extension FeedViewModel {
         // metadata belong to this model and must follow the same feed refresh.
         guard generation == feedGeneration else { return [] }
         paginator = localPaginator
+        fetchedFeedPosts = batch.allPosts
+        hiddenByReadPostIDs = hideRead ? Set(batch.allPosts.filter(\.isRead).map(\.id)) : []
         if batch.visiblePosts.isEmpty {
             let revealableReadPosts = hideRead
                 ? batch.hiddenPosts.filter { $0.isRead && storyPredicate($0) }
                 : []
             hiddenReadPosts = revealableReadPosts
             hasOnlyHiddenReadPosts = !revealableReadPosts.isEmpty
+            hasOnlyFilteredPosts = revealableReadPosts.isEmpty
+                && batch.allPosts.contains { !storyPredicate($0) }
         } else {
             hiddenReadPosts = []
             hasOnlyHiddenReadPosts = false
+            hasOnlyFilteredPosts = false
         }
         return batch.visiblePosts
     }
@@ -288,9 +348,14 @@ extension FeedViewModel {
     private func reset(clearPosts: Bool = false) {
         if clearPosts {
             feedLoader.data = []
+            fetchedFeedPosts = []
+            hiddenByReadPostIDs = []
             hiddenReadPosts = []
             hasOnlyHiddenReadPosts = false
+            hasOnlyFilteredPosts = false
         }
+        filterBackfillTask?.cancel()
+        filterBackfillTask = nil
         isShowingReadPostsOverride = false
         paginator.reset(usesCursorPagination: postType.usesCursorPagination)
         feedGeneration += 1
@@ -341,6 +406,9 @@ extension FeedViewModel {
         if let index = feedLoader.data.firstIndex(where: { $0.id == updatedPost.id }) {
             feedLoader.data[index] = postToStore
         }
+        if let fetchedIndex = fetchedFeedPosts.firstIndex(where: { $0.id == updatedPost.id }) {
+            fetchedFeedPosts[fetchedIndex] = postToStore
+        }
         if let searchIndex = searchResults.firstIndex(where: { $0.id == updatedPost.id }) {
             searchResults[searchIndex] = postToStore
         }
@@ -357,6 +425,9 @@ extension FeedViewModel {
     private func updateBookmarkState(for postId: Int, isBookmarked: Bool) {
         if let index = feedLoader.data.firstIndex(where: { $0.id == postId }) {
             feedLoader.data[index].isBookmarked = isBookmarked
+        }
+        if let index = fetchedFeedPosts.firstIndex(where: { $0.id == postId }) {
+            fetchedFeedPosts[index].isBookmarked = isBookmarked
         }
         if let index = searchResults.firstIndex(where: { $0.id == postId }) {
             searchResults[index].isBookmarked = isBookmarked
@@ -405,6 +476,9 @@ extension FeedViewModel {
     private func updateReadState(for postId: Int, isRead: Bool) {
         if let index = feedLoader.data.firstIndex(where: { $0.id == postId }) {
             feedLoader.data[index].isRead = isRead
+        }
+        if let index = fetchedFeedPosts.firstIndex(where: { $0.id == postId }) {
+            fetchedFeedPosts[index].isRead = isRead
         }
         if let index = searchResults.firstIndex(where: { $0.id == postId }) {
             searchResults[index].isRead = isRead
@@ -540,13 +614,111 @@ private extension FeedViewModel {
             shouldSkipLoad: { [weak self] posts in
                 if !posts.isEmpty { return true }
                 return MainActor.assumeIsolated {
-                    self?.isAllCaughtUp == true
+                    self?.isAllCaughtUp == true || self?.isAllFilteredOut == true
                 }
             },
             loadData: { [weak self] in
                 try await self?.fetchFeed() ?? []
             }
         )
+    }
+
+    func currentStoryPredicate() -> StoryFilter {
+        let customFilter = storyFilter
+        let activeFilters = storyFiltersController.filters
+        return { post in
+            customFilter(post) && !activeFilters.matches(post)
+        }
+    }
+
+    func applyCurrentStoryFilters() {
+        guard postType != .bookmarks, hasLoadedOrIsLoadingFeed, !fetchedFeedPosts.isEmpty else { return }
+        let predicate = currentStoryPredicate()
+        let visible = fetchedFeedPosts.filter { post in
+            predicate(post) && !hiddenByReadPostIDs.contains(post.id)
+        }
+        if visible.isEmpty {
+            let revealableReadPosts = fetchedFeedPosts.filter { post in
+                hiddenByReadPostIDs.contains(post.id) && predicate(post)
+            }
+            hiddenReadPosts = revealableReadPosts
+            hasOnlyHiddenReadPosts = !revealableReadPosts.isEmpty
+            hasOnlyFilteredPosts = revealableReadPosts.isEmpty
+                && fetchedFeedPosts.contains { !predicate($0) }
+            feedLoader.data = []
+
+            if !paginator.hasReachedEnd, !isLoading, !isLoadingMore {
+                filterBackfillTask?.cancel()
+                filterBackfillTask = Task { @MainActor [weak self] in
+                    await self?.loadMoreAfterFilterEmptiedFeed()
+                }
+            }
+        } else {
+            filterBackfillTask?.cancel()
+            filterBackfillTask = nil
+            hiddenReadPosts = []
+            hasOnlyHiddenReadPosts = false
+            hasOnlyFilteredPosts = false
+            feedLoader.data = annotatedPosts(from: visible)
+        }
+    }
+
+    func loadMoreAfterFilterEmptiedFeed() async {
+        guard !isLoadingMore, !isLoading, postType != .bookmarks, !paginator.hasReachedEnd else { return }
+
+        let generation = feedGeneration
+        let activePostType = postType
+        var localPaginator = paginator
+
+        isLoadingMore = true
+        defer {
+            if generation == feedGeneration { isLoadingMore = false }
+        }
+
+        do {
+            let hideRead = shouldHideReadPosts
+            let predicate = currentStoryPredicate()
+            guard let batch = try await loadPages(
+                using: &localPaginator,
+                postType: activePostType,
+                generation: generation,
+                commitEachPage: true,
+                shouldInclude: { post in predicate(post) && (!hideRead || !post.isRead) }
+            ) else {
+                return
+            }
+
+            guard generation == feedGeneration else { return }
+            paginator = localPaginator
+            fetchedFeedPosts.append(contentsOf: batch.allPosts)
+            if hideRead {
+                hiddenByReadPostIDs.formUnion(batch.allPosts.filter(\.isRead).map(\.id))
+            }
+            if !batch.visiblePosts.isEmpty {
+                hiddenReadPosts = []
+                hasOnlyHiddenReadPosts = false
+                hasOnlyFilteredPosts = false
+                feedLoader.data = annotatedPosts(from: batch.visiblePosts)
+            } else {
+                let revealableReadPosts = fetchedFeedPosts.filter { post in
+                    hiddenByReadPostIDs.contains(post.id) && predicate(post)
+                }
+                hiddenReadPosts = revealableReadPosts
+                hasOnlyHiddenReadPosts = !revealableReadPosts.isEmpty
+                hasOnlyFilteredPosts = revealableReadPosts.isEmpty
+                    && fetchedFeedPosts.contains { !predicate($0) }
+            }
+        } catch {
+            if generation == feedGeneration { paginationError = error }
+        }
+    }
+
+    func startObservingStoryFilters() -> AnyCancellable {
+        storyFiltersController.notificationCenter.publisher(for: .storyFiltersDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.applyCurrentStoryFilters()
+            }
     }
 
     func scheduleReadPostsReload() {

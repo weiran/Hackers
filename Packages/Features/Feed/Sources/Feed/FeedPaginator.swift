@@ -20,12 +20,14 @@ public struct FeedPageRequest: Equatable, Sendable {
 }
 
 public struct FeedPageStep: Sendable {
+    public let allPosts: [Domain.Post]
     public let visiblePosts: [Domain.Post]
     public let hiddenPosts: [Domain.Post]
     public let reachedEnd: Bool
 }
 
 public struct FeedBatchResult: Sendable {
+    public let allPosts: [Domain.Post]
     public let visiblePosts: [Domain.Post]
     public let hiddenPosts: [Domain.Post]
     public let fetchedPageCount: Int
@@ -94,7 +96,7 @@ public struct FeedPaginator: Sendable {
 
         guard !annotatedPosts.isEmpty else {
             hasReachedEnd = true
-            return FeedPageStep(visiblePosts: [], hiddenPosts: [], reachedEnd: true)
+            return FeedPageStep(allPosts: [], visiblePosts: [], hiddenPosts: [], reachedEnd: true)
         }
 
         lastFetchedPage = request.page
@@ -124,6 +126,7 @@ public struct FeedPaginator: Sendable {
         }
 
         return FeedPageStep(
+            allPosts: uniquePosts,
             visiblePosts: visiblePosts,
             hiddenPosts: hiddenPosts,
             reachedEnd: hasReachedEnd
@@ -138,6 +141,7 @@ public struct FeedPaginator: Sendable {
         onPageConsumed: (FeedPaginator) -> Void = { _ in },
         shouldInclude: (Domain.Post) -> Bool
     ) async throws -> FeedBatchResult? {
+        var allPosts: [Domain.Post] = []
         var visiblePosts: [Domain.Post] = []
         var hiddenPosts: [Domain.Post] = []
         var fetchedPageCount = 0
@@ -150,12 +154,14 @@ public struct FeedPaginator: Sendable {
 
             let step = consumePage(annotatedPosts, for: request, shouldInclude: shouldInclude)
             fetchedPageCount += 1
+            allPosts.append(contentsOf: step.allPosts)
             visiblePosts.append(contentsOf: step.visiblePosts)
             hiddenPosts.append(contentsOf: step.hiddenPosts)
             onPageConsumed(self)
         }
 
         return FeedBatchResult(
+            allPosts: allPosts,
             visiblePosts: visiblePosts,
             hiddenPosts: hiddenPosts,
             fetchedPageCount: fetchedPageCount,

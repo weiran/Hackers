@@ -21,6 +21,7 @@ public enum AccessibilityIdentifier {
         public static let whatsNewPanelDismiss = "feed.whatsNewPanel.dismiss"
         public static let allCaughtUp = "feed.allCaughtUp"
         public static let showReadPosts = "feed.showReadPosts"
+        public static let allFilteredOut = "feed.allFilteredOut"
     }
 
     public enum Settings {

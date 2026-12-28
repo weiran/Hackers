@@ -660,6 +660,139 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
         assertAbsent(feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)])
     }
+
+    func testStoryFiltersPhraseDomainAndUndo() throws {
+        launchApp()
+        let feed = app.collectionViews[AccessibilityIdentifier.Feed.list]
+        assertFullyContained(feed, in: app, timeout: 8)
+
+        let airlinePostID = 48_345_248
+        let airlineRow = feed.buttons[AccessibilityIdentifier.Feed.post(airlinePostID)]
+        let swiftRow = feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
+        let jobRow = feed.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.jobPostID)]
+        assertHasVisibleIntersection(airlineRow, in: feed)
+        assertHasVisibleIntersection(swiftRow, in: feed)
+
+        // 1. Context menu hides stories from simpleflying.com and Undo restores them.
+        assertHittable(airlineRow).press(forDuration: 0.8)
+        let hideDomainAction = assertHittable(app.buttons["Hide Stories from simpleflying.com"])
+        attachScreenshot("Story context menu hide domain")
+        hideDomainAction.tap()
+
+        assertAbsent(airlineRow)
+        let undoButton = assertHittable(app.buttons[AccessibilityIdentifier.Toast.action])
+        assertHasVisibleIntersection(app.staticTexts["Hid stories from simpleflying.com"], in: app)
+        attachScreenshot("Hide domain undo toast")
+        undoButton.tap()
+        assertHasVisibleIntersection(airlineRow, in: feed, timeout: 8)
+        assertAbsent(undoButton)
+
+        // 2. Jobs feed shows the "is hiring" story before filtering.
+        assertHittable(feedMenu("Top")).tap()
+        assertHittable(app.buttons["Jobs"]).tap()
+        assertHasVisibleIntersection(jobRow, in: feed, timeout: 8)
+
+        // 3. Add "is hiring" and a pasted URL domain in Settings -> Feed -> Filters.
+        let filtersList = openFiltersSettings()
+        addFilter(
+            in: filtersList,
+            buttonID: AccessibilityIdentifier.Filters.addPhrase,
+            alertTitle: "Add Word or Phrase",
+            fieldPlaceholder: "Word or phrase",
+            input: "is hiring",
+            expectedRowID: AccessibilityIdentifier.Filters.phrase("is hiring")
+        )
+        addFilter(
+            in: filtersList,
+            buttonID: AccessibilityIdentifier.Filters.addDomain,
+            alertTitle: "Add Domain",
+            fieldPlaceholder: "example.com",
+            input: "https://www.simpleflying.com/united-airlines/",
+            expectedRowID: AccessibilityIdentifier.Filters.domain("simpleflying.com")
+        )
+        attachScreenshot("Filters screen")
+        closeFiltersSettings()
+
+        // 4. Jobs & Top hide matching stories while Search remains unaffected.
+        selectDestination("Feed")
+        assertAbsent(jobRow)
+        assertHasVisibleIntersection(app.staticTexts["No Stories to Show"], in: app, timeout: 8)
+
+        assertHittable(feedMenu("Jobs")).tap()
+        assertHittable(app.buttons["Top"]).tap()
+        assertHasVisibleIntersection(swiftRow, in: feed, timeout: 8)
+        assertAbsent(airlineRow)
+
+        selectDestination("Search")
+        let searchField = assertHittable(app.searchFields.firstMatch)
+        searchField.tap()
+        searchField.typeText("United Airlines")
+        let searchResults = app.collectionViews[AccessibilityIdentifier.Feed.searchResults]
+        assertHasVisibleIntersection(
+            searchResults.buttons[AccessibilityIdentifier.Feed.post(airlinePostID)],
+            in: searchResults,
+            timeout: 8
+        )
+
+        // 5. Remove both filters and verify the hidden stories return.
+        let reopenList = openFiltersSettings()
+        deleteFilter(rowID: AccessibilityIdentifier.Filters.phrase("is hiring"), in: reopenList)
+        deleteFilter(rowID: AccessibilityIdentifier.Filters.domain("simpleflying.com"), in: reopenList)
+        closeFiltersSettings()
+
+        selectDestination("Feed")
+        assertHasVisibleIntersection(airlineRow, in: feed, timeout: 8)
+
+        assertHittable(feedMenu("Top")).tap()
+        assertHittable(app.buttons["Jobs"]).tap()
+        assertHasVisibleIntersection(jobRow, in: feed, timeout: 8)
+    }
+
+    private func openFiltersSettings() -> XCUIElement {
+        selectDestination("You")
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+        let settingsForm = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
+        let filtersRow = app.buttons[AccessibilityIdentifier.Settings.filters]
+        scroll(settingsForm, untilVisible: filtersRow, horizontalOffset: 0.08)
+        assertHittable(filtersRow).tap()
+        let list = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Filters.list], in: app)
+        assertHasVisibleIntersection(app.staticTexts["Words and Phrases"], in: list)
+        assertHasVisibleIntersection(app.staticTexts["Domains"], in: list)
+        return list
+    }
+
+    private func addFilter(
+        in list: XCUIElement,
+        buttonID: String,
+        alertTitle: String,
+        fieldPlaceholder: String,
+        input: String,
+        expectedRowID: String
+    ) {
+        assertHittable(app.buttons[buttonID]).tap()
+        let alert = app.alerts[alertTitle]
+        assertHittable(alert.textFields[fieldPlaceholder]).typeText(input)
+        let addButton = alert.buttons["Add"]
+        XCTAssertTrue(addButton.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertNotNil(waitForStableFrame(of: addButton, timeout: 5) { _ in true })
+        assertHittable(addButton).tap()
+        assertHasVisibleIntersection(list.staticTexts[expectedRowID], in: list)
+    }
+
+    private func deleteFilter(rowID: String, in list: XCUIElement) {
+        let cell = assertHasVisibleIntersection(list.staticTexts[rowID], in: list)
+        cell.swipeLeft()
+        assertHittable(app.buttons["Delete"]).tap()
+        assertAbsent(cell)
+    }
+
+    private func closeFiltersSettings() {
+        let backButton = app.navigationBars.buttons.matching(
+            NSPredicate(format: "identifier == 'BackButton' OR label == 'Back' OR label == 'Settings'")
+        ).firstMatch
+        assertHittable(backButton).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
+    }
 }
 
 extension HackersUITestCase {

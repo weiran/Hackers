@@ -15,7 +15,7 @@ public final class StoryFiltersController {
     public private(set) var filters: StoryFilters = .empty
 
     @ObservationIgnored private let storyFiltersUseCase: any StoryFiltersUseCase
-    @ObservationIgnored private let notificationCenter: NotificationCenter
+    @ObservationIgnored public let notificationCenter: NotificationCenter
     @ObservationIgnored private var mutationGeneration = 0
     @ObservationIgnored private var activeMutationCount = 0
     @ObservationIgnored private var externalChangesObserver: NSObjectProtocol?

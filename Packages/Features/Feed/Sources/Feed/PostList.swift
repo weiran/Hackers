@@ -8,6 +8,7 @@ import UIKit
 /// All three lists share row actions and appearance. Keep each list's identity
 /// stable when the phone folds and its primary column changes width.
 struct PostList<Store: NavigationStoreProtocol>: View {
+    @Environment(ToastPresenter.self) private var toastPresenter
     let navigationStore: Store
     let viewModel: FeedViewModel
     let votingViewModel: VotingViewModel
@@ -226,6 +227,31 @@ struct PostList<Store: NavigationStoreProtocol>: View {
             Label("Share", systemImage: "square.and.arrow.up")
         }
         ProfileButton(post.by, fromFeed: true)
+
+        if !isSearch,
+           viewModel.postType != .bookmarks,
+           let domain = StoryFilters.storyDomain(for: post.url) {
+            Divider()
+
+            Button {
+                Task {
+                    if await viewModel.hideDomain(domain) {
+                        toastPresenter.show(
+                            text: "Hid stories from \(domain)",
+                            action: ToastAction(title: "Undo") {
+                                Task {
+                                    await viewModel.unhideDomain(domain)
+                                }
+                            }
+                        )
+                    } else {
+                        toastPresenter.show(text: "Couldn’t hide stories from \(domain)", kind: .failure)
+                    }
+                }
+            } label: {
+                Label("Hide Stories from \(domain)", systemImage: "eye.slash")
+            }
+        }
     }
 
     @ViewBuilder
