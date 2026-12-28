@@ -76,7 +76,7 @@ struct PostList<Store: NavigationStoreProtocol>: View {
             votingViewModel: votingViewModel,
             showThumbnails: viewModel.showThumbnails,
             compactMode: viewModel.compactFeedDesign,
-            dimReadPost: viewModel.dimReadPosts,
+            dimReadPost: viewModel.dimsReadPosts,
             opensArticle: viewModel.opensArticle(for: post),
             onRowTap: {
                 if viewModel.opensArticle(for: post) {
@@ -118,7 +118,7 @@ struct PostList<Store: NavigationStoreProtocol>: View {
         .listRowSeparator(.visible, edges: .bottom)
         .contextMenu { contextMenuContent(for: post) }
         .menuOrder(.fixed)
-        .accessibilityValue(post.isRead ? (viewModel.dimReadPosts ? "read, dimmed" : "read") : "unread")
+        .accessibilityValue(post.isRead ? (viewModel.dimsReadPosts ? "read, dimmed" : "read") : "unread")
     }
 
     @ViewBuilder

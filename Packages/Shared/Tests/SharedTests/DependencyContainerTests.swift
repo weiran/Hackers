@@ -152,7 +152,7 @@ private final class StubSettingsUseCase: SettingsUseCase, @unchecked Sendable {
     var textSize: TextSize = .medium
     var tapToOpen: TapToOpen = .comments
     var compactFeedDesign: Bool = false
-    var dimReadPosts: Bool = true
+    var readPostsDisplay: ReadPostsDisplay = .dim
     var swipeCollapseThreads: Bool = true
     var showNextCommentButton: Bool = true
     func clearCache() async {}

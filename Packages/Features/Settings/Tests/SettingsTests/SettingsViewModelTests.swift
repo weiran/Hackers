@@ -27,7 +27,7 @@ struct SettingsViewModelTests {
         var textSize: TextSize = .medium
         var tapToOpen: TapToOpen = .comments
         var compactFeedDesign = false
-        var dimReadPosts = true
+        var readPostsDisplay: ReadPostsDisplay = .dim
         var swipeCollapseThreads = true
         var showNextCommentButton = true
         var clearCacheCallCount = 0
@@ -49,7 +49,7 @@ struct SettingsViewModelTests {
         mockSettingsUseCase.rememberFeedCategory = true
         mockSettingsUseCase.textSize = .large
         mockSettingsUseCase.compactFeedDesign = true
-        mockSettingsUseCase.dimReadPosts = false
+        mockSettingsUseCase.readPostsDisplay = .hide
         mockSettingsUseCase.swipeCollapseThreads = false
         mockSettingsUseCase.showNextCommentButton = false
 
@@ -61,7 +61,7 @@ struct SettingsViewModelTests {
         #expect(viewModel.rememberFeedCategory == true)
         #expect(viewModel.textSize == .large)
         #expect(viewModel.compactFeedDesign == true)
-        #expect(viewModel.dimReadPosts == false)
+        #expect(viewModel.readPostsDisplay == .hide)
         #expect(viewModel.swipeCollapseThreads == false)
         #expect(viewModel.showNextCommentButton == false)
     }
@@ -76,7 +76,7 @@ struct SettingsViewModelTests {
         viewModel.rememberFeedCategory = true
         viewModel.textSize = .large
         viewModel.compactFeedDesign = true
-        viewModel.dimReadPosts = false
+        viewModel.readPostsDisplay = .show
         viewModel.swipeCollapseThreads = false
         viewModel.showNextCommentButton = false
 
@@ -86,7 +86,7 @@ struct SettingsViewModelTests {
         #expect(mockSettingsUseCase.rememberFeedCategory == true)
         #expect(mockSettingsUseCase.textSize == .large)
         #expect(mockSettingsUseCase.compactFeedDesign == true)
-        #expect(mockSettingsUseCase.dimReadPosts == false)
+        #expect(mockSettingsUseCase.readPostsDisplay == .show)
         #expect(mockSettingsUseCase.swipeCollapseThreads == false)
         #expect(mockSettingsUseCase.showNextCommentButton == false)
     }

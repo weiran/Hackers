@@ -80,7 +80,7 @@ final class HackersScreenshotTests: XCTestCase {
             articleSource: .fixture,
             fixtureProfile: .marketing,
             readPostIDs: readPostIDs,
-            dimReadPosts: true,
+            readPostsDisplay: .dim,
             showThumbnails: true
         )
     }

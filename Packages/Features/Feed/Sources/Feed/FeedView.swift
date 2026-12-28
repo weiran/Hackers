@@ -25,8 +25,10 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
 
     public var body: some View {
         Group {
-            if viewModel.isLoading && viewModel.posts.isEmpty {
+            if viewModel.isLoading && viewModel.posts.isEmpty && !viewModel.isAllCaughtUp {
                 AppLoadingStateView(message: "Loading...")
+            } else if viewModel.isAllCaughtUp {
+                allCaughtUpView
             } else {
                 PostList(
                     navigationStore: navigationStore, viewModel: viewModel, votingViewModel: votingViewModel,
@@ -46,6 +48,26 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                 feedOptions([.ask, .show, .jobs])
             }
         }
+    }
+
+    private var allCaughtUpView: some View {
+        ScrollView {
+            ContentUnavailableView {
+                Label("All caught up", systemImage: "checkmark.circle")
+            } description: {
+                Text("You’ve read all the stories loaded so far.")
+            } actions: {
+                Button("Show Read Posts") {
+                    viewModel.showReadPosts()
+                }
+                .buttonStyle(.borderless)
+                .fontWeight(.semibold)
+                .accessibilityIdentifier(AccessibilityIdentifier.Feed.showReadPosts)
+            }
+            .containerRelativeFrame([.horizontal, .vertical])
+        }
+        .refreshable { await viewModel.refreshFeed() }
+        .accessibilityIdentifier(AccessibilityIdentifier.Feed.allCaughtUp)
     }
 
     private func feedOptions(_ types: [Domain.PostType]) -> some View {

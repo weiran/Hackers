@@ -347,11 +347,234 @@ struct FeedViewModelTests {
     }
 
     @MainActor
-    @Test("Dim read posts follows settings changes via notifications")
-    func dimReadPostsSyncsWithSettings() async throws {
-        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, dimReadPosts: true)
+    @Test("Read posts display follows settings changes via notifications")
+    func readPostsDisplaySyncsWithSettings() async throws {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1), SampleData.post(id: 2)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 1), SampleData.post(id: 2)]))
+        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, readPostsDisplay: .dim)
+        let readStatusUseCase = StubReadStatusUseCase(readIDs: [1])
         let viewModel = FeedViewModel(
-            postUseCase: StubPostUseCase(),
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settingsUseCase,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: StubSearchUseCase()
+        )
+
+        await viewModel.loadFeed()
+        #expect(viewModel.readPostsDisplay == .dim)
+        #expect(viewModel.dimsReadPosts == true)
+        #expect(viewModel.posts.map(\.id) == [1, 2])
+
+        // Switching Dim -> Show updates dimming without reloading the feed.
+        settingsUseCase.readPostsDisplay = .show
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(viewModel.readPostsDisplay == .show)
+        #expect(viewModel.dimsReadPosts == false)
+        #expect(postUseCase.requestedPages == [1])
+
+        // Switching Show -> Hide reloads the feed and hides read posts.
+        settingsUseCase.readPostsDisplay = .hide
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(viewModel.readPostsDisplay == .hide)
+        #expect(viewModel.dimsReadPosts == true)
+        #expect(viewModel.posts.map(\.id) == [2])
+        #expect(postUseCase.requestedPages == [1, 1])
+    }
+
+    @MainActor
+    @Test("Hide mode keeps newly read story in place while reading and hides it on refresh")
+    func hideReadPostsKeepsNewlyReadStoryUntilRefresh() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1), SampleData.post(id: 2), SampleData.post(id: 3)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 1), SampleData.post(id: 2), SampleData.post(id: 3)]))
+        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, readPostsDisplay: .hide)
+        let readStatusUseCase = StubReadStatusUseCase(readIDs: [1])
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settingsUseCase,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: StubSearchUseCase()
+        )
+
+        await viewModel.loadFeed()
+        #expect(viewModel.posts.map(\.id) == [2, 3])
+
+        // Opening story 2 marks it read in place without removing it from the list.
+        viewModel.markPostRead(viewModel.posts[0])
+        #expect(await readStatusUseCase.waitUntilMarkedRead(2))
+        #expect(viewModel.posts.map(\.id) == [2, 3])
+        #expect(viewModel.posts.first?.isRead == true)
+        #expect(viewModel.dimsReadPosts == true)
+
+        // Refreshing applies hiding to newly read story 2.
+        await viewModel.refreshFeed()
+        #expect(viewModel.posts.map(\.id) == [3])
+    }
+
+    @MainActor
+    @Test("Hide mode advances up to five pages and shows All Caught Up with Show Read Posts")
+    func hideReadPostsAdvancesUpToFivePagesAndRevealsOnDemand() async {
+        let postUseCase = StubPostUseCase()
+        for page in 1 ... 6 {
+            postUseCase.enqueue(.success([SampleData.post(id: page * 100)]))
+        }
+        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, readPostsDisplay: .hide)
+        let readStatusUseCase = StubReadStatusUseCase(readIDs: [100, 200, 300, 400, 500, 600])
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settingsUseCase,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: StubSearchUseCase()
+        )
+
+        await viewModel.loadFeed()
+
+        #expect(postUseCase.requestedPages == [1, 2, 3, 4, 5])
+        #expect(viewModel.posts.isEmpty)
+        #expect(viewModel.isAllCaughtUp == true)
+
+        // Repeated loadFeed() calls must not refetch while already caught up.
+        await viewModel.loadFeed()
+        #expect(postUseCase.requestedPages == [1, 2, 3, 4, 5])
+
+        // Tapping Show Read Posts reveals the loaded read stories dimmed, without changing the Hide setting.
+        viewModel.showReadPosts()
+        #expect(viewModel.isAllCaughtUp == false)
+        #expect(viewModel.posts.map(\.id) == [100, 200, 300, 400, 500])
+        #expect(viewModel.posts.allSatisfy { $0.isRead })
+        #expect(settingsUseCase.readPostsDisplay == .hide)
+
+        // Scrolling past revealed posts continues from page 6 and includes read stories for this view.
+        await viewModel.loadNextPage()
+        #expect(postUseCase.requestedPages == [1, 2, 3, 4, 5, 6])
+        #expect(viewModel.posts.map(\.id) == [100, 200, 300, 400, 500, 600])
+
+        // Pull to refresh restores hiding.
+        postUseCase.enqueue(.success([SampleData.post(id: 100)]))
+        postUseCase.enqueue(.success([]))
+        await viewModel.refreshFeed()
+        #expect(viewModel.posts.isEmpty)
+        #expect(viewModel.isAllCaughtUp == true)
+    }
+
+    @MainActor
+    @Test("Hide mode keeps raw cursor independent of visible rows for New, Jobs, and Pool", arguments: [PostType.newest, PostType.jobs, PostType.pool])
+    func hideReadPostsUsesRawCursorForCursorFeeds(postType: PostType) async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 300, type: postType), SampleData.post(id: 299, type: postType)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 299, type: postType), SampleData.post(id: 298, type: postType)]))
+        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, readPostsDisplay: .hide)
+        let readStatusUseCase = StubReadStatusUseCase(readIDs: [299])
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settingsUseCase,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: StubSearchUseCase()
+        )
+
+        await viewModel.changePostType(postType)
+        #expect(viewModel.posts.map(\.id) == [300])
+
+        await viewModel.loadNextPage()
+        #expect(postUseCase.requestedNextIDs == [nil, 299])
+        #expect(viewModel.posts.map(\.id) == [300, 298])
+    }
+
+    @MainActor
+    @Test("Hide mode auto-advances across an all-read cursor first page")
+    func hideReadPostsAutoAdvancesCursorFirstPage() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 50, type: .newest), SampleData.post(id: 49, type: .newest)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 49, type: .newest), SampleData.post(id: 48, type: .newest)]))
+        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, readPostsDisplay: .hide)
+        let readStatusUseCase = StubReadStatusUseCase(readIDs: [50, 49])
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settingsUseCase,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: StubSearchUseCase()
+        )
+
+        await viewModel.changePostType(.newest)
+
+        #expect(postUseCase.requestedNextIDs == [nil, 49])
+        #expect(viewModel.posts.map(\.id) == [48])
+        #expect(viewModel.isAllCaughtUp == false)
+    }
+
+    @MainActor
+    @Test("Initial load error during auto-advance surfaces error instead of All Caught Up")
+    func initialLoadErrorMidAutoAdvanceSurfacesError() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1)]))
+        postUseCase.enqueue(.failure(StubError.network))
+        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, readPostsDisplay: .hide)
+        let readStatusUseCase = StubReadStatusUseCase(readIDs: [1])
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settingsUseCase,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: StubSearchUseCase()
+        )
+
+        await viewModel.loadFeed()
+
+        #expect(viewModel.error is StubError)
+        #expect(viewModel.posts.isEmpty)
+        #expect(viewModel.isAllCaughtUp == false)
+    }
+
+    @MainActor
+    @Test("Next page error mid-auto-advance commits prior page and retries failed page")
+    func nextPageErrorMidAutoAdvanceRetriesFailedPage() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([SampleData.post(id: 1)]))
+        postUseCase.enqueue(.success([SampleData.post(id: 2)]))
+        postUseCase.enqueue(.failure(StubError.network))
+        postUseCase.enqueue(.success([SampleData.post(id: 3)]))
+        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, readPostsDisplay: .hide)
+        let readStatusUseCase = StubReadStatusUseCase(readIDs: [2])
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settingsUseCase,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: StubSearchUseCase()
+        )
+
+        await viewModel.loadFeed()
+        await viewModel.loadNextPage()
+        #expect(viewModel.paginationError is StubError)
+        #expect(viewModel.posts.map(\.id) == [1])
+
+        await viewModel.loadNextPage()
+        #expect(postUseCase.requestedPages == [1, 2, 3, 3])
+        #expect(viewModel.posts.map(\.id) == [1, 3])
+        #expect(viewModel.paginationError == nil)
+    }
+
+    @MainActor
+    @Test("Empty server feed is not treated as All Caught Up")
+    func trulyEmptyFeedIsNotAllCaughtUp() async {
+        let postUseCase = StubPostUseCase()
+        postUseCase.enqueue(.success([]))
+        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, readPostsDisplay: .hide)
+        let viewModel = FeedViewModel(
+            postUseCase: postUseCase,
             voteUseCase: StubVoteUseCase(),
             settingsUseCase: settingsUseCase,
             bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
@@ -359,12 +582,94 @@ struct FeedViewModelTests {
             searchUseCase: StubSearchUseCase()
         )
 
-        #expect(viewModel.dimReadPosts == true)
+        await viewModel.loadFeed()
 
-        settingsUseCase.dimReadPosts = false
-        try await Task.sleep(for: .milliseconds(10))
+        #expect(viewModel.posts.isEmpty)
+        #expect(viewModel.isAllCaughtUp == false)
+    }
 
-        #expect(viewModel.dimReadPosts == false)
+    @MainActor
+    @Test("Bookmarks and Search keep read posts visible and dimmed when Hide is selected")
+    func bookmarksAndSearchNeverHideReadPosts() async {
+        var bookmarked = SampleData.post(id: 77)
+        bookmarked.isBookmarked = true
+        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, readPostsDisplay: .hide)
+        let readStatusUseCase = StubReadStatusUseCase(readIDs: [77, 88])
+        let searchUseCase = StubSearchUseCase()
+        searchUseCase.enqueuePage(posts: [SampleData.post(id: 88)], page: 0, totalPages: 1)
+
+        let libraryModel = FeedViewModel(
+            postUseCase: StubPostUseCase(),
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settingsUseCase,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase(posts: [bookmarked])),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: searchUseCase,
+            library: true
+        )
+        await libraryModel.loadFeed()
+        #expect(libraryModel.posts.map(\.id) == [77])
+        #expect(libraryModel.posts.first?.isRead == true)
+        #expect(libraryModel.dimsReadPosts == true)
+        #expect(libraryModel.isAllCaughtUp == false)
+
+        let searchModel = FeedViewModel(
+            postUseCase: StubPostUseCase(),
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settingsUseCase,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: searchUseCase
+        )
+        searchModel.updateSearchQuery("swift")
+        #expect(await waitForSearchCompletion(of: searchModel))
+        #expect(searchModel.searchResults.map(\.id) == [88])
+        #expect(searchModel.searchResults.first?.isRead == true)
+        #expect(searchModel.dimsReadPosts == true)
+    }
+
+    @MainActor
+    @Test("Custom story filter and page fetcher compose cleanly with FeedViewModel")
+    func customStoryFilterAndPageFetcher() async {
+        let settingsUseCase = StubSettingsUseCase(showThumbnails: true, readPostsDisplay: .hide)
+        let readStatusUseCase = StubReadStatusUseCase(readIDs: [1])
+        let viewModel = FeedViewModel(
+            postUseCase: StubPostUseCase(),
+            voteUseCase: StubVoteUseCase(),
+            settingsUseCase: settingsUseCase,
+            bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
+            readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
+            searchUseCase: StubSearchUseCase(),
+            storyFilter: { !$0.title.contains("Hiring") },
+            pageFetcher: { _, request in
+                switch request.page {
+                case 1:
+                    [
+                        SampleData.post(id: 1),
+                        Post(
+                            id: 2,
+                            url: URL(string: "https://example.com/2")!,
+                            title: "Who is Hiring",
+                            age: "1h",
+                            commentsCount: 0,
+                            by: "whoishiring",
+                            score: 10,
+                            postType: .best,
+                            upvoted: false
+                        )
+                    ]
+                case 2:
+                    [SampleData.post(id: 3)]
+                default:
+                    []
+                }
+            }
+        )
+
+        await viewModel.loadFeed()
+
+        #expect(viewModel.posts.map(\.id) == [3])
+        #expect(viewModel.isAllCaughtUp == false)
     }
 
     @MainActor
@@ -527,6 +832,7 @@ private final class StubPostUseCase: PostUseCase, @unchecked Sendable {
     var beforeResponse: (@Sendable (PostType, Int?) async -> Void)?
     private(set) var requestedTypes: [PostType] = []
     private(set) var requestedPages: [Int] = []
+    private(set) var requestedNextIDs: [Int?] = []
 
     func enqueue(_ result: Result<[Post], Error>) {
         responses.append(result)
@@ -535,6 +841,7 @@ private final class StubPostUseCase: PostUseCase, @unchecked Sendable {
     func getPosts(type: PostType, page: Int, nextId: Int?) async throws -> [Post] {
         requestedTypes.append(type)
         requestedPages.append(page)
+        requestedNextIDs.append(nextId)
         guard !responses.isEmpty else { return [] }
         let result = responses.removeFirst()
         await beforeResponse?(type, nextId)
@@ -707,7 +1014,7 @@ private final class StubSettingsUseCase: SettingsUseCase, @unchecked Sendable {
     var textSize: TextSize = .medium
     var tapToOpen: TapToOpen = .comments
     var compactFeedDesign: Bool = false
-    private var storedDimReadPosts: Bool
+    private var storedReadPostsDisplay: ReadPostsDisplay
     var swipeCollapseThreads: Bool = true
     var showNextCommentButton: Bool = true
 
@@ -715,12 +1022,12 @@ private final class StubSettingsUseCase: SettingsUseCase, @unchecked Sendable {
         showThumbnails: Bool,
         rememberFeedCategory: Bool = false,
         lastFeedCategory: PostType? = nil,
-        dimReadPosts: Bool = true
+        readPostsDisplay: ReadPostsDisplay = .dim
     ) {
         storedShowThumbnails = showThumbnails
         storedRememberFeedCategory = rememberFeedCategory
         storedLastFeedCategory = lastFeedCategory
-        storedDimReadPosts = dimReadPosts
+        storedReadPostsDisplay = readPostsDisplay
     }
 
     var showThumbnails: Bool {
@@ -750,10 +1057,10 @@ private final class StubSettingsUseCase: SettingsUseCase, @unchecked Sendable {
         }
     }
 
-    var dimReadPosts: Bool {
-        get { storedDimReadPosts }
+    var readPostsDisplay: ReadPostsDisplay {
+        get { storedReadPostsDisplay }
         set {
-            storedDimReadPosts = newValue
+            storedReadPostsDisplay = newValue
             NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
         }
     }

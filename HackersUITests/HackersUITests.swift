@@ -180,7 +180,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         for mode in ["Embedded Browser", "System Browser"] {
             try selectBrowserMode(mode, using: picker)
-            let nextRow = app.switches[AccessibilityIdentifier.Settings.dimReadPosts]
+            let nextRow = app.buttons[AccessibilityIdentifier.Settings.readPostsDisplay]
             scroll(settings, untilVisible: nextRow)
             assertHittable(nextRow)
             assertAbsent(reader)
@@ -492,6 +492,173 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         }
         assertHittable(result).tap()
         assertFixtureArticleLoaded(text: "Swift 6.2 Migration Guide")
+    }
+
+    func testReadPostsModesMigrationAndFullyReadFirstPage() throws {
+        // 1. Default Dim, switch to Show, switch to Hide, keep newly read story in place,
+        // and keep read posts visible and dimmed in Bookmarks, Search, and Profile.
+        launchApp(configuration: UITestLaunchConfiguration(
+            readPostIDs: [screenshotPostID],
+            authenticated: true
+        ))
+
+        let feed = app.collectionViews[AccessibilityIdentifier.Feed.list]
+        assertFullyContained(feed, in: app, timeout: 8)
+        let readRow = assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
+            in: feed
+        )
+        XCTAssertEqual(readRow.value as? String, "read, dimmed")
+
+        // Bookmark the read story so we can verify Library keeps it visible and dimmed under Hide.
+        assertHittable(readRow).press(forDuration: 0.8)
+        assertHittable(app.buttons["Save Bookmark"].firstMatch).tap()
+
+        func setReadPostsMode(_ option: String, captureMenu: Bool = false) {
+            selectDestination("You")
+            assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+            let form = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
+            let picker = app.buttons[AccessibilityIdentifier.Settings.readPostsDisplay]
+            scroll(form, untilVisible: picker, horizontalOffset: 0.08)
+            assertHittable(picker).tap()
+            if captureMenu {
+                assertHittable(app.buttons["Hide"])
+                attachScreenshot("Read Posts settings menu")
+            }
+            assertHittable(app.buttons[option]).tap()
+            let selection = NSPredicate(format: "value == %@ OR label CONTAINS %@", option, option)
+            let updated = app.buttons.matching(identifier: AccessibilityIdentifier.Settings.readPostsDisplay)
+                .matching(selection).firstMatch
+            XCTAssertTrue(updated.waitForExistence(timeout: 10), "Expected Read Posts selection: \(option)")
+            assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
+        }
+
+        // Switch to Show: read story stays visible and undimmed.
+        setReadPostsMode("Show")
+        selectDestination("Feed")
+        let undimmedRow = assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
+            in: feed
+        )
+        XCTAssertEqual(undimmedRow.value as? String, "read")
+
+        // Switch to Hide: already-read story is hidden from Feed.
+        setReadPostsMode("Hide", captureMenu: true)
+        selectDestination("Feed")
+        assertAbsent(feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8)
+
+        // Opening an unread story marks it read but keeps it in place while reading.
+        let unreadRow = assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)],
+            in: feed
+        )
+        XCTAssertEqual(unreadRow.value as? String, "unread")
+        tapPost(unreadRow)
+        let sidebar = UIDevice.current.userInterfaceIdiom == .pad
+        if !sidebar {
+            assertFullyContained(expandedCommentsTitle, in: app, timeout: 8)
+            edgeSwipeBack()
+        }
+        let newlyReadRow = assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)],
+            in: feed
+        )
+        XCTAssertEqual(newlyReadRow.value as? String, "read, dimmed")
+
+        // Bookmarks keeps read posts visible and dimmed under Hide.
+        selectDestination("Library")
+        let bookmarkedRow = assertHasVisibleIntersection(
+            app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
+            in: app
+        )
+        XCTAssertEqual(bookmarkedRow.value as? String, "read, dimmed")
+
+        // Search keeps read posts visible and dimmed under Hide.
+        selectDestination("Search")
+        let searchField = assertHittable(app.searchFields.firstMatch)
+        searchField.tap()
+        searchField.typeText("Swift 6.2 Released")
+        let searchResults = app.collectionViews[AccessibilityIdentifier.Feed.searchResults]
+        let searchRow = assertHasVisibleIntersection(
+            searchResults.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
+            in: searchResults
+        )
+        XCTAssertEqual(searchRow.value as? String, "read, dimmed")
+
+        // Profile Posts keeps read posts visible and dimmed under Hide.
+        selectDestination("You")
+        let profileTabs = app.segmentedControls["profile.history"]
+        assertHittable(profileTabs.buttons["Posts"]).tap()
+        let profileRow = assertHasVisibleIntersection(
+            app.buttons["profile.item.\(screenshotPostID)"],
+            in: app
+        )
+        XCTAssertEqual(profileRow.value as? String, "read, dimmed")
+
+        // 2. Migration from legacy Dim Read Posts preference (OFF -> Show, ON -> Dim).
+        launchApp(configuration: UITestLaunchConfiguration(
+            readPostIDs: [screenshotPostID],
+            legacyDimReadPosts: false
+        ))
+        assertFullyContained(feed, in: app, timeout: 8)
+        let migratedOffRow = assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
+            in: feed
+        )
+        XCTAssertEqual(migratedOffRow.value as? String, "read")
+
+        launchApp(configuration: UITestLaunchConfiguration(
+            readPostIDs: [screenshotPostID],
+            legacyDimReadPosts: true
+        ))
+        assertFullyContained(feed, in: app, timeout: 8)
+        let migratedOnRow = assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
+            in: feed
+        )
+        XCTAssertEqual(migratedOnRow.value as? String, "read, dimmed")
+
+        // 3. Hide with the whole first page read via HACKERS_UI_READ_POST_IDS:
+        // auto-advances Top to page 2, shows All Caught Up on Ask with Show Read Posts,
+        // and advances Pool using its raw fetched cursor.
+        let fullyReadIDs = Set(UITestFixtureReference.firstPagePostIDs + [UITestFixtureReference.askPostID])
+        launchApp(configuration: UITestLaunchConfiguration(
+            readPostIDs: fullyReadIDs,
+            readPostsDisplay: .hide
+        ))
+        assertFullyContained(feed, in: app, timeout: 8)
+        assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.secondPagePostID)],
+            in: feed,
+            timeout: 8
+        )
+        assertAbsent(feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)])
+
+        assertHittable(feedMenu("Top")).tap()
+        assertHittable(app.buttons["Ask"]).tap()
+        assertHasVisibleIntersection(app.staticTexts["All caught up"], in: app, timeout: 8)
+        assertHasVisibleIntersection(app.staticTexts["You’ve read all the stories loaded so far."], in: app)
+        let showReadPostsButton = assertHittable(app.buttons[AccessibilityIdentifier.Feed.showReadPosts])
+        attachScreenshot("All caught up empty state")
+        showReadPostsButton.tap()
+
+        let revealedAskRow = assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.askPostID)],
+            in: feed,
+            timeout: 8
+        )
+        XCTAssertEqual(revealedAskRow.value as? String, "read, dimmed")
+        assertAbsent(app.staticTexts["All caught up"])
+
+        // Pool page 1 (screenshotPostID) is read; raw cursor advances to page 2 (searchOnlyPostID).
+        assertHittable(feedMenu("Ask")).tap()
+        assertHittable(app.buttons["Pool"]).tap()
+        assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)],
+            in: feed,
+            timeout: 8
+        )
+        assertAbsent(feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)])
     }
 }
 

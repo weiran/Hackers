@@ -45,7 +45,7 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
     private let commentsByPostID: [Int: [Comment]]
 
     private var availablePosts: [Post] {
-        searchPosts + [askPost, showPost, jobPost]
+        searchPosts + [secondPagePost, askPost, showPost, jobPost]
     }
 
     private let failFirstCommentLoad: Bool
@@ -171,11 +171,14 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
     }
 
     func getPosts(type: PostType, page: Int, nextId: Int?) async throws -> [Post] {
-        guard page == 1 else { return [] }
         if let nextId {
             guard type == .pool, nextId == UITestFixtureReference.screenshotPostID else { return [] }
             return [try feedPost(id: nextId), try feedPost(id: Self.searchOnlyPostID)]
         }
+        if type == .news, page == 2 {
+            return [secondPagePost]
+        }
+        guard page == 1 else { return [] }
         switch type {
         case .news, .best, .active:
             return posts
@@ -336,6 +339,18 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
             totalResults: matches.count,
             hasMore: page + 1 < totalPages
         )
+    }
+
+    private var secondPagePost: Post {
+        Self.makePost(PostFixture(
+            id: UITestFixtureReference.secondPagePostID,
+            url: "https://sqlite.org/storage-notes",
+            title: "SQLite 4.0 Storage Engine Notes",
+            age: "6 hours ago",
+            commentsCount: 89,
+            by: "drh",
+            score: 214
+        ))
     }
 
     private var askPost: Post {

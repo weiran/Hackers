@@ -19,6 +19,8 @@ public enum AccessibilityIdentifier {
 
         public static let whatsNewPanel = "feed.whatsNewPanel"
         public static let whatsNewPanelDismiss = "feed.whatsNewPanel.dismiss"
+        public static let allCaughtUp = "feed.allCaughtUp"
+        public static let showReadPosts = "feed.showReadPosts"
     }
 
     public enum Settings {
@@ -30,7 +32,7 @@ public enum AccessibilityIdentifier {
         public static let compactFeed = "settings.compactFeed"
         public static let linkBrowserMode = "settings.linkBrowserMode"
         public static let safariReaderMode = "settings.safariReaderMode"
-        public static let dimReadPosts = "settings.dimReadPosts"
+        public static let readPostsDisplay = "settings.readPostsDisplay"
         public static let filters = "settings.filters"
         public static let swipeCollapseThreads = "settings.swipeCollapseThreads"
         public static let showNextCommentButton = "settings.showNextCommentButton"

@@ -44,8 +44,8 @@ public final class SettingsViewModel: @unchecked Sendable {
         didSet { propagateChangesIfNeeded(\.compactFeedDesign, compactFeedDesign) }
     }
 
-    public var dimReadPosts: Bool = true {
-        didSet { propagateChangesIfNeeded(\.dimReadPosts, dimReadPosts) }
+    public var readPostsDisplay: ReadPostsDisplay = .dim {
+        didSet { if hasLoadedSettings { settingsUseCase.readPostsDisplay = readPostsDisplay } }
     }
 
     public var swipeCollapseThreads: Bool = true {
@@ -72,7 +72,7 @@ public final class SettingsViewModel: @unchecked Sendable {
         rememberFeedCategory = settingsUseCase.rememberFeedCategory
         textSize = settingsUseCase.textSize
         compactFeedDesign = settingsUseCase.compactFeedDesign
-        dimReadPosts = settingsUseCase.dimReadPosts
+        readPostsDisplay = settingsUseCase.readPostsDisplay
         swipeCollapseThreads = settingsUseCase.swipeCollapseThreads
         showNextCommentButton = settingsUseCase.showNextCommentButton
 
@@ -90,8 +90,6 @@ public final class SettingsViewModel: @unchecked Sendable {
             settingsUseCase.rememberFeedCategory = value
         case \.compactFeedDesign:
             settingsUseCase.compactFeedDesign = value
-        case \.dimReadPosts:
-            settingsUseCase.dimReadPosts = value
         case \.swipeCollapseThreads:
             settingsUseCase.swipeCollapseThreads = value
         case \.showNextCommentButton:

@@ -3,8 +3,17 @@ public enum UITestFixtureReference {
     public static let longCommentsPostID = 48_345_840
     public static let largeCommentsPostID = 48_399_999
     public static let searchOnlyPostID = 48_400_101
+    public static let secondPagePostID = 48_400_202
     public static let jobPostID = 48_000_301
     public static let askPostID = 48_000_101
+
+    public static let firstPagePostIDs: [Int] = [
+        48_345_248, 48_347_354, 48_345_840, screenshotPostID, 48_349_527,
+        48_353_497, 48_346_257, 48_348_864, 48_350_149, 48_345_896,
+        48_345_282, 48_344_961, 48_349_487, 48_345_694, 48_352_939,
+        48_350_131, 48_347_153, 48_340_411, 48_352_627, 48_343_683,
+        48_346_693, 48_345_090
+    ]
 
     public static let firstLongCommentID = 48_346_154
     public static let secondLongRootCommentID = 48_354_612

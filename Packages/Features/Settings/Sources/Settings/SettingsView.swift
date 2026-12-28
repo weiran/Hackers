@@ -191,10 +191,15 @@ public struct SettingsView: View {
                         Label("Remember Feed Category", systemImage: "list.bullet")
                     }
 
-                    Toggle(isOn: $viewModel.dimReadPosts) {
-                        Label("Dim Read Posts", systemImage: "circle.lefthalf.filled")
+                    Picker(selection: $viewModel.readPostsDisplay) {
+                        ForEach(ReadPostsDisplay.allCases, id: \.self) { option in
+                            Text(option.displayName).tag(option)
+                        }
+                    } label: {
+                        Label("Read Posts", systemImage: "circle.lefthalf.filled")
                     }
-                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.dimReadPosts)
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.readPostsDisplay)
 
                     NavigationLink {
                         FiltersView(viewModel: filtersViewModel)

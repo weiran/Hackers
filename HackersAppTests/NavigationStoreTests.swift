@@ -17,7 +17,7 @@ struct NavigationStoreTests {
         var textSize: TextSize = .medium
         var tapToOpen: TapToOpen = .comments
         var compactFeedDesign = false
-        var dimReadPosts = true
+        var readPostsDisplay: ReadPostsDisplay = .dim
         var swipeCollapseThreads = true
         var showNextCommentButton = true
         func clearCache() async {}
