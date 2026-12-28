@@ -43,14 +43,16 @@ struct ReadingDetail: View {
             )
             .id(destination)
         case let .comments(postID, target):
+            let initialPost = navigationStore.selectedPost?.id == postID ? navigationStore.selectedPost : nil
             CommentsView<ReadingNavigation>(
                 navigationStore: navigationStore,
                 postID: postID,
-                initialPost: navigationStore.selectedPost?.id == postID ? navigationStore.selectedPost : nil,
+                initialPost: initialPost,
                 targetCommentID: target,
+                recordsResolvedLinkVisit: initialPost == nil,
                 viewModel: commentsViewModels.viewModel(
                     postID: postID,
-                    initialPost: navigationStore.selectedPost?.id == postID ? navigationStore.selectedPost : nil
+                    initialPost: initialPost
                 )
             )
             .id(destination)
@@ -188,6 +190,7 @@ final class BrowserControllerCache {
 @MainActor
 final class CommentsViewModelCache {
     private static let capacity = 8
+    private let historyController: HistoryController
     private let collapsedThreads: CollapsedThreadsStore? = {
         #if DEBUG
         if UITestingBootstrap.isEnabled {
@@ -201,12 +204,21 @@ final class CommentsViewModelCache {
     private var models: [Int: CommentsViewModel] = [:]
     private var recentPostIDs: [Int] = []
 
+    init(historyController: HistoryController = DependencyContainer.shared.makeHistoryController()) {
+        self.historyController = historyController
+    }
+
     func viewModel(postID: Int, initialPost: Post?) -> CommentsViewModel {
         if let model = models[postID] {
             markRecent(postID)
             return model
         }
-        let model = CommentsViewModel(postID: postID, initialPost: initialPost, collapsedThreads: collapsedThreads)
+        let model = CommentsViewModel(
+            postID: postID,
+            initialPost: initialPost,
+            historyController: historyController,
+            collapsedThreads: collapsedThreads
+        )
         models[postID] = model
         markRecent(postID)
         if recentPostIDs.count > Self.capacity {

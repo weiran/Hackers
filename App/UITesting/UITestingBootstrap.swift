@@ -1,4 +1,5 @@
 #if DEBUG
+import Data
 import Domain
 import Foundation
 import Shared
@@ -50,9 +51,11 @@ enum UITestingBootstrap {
         )
         let bookmarksUseCase = UITestBookmarksUseCase()
         let readStatusUseCase = UITestReadStatusUseCase()
+        let historyUseCase = HistoryRepository(store: UITestHistoryKeyValueStore.fromEnvironment())
         let votingStateProvider = UITestVotingStateProvider()
         let bookmarksController = BookmarksController(bookmarksUseCase: bookmarksUseCase)
         let readStatusController = ReadStatusController(readStatusUseCase: readStatusUseCase)
+        let historyController = HistoryController(historyUseCase: historyUseCase)
 
         DependencyContainer.setOverrides(DependencyContainer.Overrides(
             postUseCase: { fixtures },
@@ -61,6 +64,7 @@ enum UITestingBootstrap {
             settingsUseCase: { settingsUseCase },
             bookmarksUseCase: { bookmarksUseCase },
             readStatusUseCase: { readStatusUseCase },
+            historyUseCase: { historyUseCase },
             searchUseCase: { fixtures },
             supportUseCase: { UITestSupportUseCase() },
             votingStateProvider: { votingStateProvider },
@@ -69,7 +73,8 @@ enum UITestingBootstrap {
             whatsNewUseCase: { UITestWhatsNewUseCase() },
             sessionService: { SessionService(authenticationUseCase: authenticationUseCase) },
             bookmarksController: { bookmarksController },
-            readStatusController: { readStatusController }
+            readStatusController: { readStatusController },
+            historyController: { historyController }
         ))
     }
 }

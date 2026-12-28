@@ -493,6 +493,128 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(result).tap()
         assertFixtureArticleLoaded(text: "Swift 6.2 Migration Guide")
     }
+
+    func testBrowsingHistoryOrderPersistenceAndClear() throws {
+        let historyStorage = UUID()
+        let firstStoryID = screenshotPostID
+        let secondStoryID = longCommentsPostID
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let configuration = UITestLaunchConfiguration(browserMode: .customBrowser)
+
+        launchApp(configuration: configuration, historyStorage: historyStorage)
+        let feed = app.collectionViews[AccessibilityIdentifier.Feed.list]
+        assertFullyContained(feed, in: app, timeout: 8)
+
+        for storyID in [firstStoryID, secondStoryID] {
+            let row = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(storyID)], timeout: 8)
+            tapPost(row)
+            if pad {
+                assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
+            } else {
+                assertFullyContained(browserView, in: app, timeout: 8)
+                edgeSwipeBack()
+                assertHittable(feedMenu("Top"))
+            }
+        }
+
+        selectDestination("Library")
+        let picker = app.segmentedControls[AccessibilityIdentifier.Library.picker]
+        assertHittable(picker.buttons["History"]).tap()
+        let historyList = app.collectionViews[AccessibilityIdentifier.Library.historyList]
+        assertFullyContained(historyList, in: app, timeout: 8)
+        assertHasVisibleIntersection(app.staticTexts["Today"], in: app)
+        let firstRow = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(firstStoryID)])
+        let secondRow = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(secondStoryID)])
+        XCTAssertLessThan(secondRow.frame.minY, firstRow.frame.minY)
+        attachScreenshot("Browsing history after opening two stories")
+
+        app.terminate()
+        launchApp(configuration: configuration, historyStorage: historyStorage)
+        selectDestination("Library")
+        let relaunchedPicker = app.segmentedControls[AccessibilityIdentifier.Library.picker]
+        assertHittable(relaunchedPicker.buttons["History"]).tap()
+        let relaunchedList = app.collectionViews[AccessibilityIdentifier.Library.historyList]
+        assertFullyContained(relaunchedList, in: app, timeout: 8)
+        let relaunchedFirst = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(firstStoryID)])
+        let relaunchedSecond = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(secondStoryID)])
+        XCTAssertLessThan(relaunchedSecond.frame.minY, relaunchedFirst.frame.minY)
+        attachScreenshot("Browsing history after relaunch")
+
+        // The thumbnail opens the article, while the row opens comments.
+        let secondFrame = relaunchedSecond.frame
+        tapAbsolutePoint(x: secondFrame.minX + secondFrame.width * 0.08, y: secondFrame.midY)
+        if pad {
+            assertHasVisibleIntersection(browserView, in: app, timeout: 8)
+        } else {
+            assertHasVisibleIntersection(browserView, in: app, timeout: 8)
+            assertFixtureArticleLoaded()
+            assertAbsent(expandedCommentsTitle, timeout: 2)
+            edgeSwipeBack()
+            assertFullyContained(relaunchedList, in: app, timeout: 8)
+        }
+
+        let rowToOpen = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(firstStoryID)])
+        tapPost(rowToOpen)
+        if pad {
+            assertHasVisibleIntersection(commentsList.staticTexts["Swift 6.2 Released"], in: commentsList, timeout: 8)
+        } else {
+            assertFullyContained(browserView, in: app, timeout: 8)
+            assertHasVisibleIntersection(expandedCommentsTitle, in: app, timeout: 8)
+            edgeSwipeBack()
+            assertFullyContained(relaunchedList, in: app, timeout: 8)
+        }
+        XCTAssertTrue(
+            waitForHistoryOrder(upperID: firstStoryID, lowerID: secondStoryID),
+            "Reopening a story should move it to the top of History"
+        )
+        attachScreenshot("Browsing history after reopening a story")
+
+        let rowToRemove = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(secondStoryID)])
+        rowToRemove.swipeLeft()
+        let remove = assertHittable(app.buttons["Delete"], timeout: 8)
+        remove.tap()
+        XCTAssertTrue(rowToRemove.waitForNonExistence(timeout: 8))
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(firstStoryID)])
+        attachScreenshot("Browsing history after swipe removal")
+
+        selectDestination("You")
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+        let form = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
+        let clearHistory = app.buttons[AccessibilityIdentifier.Settings.clearHistory]
+        scroll(form, untilVisible: clearHistory, horizontalOffset: 0.08)
+        assertHittable(clearHistory).tap()
+        let alert = app.alerts["Clear History?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        assertHittable(alert.buttons["Clear"]).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
+
+        selectDestination("Library")
+        let clearPicker = app.segmentedControls[AccessibilityIdentifier.Library.picker]
+        assertHittable(clearPicker.buttons["History"]).tap()
+        assertHasVisibleIntersection(app.staticTexts["No history yet"], in: app, timeout: 8)
+        attachScreenshot("Browsing history cleared")
+    }
+
+    private func waitForHistoryOrder(
+        upperID: Int,
+        lowerID: Int,
+        timeout: TimeInterval = 8
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let upper = app.buttons[AccessibilityIdentifier.Feed.post(upperID)]
+            let lower = app.buttons[AccessibilityIdentifier.Feed.post(lowerID)]
+            if upper.exists, lower.exists {
+                let upperFrame = upper.frame
+                let lowerFrame = lower.frame
+                if !upperFrame.isEmpty, !lowerFrame.isEmpty, upperFrame.minY < lowerFrame.minY {
+                    return true
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return false
+    }
 }
 
 extension HackersUITestCase {

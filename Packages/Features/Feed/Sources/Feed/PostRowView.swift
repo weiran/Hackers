@@ -22,29 +22,55 @@ struct PostRowView: View {
     let onCommentsTap: () -> Void
     let onPostUpdated: (Domain.Post) -> Void
     let onBookmarkToggle: () async -> Bool
+    var usesLayeredRowButton = false
+
+    private var content: some View {
+        PostDisplayView(
+            post: post,
+            votingState: votingViewModel.votingState(for: post),
+            showPostText: false,
+            showThumbnails: showThumbnails,
+            compactMode: compactMode,
+            dimReadPost: dimReadPost,
+            onTitleTap: onRowTap,
+            onThumbnailTap: onLinkTap,
+            onUpvoteTap: { await handleUpvoteTap() },
+            onUnvoteTap: { await handleUnvoteTap() },
+            onBookmarkTap: onBookmarkToggle,
+            onCommentsTap: onCommentsTap
+        )
+        .contentShape(Rectangle())
+    }
 
     var body: some View {
-        Button(action: onRowTap) {
-            PostDisplayView(
-                post: post,
-                votingState: votingViewModel.votingState(for: post),
-                showPostText: false,
-                showThumbnails: showThumbnails,
-                compactMode: compactMode,
-                dimReadPost: dimReadPost,
-                onTitleTap: onRowTap,
-                onThumbnailTap: onLinkTap,
-                onUpvoteTap: { await handleUpvoteTap() },
-                onUnvoteTap: { await handleUnvoteTap() },
-                onBookmarkTap: onBookmarkToggle,
-                onCommentsTap: onCommentsTap
-            )
-            .contentShape(Rectangle())
+        Group {
+            if usesLayeredRowButton {
+                layeredRow
+            } else {
+                Button(action: onRowTap) { content }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(AccessibilityIdentifier.Feed.post(post.id))
+                    .accessibilityHint(opensArticle ? Text("Open article") : Text("Open comments"))
+                    .accessibilityAction(named: "Open Comments", onCommentsTap)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(AccessibilityIdentifier.Feed.post(post.id))
-        .accessibilityHint(opensArticle ? Text("Open article") : Text("Open comments"))
-        .accessibilityAction(named: "Open Comments", onCommentsTap)
+    }
+
+    private var layeredRow: some View {
+        ZStack {
+            Button(action: onRowTap) {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(AccessibilityIdentifier.Feed.post(post.id))
+            .accessibilityLabel(Text(post.title))
+            .accessibilityHint(opensArticle ? Text("Open article") : Text("Open comments"))
+            .accessibilityAction(named: "Open Comments", onCommentsTap)
+
+            content
+        }
     }
 
     private func handleUpvoteTap() async -> Bool {

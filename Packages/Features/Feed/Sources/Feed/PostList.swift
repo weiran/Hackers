@@ -14,6 +14,7 @@ struct PostList<Store: NavigationStoreProtocol>: View {
     let isSidebar: Bool
     var isSearch = false
     var whatsNewPanel: WhatsNewPanel?
+    var historyViewModel: HistoryViewModel?
 
     var body: some View {
         List {
@@ -23,16 +24,45 @@ struct PostList<Store: NavigationStoreProtocol>: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            ForEach(isSearch ? viewModel.searchResults : viewModel.posts, id: \.id) {
-                postRow(for: $0)
+            if let historyViewModel {
+                ForEach(historyViewModel.sections()) { section in
+                    Section {
+                        ForEach(section.items) { item in
+                            postRow(for: item.post, historyViewModel: historyViewModel)
+                        }
+                        .onDelete { offsets in
+                            let postIDs = offsets.map { section.items[$0].post.id }
+                            Task { @MainActor in
+                                for postID in postIDs {
+                                    await historyViewModel.remove(postID: postID)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text(section.title)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(Color(uiColor: .label))
+                            .textCase(nil)
+                            .padding(.top, 8)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+            } else {
+                ForEach(isSearch ? viewModel.searchResults : viewModel.posts, id: \.id) {
+                    postRow(for: $0)
+                }
+                if isSearch { searchPaginationFooter }
             }
-            if isSearch { searchPaginationFooter }
         }
         .listStyle(.plain)
         .scrollContentBackground(isSidebar ? .hidden : .automatic)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier(
-            isSearch ? AccessibilityIdentifier.Feed.searchResults : AccessibilityIdentifier.Feed.list
+            isSearch
+                ? AccessibilityIdentifier.Feed.searchResults
+                : historyViewModel != nil
+                    ? AccessibilityIdentifier.Library.historyList
+                    : AccessibilityIdentifier.Feed.list
         )
         .onChange(of: navigationStore.selectedPost) { _, newPost in
             if let updatedPost = newPost {
@@ -55,7 +85,7 @@ struct PostList<Store: NavigationStoreProtocol>: View {
         .alert(
             "Couldn’t Load More Stories",
             isPresented: Binding(
-                get: { !isSearch && viewModel.paginationError != nil },
+                get: { historyViewModel == nil && !isSearch && viewModel.paginationError != nil },
                 set: { if !$0 { viewModel.clearPaginationError() } }
             )
         ) {
@@ -70,55 +100,87 @@ struct PostList<Store: NavigationStoreProtocol>: View {
         }
     }
 
-    private func postRow(for post: Domain.Post) -> some View {
-        PostRowView(
+    private func postRow(
+        for post: Domain.Post,
+        historyViewModel: HistoryViewModel? = nil
+    ) -> some View {
+        let isHistory = historyViewModel != nil
+        return row(for: post, historyViewModel: historyViewModel)
+            // Same row structure in both presentations, so rows keep their identity when the
+            // width changes; only values differ.
+            .listRowBackground(sidebarRowBackground(isSelected: isSidebar && navigationStore.selectedPostId == post.id))
+            .onAppear { loadMoreIfNeeded(after: post, isHistory: isHistory) }
+            .if(!isHistory && shouldShowVoteActions(for: post)) { view in
+                view.swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    voteSwipeAction(for: post)
+                }
+            }
+            .listRowSeparator(.hidden, edges: .top)
+            .listRowSeparator(.visible, edges: .bottom)
+            .contextMenu { rowContextMenu(for: post, historyViewModel: historyViewModel) }
+            .menuOrder(.fixed)
+            .accessibilityValue(accessibilityValue(for: post, isHistory: isHistory))
+    }
+}
+
+private extension PostList {
+    private func row(
+        for post: Domain.Post,
+        historyViewModel: HistoryViewModel?
+    ) -> some View {
+        let isHistory = historyViewModel != nil
+        return PostRowView(
             post: post,
             votingViewModel: votingViewModel,
             showThumbnails: viewModel.showThumbnails,
             compactMode: viewModel.compactFeedDesign,
-            dimReadPost: viewModel.dimReadPosts,
-            opensArticle: viewModel.opensArticle(for: post),
+            dimReadPost: isHistory ? false : viewModel.dimReadPosts,
+            opensArticle: isHistory ? false : viewModel.opensArticle(for: post),
             onRowTap: {
-                if viewModel.opensArticle(for: post) {
-                    handleLinkTap(post: post)
-                } else {
+                if isHistory || !viewModel.opensArticle(for: post) {
                     handleCommentsTap(post: post)
+                } else {
+                    handleLinkTap(post: post)
                 }
             },
             onLinkTap: { handleLinkTap(post: post) },
             onCommentsTap: { handleCommentsTap(post: post) },
             onPostUpdated: { updatedPost in
                 viewModel.replacePost(updatedPost)
+                historyViewModel?.replacePost(updatedPost)
             },
-            onBookmarkToggle: {
-                await viewModel.toggleBookmark(for: post)
-            }
+            onBookmarkToggle: { await viewModel.toggleBookmark(for: post) },
+            usesLayeredRowButton: isHistory
         )
-        // Same row structure in both presentations, so rows keep their identity when the
-        // width changes; only values differ.
-        .listRowBackground(sidebarRowBackground(isSelected: isSidebar && navigationStore.selectedPostId == post.id))
-        .onAppear {
-            if !isSearch, post.id == viewModel.posts.last?.id {
-                Task {
-                    await viewModel.loadNextPage()
-                }
-            }
-            if isSearch, post.id == viewModel.searchResults.last?.id {
-                Task {
-                    await viewModel.loadNextSearchPage()
-                }
+    }
+
+    private func loadMoreIfNeeded(after post: Domain.Post, isHistory: Bool) {
+        guard !isHistory else { return }
+        if !isSearch, post.id == viewModel.posts.last?.id {
+            Task { await viewModel.loadNextPage() }
+        }
+        if isSearch, post.id == viewModel.searchResults.last?.id {
+            Task { await viewModel.loadNextSearchPage() }
+        }
+    }
+
+    private func accessibilityValue(for post: Domain.Post, isHistory: Bool) -> String {
+        if isHistory { return "read" }
+        if !post.isRead { return "unread" }
+        return viewModel.dimReadPosts ? "read, dimmed" : "read"
+    }
+
+    @ViewBuilder
+    private func rowContextMenu(for post: Domain.Post, historyViewModel: HistoryViewModel?) -> some View {
+        contextMenuContent(for: post)
+        if let historyViewModel {
+            Divider()
+            Button(role: .destructive) {
+                Task { await historyViewModel.remove(postID: post.id) }
+            } label: {
+                Label("Remove from History", systemImage: "clock.badge.xmark")
             }
         }
-        .if(shouldShowVoteActions(for: post)) { view in
-            view.swipeActions(edge: .leading, allowsFullSwipe: true) {
-                voteSwipeAction(for: post)
-            }
-        }
-        .listRowSeparator(.hidden, edges: .top)
-        .listRowSeparator(.visible, edges: .bottom)
-        .contextMenu { contextMenuContent(for: post) }
-        .menuOrder(.fixed)
-        .accessibilityValue(post.isRead ? (viewModel.dimReadPosts ? "read, dimmed" : "read") : "unread")
     }
 
     @ViewBuilder

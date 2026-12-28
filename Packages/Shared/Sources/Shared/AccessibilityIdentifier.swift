@@ -21,6 +21,11 @@ public enum AccessibilityIdentifier {
         public static let whatsNewPanelDismiss = "feed.whatsNewPanel.dismiss"
     }
 
+    public enum Library {
+        public static let picker = "library.picker"
+        public static let historyList = "library.history.list"
+    }
+
     public enum Settings {
         public static let form = "settings.form"
         public static let account = "settings.account"
@@ -33,6 +38,7 @@ public enum AccessibilityIdentifier {
         public static let dimReadPosts = "settings.dimReadPosts"
         public static let swipeCollapseThreads = "settings.swipeCollapseThreads"
         public static let showNextCommentButton = "settings.showNextCommentButton"
+        public static let clearHistory = "settings.clearHistory"
     }
 
     public enum Login {

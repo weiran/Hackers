@@ -28,6 +28,7 @@ public struct SettingsView: View {
     @State private var showLogin = false
     @State private var showWhatsNew = false
     @State private var showClearCacheAlert = false
+    @State private var showClearHistoryAlert = false
 #if DEBUG
     @AppStorage("devThumbnailProvider") private var devThumbnailProvider = "weiranzhang"
 #endif
@@ -230,6 +231,23 @@ public struct SettingsView: View {
                     } message: {
                         Text(
                             "This removes cached images, network responses, and in-app browser data to reduce storage."
+                        )
+                    }
+                    Button(role: .destructive) {
+                        showClearHistoryAlert = true
+                    } label: {
+                        Label("Clear History", systemImage: "clock.arrow.circlepath")
+                    }
+                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.clearHistory)
+                    .alert("Clear History?", isPresented: $showClearHistoryAlert) {
+                        Button("Clear", role: .destructive) {
+                            viewModel.clearHistory()
+                            toastPresenter.show(text: "History cleared", kind: .success)
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(
+                            "This removes your browsing history. Read state and bookmarks are kept."
                         )
                     }
                 }

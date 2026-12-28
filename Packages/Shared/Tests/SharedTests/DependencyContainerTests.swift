@@ -27,9 +27,11 @@ struct DependencyContainerTests {
         let stubWhatsNew = StubWhatsNewUseCase()
         let stubBookmarks = StubBookmarksUseCase()
         let stubReadStatus = StubReadStatusUseCase()
+        let stubHistory = StubHistoryUseCase()
         let stubSearch = StubSearchUseCase()
         let stubBookmarksController = BookmarksController(bookmarksUseCase: stubBookmarks)
         let stubReadStatusController = ReadStatusController(readStatusUseCase: stubReadStatus)
+        let stubHistoryController = HistoryController(historyUseCase: stubHistory)
         let sessionService = SessionService(authenticationUseCase: stubAuth)
         let toastPresenter = ToastPresenter()
 
@@ -41,6 +43,7 @@ struct DependencyContainerTests {
                 settingsUseCase: { stubSettings },
                 bookmarksUseCase: { stubBookmarks },
                 readStatusUseCase: { stubReadStatus },
+                historyUseCase: { stubHistory },
                 searchUseCase: { stubSearch },
                 votingStateProvider: { stubVoting },
                 commentVotingStateProvider: { stubVoting },
@@ -49,7 +52,8 @@ struct DependencyContainerTests {
                 sessionService: { sessionService },
                 toastPresenter: { toastPresenter },
                 bookmarksController: { stubBookmarksController },
-                readStatusController: { stubReadStatusController }
+                readStatusController: { stubReadStatusController },
+                historyController: { stubHistoryController }
             )
         )
 
@@ -61,6 +65,7 @@ struct DependencyContainerTests {
         #expect((container.getSettingsUseCase() as? StubSettingsUseCase) === stubSettings)
         #expect((container.getBookmarksUseCase() as? StubBookmarksUseCase) === stubBookmarks)
         #expect((container.getReadStatusUseCase() as? StubReadStatusUseCase) === stubReadStatus)
+        #expect((container.getHistoryUseCase() as? StubHistoryUseCase) === stubHistory)
         #expect((container.getSearchUseCase() as? StubSearchUseCase) === stubSearch)
         #expect((container.getVotingStateProvider() as? StubVotingStateProvider) === stubVoting)
         #expect(
@@ -72,6 +77,7 @@ struct DependencyContainerTests {
         #expect(await container.makeToastPresenter() === toastPresenter)
         #expect(await container.makeBookmarksController() === stubBookmarksController)
         #expect(await container.makeReadStatusController() === stubReadStatusController)
+        #expect(await container.makeHistoryController() === stubHistoryController)
 
         DependencyContainer.resetOverrides()
     }
@@ -86,6 +92,7 @@ struct DependencyContainerTests {
         #expect((postUseCase1 as? PostRepository) === (postUseCase2 as? PostRepository))
         #expect((container.getSettingsUseCase() as? SettingsRepository) != nil)
         #expect((container.getReadStatusUseCase() as? ReadStatusRepository) != nil)
+        #expect((container.getHistoryUseCase() as? HistoryRepository) != nil)
     }
 
     @Test("Default graph shares post repository across protocols")
@@ -213,6 +220,25 @@ private final class StubBookmarksUseCase: BookmarksUseCase, @unchecked Sendable 
             storedPosts.append(post)
             return true
         }
+    }
+}
+
+private final class StubHistoryUseCase: HistoryUseCase, @unchecked Sendable {
+    var items: [HistoryItem] = []
+
+    func historyItems() async -> [HistoryItem] { items }
+
+    func recordVisit(post: Post) async {
+        items.removeAll { $0.post.id == post.id }
+        items.insert(HistoryItem(post: post, openedAt: Date()), at: 0)
+    }
+
+    func removeHistory(id: Int) async {
+        items.removeAll { $0.post.id == id }
+    }
+
+    func clearHistory() async {
+        items.removeAll()
     }
 }
 

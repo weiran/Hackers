@@ -325,25 +325,32 @@ struct FeedViewModelTests {
     }
 
     @MainActor
-    @Test("Marking post read updates loaded post state")
+    @Test("Marking post read updates loaded post state and records history")
     func markingPostReadUpdatesState() async {
         let postUseCase = StubPostUseCase()
         postUseCase.enqueue(.success([SampleData.post(id: 21)]))
         let readStatusUseCase = StubReadStatusUseCase()
+        let historyUseCase = StubHistoryUseCase()
+        let historyController = HistoryController(historyUseCase: historyUseCase)
         let viewModel = FeedViewModel(
             postUseCase: postUseCase,
             voteUseCase: StubVoteUseCase(),
             bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
             readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
-            searchUseCase: StubSearchUseCase()
+            searchUseCase: StubSearchUseCase(),
+            historyController: historyController
         )
 
         await viewModel.loadFeed()
         viewModel.markPostRead(viewModel.posts[0])
         #expect(await readStatusUseCase.waitUntilMarkedRead(21), "Expected post 21 to be marked read")
+        #expect(await historyUseCase.waitUntilRecorded(21), "Expected post 21 to be recorded in history")
 
         #expect(viewModel.posts.first?.isRead == true)
         #expect(await readStatusUseCase.readPostIDs().contains(21))
+        let recorded = await historyUseCase.recordedPosts()
+        #expect(recorded.map(\.id) == [21])
+        #expect(recorded.first?.title == viewModel.posts[0].title)
     }
 
     @MainActor
@@ -633,6 +640,45 @@ private actor StubReadStatusUseCase: ReadStatusUseCase {
     }
 }
 
+private final class StubHistoryUseCase: HistoryUseCase, @unchecked Sendable {
+    private let lock = NSLock()
+    private var posts: [Post] = []
+
+    func historyItems() async -> [HistoryItem] {
+        lock.withLock {
+            posts.map { HistoryItem(post: $0, openedAt: Date(timeIntervalSince1970: 1)) }
+        }
+    }
+
+    func recordVisit(post: Post) async {
+        lock.withLock {
+            posts.removeAll { $0.id == post.id }
+            posts.insert(post, at: 0)
+        }
+    }
+
+    func removeHistory(id: Int) async {
+        lock.withLock { posts.removeAll { $0.id == id } }
+    }
+
+    func clearHistory() async {
+        lock.withLock { posts.removeAll() }
+    }
+
+    func recordedPosts() async -> [Post] {
+        lock.withLock { posts }
+    }
+
+    func waitUntilRecorded(_ id: Int, timeout: Duration = .seconds(2)) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while !lock.withLock({ posts.contains { $0.id == id } }) {
+            if ContinuousClock.now >= deadline || Task.isCancelled { return false }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return true
+    }
+}
+
 private final class StubSearchUseCase: SearchUseCase, @unchecked Sendable {
     var nextResults: [Post] = []
     var receivedQueries: [String] = []
@@ -806,13 +852,15 @@ extension FeedViewModelTests {
         settings.tapToOpen = .article
         settings.linkBrowserMode = .customBrowser
         let readUseCase = StubReadStatusUseCase()
+        let historyUseCase = StubHistoryUseCase()
         let viewModel = FeedViewModel(
             postUseCase: StubPostUseCase(),
             voteUseCase: StubVoteUseCase(),
             settingsUseCase: settings,
             bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase()),
             readStatusController: ReadStatusController(readStatusUseCase: readUseCase),
-            searchUseCase: StubSearchUseCase()
+            searchUseCase: StubSearchUseCase(),
+            historyController: HistoryController(historyUseCase: historyUseCase)
         )
         let externalPost = SampleData.post(id: 10)
         let textPost = Post(
@@ -853,6 +901,10 @@ extension FeedViewModelTests {
         #expect(await readUseCase.waitUntilMarkedRead(11), "Expected text post 11 to be marked read")
         #expect(await readUseCase.waitUntilMarkedRead(10), "Expected external post 10 to be marked read")
         #expect(await readUseCase.readPostIDs() == [10, 11])
+        #expect(await historyUseCase.waitUntilRecorded(10), "Expected opened posts to be recorded in history")
+        #expect(await historyUseCase.waitUntilRecorded(11), "Expected opened posts to be recorded in history")
+        let recordedIDs = await historyUseCase.recordedPosts().map(\.id)
+        #expect(Set(recordedIDs) == [10, 11])
     }
 }
 
