@@ -13,6 +13,7 @@ import SwiftUI
 struct PostRowView: View {
     let post: Domain.Post
     let votingViewModel: VotingViewModel
+    let resolvesVoteOnTap: Bool
     let showThumbnails: Bool
     let compactMode: Bool
     let dimReadPost: Bool
@@ -20,7 +21,8 @@ struct PostRowView: View {
     let onRowTap: () -> Void
     let onLinkTap: () -> Void
     let onCommentsTap: () -> Void
-    let onPostUpdated: (Domain.Post) -> Void
+    let onUpvoteTap: () async -> Bool
+    let onUnvoteTap: () async -> Bool
     let onBookmarkToggle: () async -> Bool
     var usesLayeredRowButton = false
 
@@ -28,14 +30,15 @@ struct PostRowView: View {
         PostDisplayView(
             post: post,
             votingState: votingViewModel.votingState(for: post),
+            resolvesVoteOnTap: resolvesVoteOnTap,
             showPostText: false,
             showThumbnails: showThumbnails,
             compactMode: compactMode,
             dimReadPost: dimReadPost,
             onTitleTap: onRowTap,
             onThumbnailTap: onLinkTap,
-            onUpvoteTap: { await handleUpvoteTap() },
-            onUnvoteTap: { await handleUnvoteTap() },
+            onUpvoteTap: onUpvoteTap,
+            onUnvoteTap: onUnvoteTap,
             onBookmarkTap: onBookmarkToggle,
             onCommentsTap: onCommentsTap
         )
@@ -71,40 +74,5 @@ struct PostRowView: View {
 
             content
         }
-    }
-
-    private func handleUpvoteTap() async -> Bool {
-        guard votingViewModel.canVote(item: post), !post.upvoted else { return false }
-
-        var mutablePost = post
-        await votingViewModel.upvote(post: &mutablePost)
-        let wasUpvoted = mutablePost.upvoted
-
-        if wasUpvoted {
-            await MainActor.run {
-                onPostUpdated(mutablePost)
-            }
-        }
-
-        return wasUpvoted
-    }
-
-    private func handleUnvoteTap() async -> Bool {
-        guard votingViewModel.canUnvote(item: post), post.upvoted else { return true }
-
-        var mutablePost = post
-        await votingViewModel.unvote(post: &mutablePost)
-        let wasUnvoted = !mutablePost.upvoted
-
-        if wasUnvoted {
-            if let existingLinks = mutablePost.voteLinks {
-                mutablePost.voteLinks = VoteLinks(upvote: existingLinks.upvote, unvote: nil)
-            }
-            await MainActor.run {
-                onPostUpdated(mutablePost)
-            }
-        }
-
-        return wasUnvoted
     }
 }

@@ -330,7 +330,7 @@ private final class SequencedPostUseCase: PostUseCase, @unchecked Sendable {
     }
 }
 
-private actor InMemoryStoryFiltersUseCase: StoryFiltersUseCase {
+actor InMemoryStoryFiltersUseCase: StoryFiltersUseCase {
     private var current: StoryFilters
 
     init(filters: StoryFilters = .empty) {

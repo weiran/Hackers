@@ -8,7 +8,8 @@ import UIKit
 /// All three lists share row actions and appearance. Keep each list's identity
 /// stable when the phone folds and its primary column changes width.
 struct PostList<Store: NavigationStoreProtocol>: View {
-    @Environment(ToastPresenter.self) private var toastPresenter
+    @Environment(SessionService.self) private var session
+    @Environment(ToastPresenter.self) private var toast
     let navigationStore: Store
     let viewModel: FeedViewModel
     let votingViewModel: VotingViewModel
@@ -133,6 +134,7 @@ private extension PostList {
         return PostRowView(
             post: post,
             votingViewModel: votingViewModel,
+            resolvesVoteOnTap: resolvesVoteOnTap(for: post),
             showThumbnails: viewModel.showThumbnails,
             compactMode: viewModel.compactFeedDesign,
             dimReadPost: !isHistory && viewModel.dimsReadPosts,
@@ -146,10 +148,8 @@ private extension PostList {
             },
             onLinkTap: { handleLinkTap(post: post) },
             onCommentsTap: { handleCommentsTap(post: post) },
-            onPostUpdated: { updatedPost in
-                viewModel.replacePost(updatedPost)
-                historyViewModel?.replacePost(updatedPost)
-            },
+            onUpvoteTap: { await upvote(post) },
+            onUnvoteTap: { await unvote(post) },
             onBookmarkToggle: { await viewModel.toggleBookmark(for: post) },
             usesLayeredRowButton: isHistory
         )
@@ -197,20 +197,9 @@ private extension PostList {
 
     @ViewBuilder
     private func voteSwipeAction(for post: Domain.Post) -> some View {
-        if post.upvoted && post.voteLinks?.unvote != nil {
+        if post.upvoted && (post.voteLinks?.unvote != nil || resolvesVoteOnTap(for: post)) {
             Button {
-                Task {
-                    var mutablePost = post
-                    await votingViewModel.unvote(post: &mutablePost)
-                    await MainActor.run {
-                        if !mutablePost.upvoted {
-                            if let existingLinks = mutablePost.voteLinks {
-                                mutablePost.voteLinks = VoteLinks(upvote: existingLinks.upvote, unvote: nil)
-                            }
-                            viewModel.replacePost(mutablePost)
-                        }
-                    }
-                }
+                Task { _ = await unvote(post) }
             } label: {
                 Image(systemName: "arrow.uturn.down")
             }
@@ -218,15 +207,7 @@ private extension PostList {
             .accessibilityLabel("Unvote")
         } else {
             Button {
-                Task {
-                    var mutablePost = post
-                    await votingViewModel.upvote(post: &mutablePost)
-                    await MainActor.run {
-                        if mutablePost.upvoted {
-                            viewModel.replacePost(mutablePost)
-                        }
-                    }
-                }
+                Task { _ = await upvote(post) }
             } label: {
                 Image(systemName: "arrow.up")
             }
@@ -237,34 +218,31 @@ private extension PostList {
 
     @ViewBuilder
     private func contextMenuContent(for post: Domain.Post) -> some View {
-        VotingContextMenuItems.postVotingMenuItems(
-            for: post,
-            onVote: {
-                Task { @MainActor in
-                    var mutablePost = post
-                    await votingViewModel.upvote(post: &mutablePost)
-                    await MainActor.run {
-                        if mutablePost.upvoted {
-                            viewModel.replacePost(mutablePost)
-                        }
-                    }
+        if post.voteLinks == nil, resolvesVoteOnTap(for: post) {
+            if post.upvoted {
+                Button {
+                    Task { _ = await unvote(post) }
+                } label: {
+                    Label("Unvote", systemImage: "arrow.uturn.down")
                 }
-            },
-            onUnvote: {
-                Task { @MainActor in
-                    var mutablePost = post
-                    await votingViewModel.unvote(post: &mutablePost)
-                    await MainActor.run {
-                        if !mutablePost.upvoted {
-                            if let existingLinks = mutablePost.voteLinks {
-                                mutablePost.voteLinks = VoteLinks(upvote: existingLinks.upvote, unvote: nil)
-                            }
-                            viewModel.replacePost(mutablePost)
-                        }
-                    }
+            } else {
+                Button {
+                    Task { _ = await upvote(post) }
+                } label: {
+                    Label("Upvote", systemImage: "arrow.up")
                 }
             }
-        )
+        } else {
+            VotingContextMenuItems.postVotingMenuItems(
+                for: post,
+                onVote: {
+                    Task { _ = await upvote(post) }
+                },
+                onUnvote: {
+                    Task { _ = await unvote(post) }
+                }
+            )
+        }
 
         Divider()
 
@@ -298,7 +276,7 @@ private extension PostList {
             Button {
                 Task {
                     if await viewModel.hideDomain(domain) {
-                        toastPresenter.show(
+                        toast.show(
                             text: "Hid stories from \(domain)",
                             action: ToastAction(title: "Undo") {
                                 Task {
@@ -307,7 +285,7 @@ private extension PostList {
                             }
                         )
                     } else {
-                        toastPresenter.show(text: "Couldn’t hide stories from \(domain)", kind: .failure)
+                        toast.show(text: "Couldn’t hide stories from \(domain)", kind: .failure)
                     }
                 }
             } label: {
@@ -342,9 +320,87 @@ private extension PostList {
     private func handleLinkTap(post: Domain.Post) {
         viewModel.openPost(post, presentation: .collapsedBrowser, in: navigationStore, isSidebar: isSidebar)
     }
+}
 
-    private func shouldShowVoteActions(for post: Domain.Post) -> Bool {
-        (post.voteLinks?.upvote != nil && !post.upvoted)
-            || (post.voteLinks?.unvote != nil && post.upvoted)
+private extension PostList {
+    func applyVote(_ post: Domain.Post) {
+        viewModel.replacePost(post)
+        historyViewModel?.replacePost(post)
+    }
+
+    func shouldShowVoteActions(for post: Domain.Post) -> Bool {
+        if post.upvoted {
+            return post.voteLinks?.unvote != nil || resolvesVoteOnTap(for: post)
+        }
+        return post.voteLinks?.upvote != nil || resolvesVoteOnTap(for: post)
+    }
+
+    func resolvesVoteOnTap(for post: Domain.Post) -> Bool {
+        post.voteLinks == nil && session.username != post.by
+    }
+
+    @MainActor
+    func upvote(_ post: Domain.Post) async -> Bool {
+        guard !post.upvoted else { return false }
+        var postToVote = post
+        if postToVote.voteLinks == nil {
+            guard session.authenticationState == .authenticated else {
+                navigationStore.showLogin()
+                return false
+            }
+            do {
+                postToVote = try await viewModel.resolveVote(for: post)
+                guard postToVote.by == post.by else { return false }
+            } catch {
+                toast.show(text: "Couldn’t load voting details. Try again.", kind: .failure)
+                return false
+            }
+            if postToVote.upvoted {
+                applyVote(postToVote)
+                return true
+            }
+        }
+        guard votingViewModel.canVote(item: postToVote) else {
+            toast.show(text: "Voting is unavailable for this post.")
+            return false
+        }
+        await votingViewModel.upvote(post: &postToVote)
+        guard postToVote.upvoted else { return false }
+        applyVote(postToVote)
+        return true
+    }
+
+    @MainActor
+    func unvote(_ post: Domain.Post) async -> Bool {
+        guard post.upvoted else { return false }
+        var postToUnvote = post
+        if postToUnvote.voteLinks == nil {
+            guard session.authenticationState == .authenticated else {
+                navigationStore.showLogin()
+                return false
+            }
+            do {
+                postToUnvote = try await viewModel.resolveVote(for: post)
+                guard postToUnvote.by == post.by else { return false }
+            } catch {
+                toast.show(text: "Couldn’t load voting details. Try again.", kind: .failure)
+                return false
+            }
+            if !postToUnvote.upvoted {
+                applyVote(postToUnvote)
+                return true
+            }
+        }
+        guard votingViewModel.canUnvote(item: postToUnvote) else {
+            toast.show(text: "Voting is unavailable for this post.")
+            return false
+        }
+        await votingViewModel.unvote(post: &postToUnvote)
+        guard !postToUnvote.upvoted else { return false }
+        if let existingLinks = postToUnvote.voteLinks {
+            postToUnvote.voteLinks = VoteLinks(upvote: existingLinks.upvote, unvote: nil)
+        }
+        applyVote(postToUnvote)
+        return true
     }
 }

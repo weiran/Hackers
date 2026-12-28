@@ -133,9 +133,9 @@ public struct FeedPaginator: Sendable {
         )
     }
 
-    public mutating func loadBatch(
+    mutating func loadBatch(
         isolation: isolated (any Actor)? = #isolation,
-        fetchPage: (FeedPageRequest) async throws -> [Domain.Post],
+        fetchPage: (FeedPageRequest) async throws -> FeedPageResult,
         annotate: ([Domain.Post]) async -> [Domain.Post],
         shouldContinue: () -> Bool = { true },
         onPageConsumed: (FeedPaginator) -> Void = { _ in },
@@ -147,12 +147,13 @@ public struct FeedPaginator: Sendable {
         var fetchedPageCount = 0
 
         while visiblePosts.isEmpty, fetchedPageCount < maxPagesPerBatch, let request = nextRequest() {
-            let rawPosts = try await fetchPage(request)
+            let page = try await fetchPage(request)
             guard shouldContinue() else { return nil }
-            let annotatedPosts = await annotate(rawPosts)
+            let annotatedPosts = await annotate(page.posts)
             guard shouldContinue() else { return nil }
 
             let step = consumePage(annotatedPosts, for: request, shouldInclude: shouldInclude)
+            if page.hasMore == false { hasReachedEnd = true }
             fetchedPageCount += 1
             allPosts.append(contentsOf: step.allPosts)
             visiblePosts.append(contentsOf: step.visiblePosts)

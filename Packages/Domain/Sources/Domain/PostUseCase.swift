@@ -9,7 +9,15 @@ import Foundation
 
 public protocol PostUseCase: Sendable {
     func getPosts(type: PostType, page: Int, nextId: Int?) async throws -> [Post]
+    func getBestPosts(range: BestRange, page: Int) async throws -> [Post]
     func getPost(id: Int) async throws -> Post
+}
+
+public extension PostUseCase {
+    func getBestPosts(range: BestRange, page: Int) async throws -> [Post] {
+        guard range == .default else { throw HackersKitError.requestFailure }
+        return try await getPosts(type: .best, page: page, nextId: nil)
+    }
 }
 
 public protocol BookmarksUseCase: Sendable {

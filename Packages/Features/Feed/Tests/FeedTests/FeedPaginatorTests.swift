@@ -33,7 +33,7 @@ struct FeedPaginatorTests {
         let batch = try await paginator.loadBatch(
             fetchPage: { request in
                 requestedPages.append(request.page)
-                return [makePost(id: request.page * 10 + 1, isRead: true)]
+                return FeedPageResult(posts: [makePost(id: request.page * 10 + 1, isRead: true)], hasMore: nil)
             },
             annotate: { $0 },
             shouldInclude: { !$0.isRead }
@@ -58,7 +58,7 @@ struct FeedPaginatorTests {
             fetchPage: { request in
                 requestedPages.append(request.page)
                 let isRead = request.page < 5
-                return [makePost(id: request.page, isRead: isRead)]
+                return FeedPageResult(posts: [makePost(id: request.page, isRead: isRead)], hasMore: nil)
             },
             annotate: { $0 },
             shouldInclude: { !$0.isRead }
@@ -80,7 +80,7 @@ struct FeedPaginatorTests {
         let batch = try await paginator.loadBatch(
             fetchPage: { request in
                 requestedPages.append(request.page)
-                return request.page == 1 ? [makePost(id: 1, isRead: true)] : []
+                return FeedPageResult(posts: request.page == 1 ? [makePost(id: 1, isRead: true)] : [], hasMore: nil)
             },
             annotate: { $0 },
             shouldInclude: { !$0.isRead }
@@ -103,11 +103,11 @@ struct FeedPaginatorTests {
         let firstBatch = try await paginator.loadBatch(
             fetchPage: { request in
                 requestedCursors.append(request.cursorID)
-                return [
+                return FeedPageResult(posts: [
                     makePost(id: 100, isRead: false),
                     makePost(id: 99, isRead: true),
                     makePost(id: 98, isRead: true)
-                ]
+                ], hasMore: nil)
             },
             annotate: { $0 },
             shouldInclude: { !$0.isRead }
@@ -120,10 +120,10 @@ struct FeedPaginatorTests {
         let secondBatch = try await paginator.loadBatch(
             fetchPage: { request in
                 requestedCursors.append(request.cursorID)
-                return [
+                return FeedPageResult(posts: [
                     makePost(id: 98, isRead: true),
                     makePost(id: 97, isRead: false)
-                ]
+                ], hasMore: nil)
             },
             annotate: { $0 },
             shouldInclude: { !$0.isRead }
@@ -143,9 +143,9 @@ struct FeedPaginatorTests {
             fetchPage: { request in
                 requestedCursors.append(request.cursorID)
                 if request.cursorID == nil {
-                    return [makePost(id: 10, isRead: true), makePost(id: 9, isRead: true)]
+                    return FeedPageResult(posts: [makePost(id: 10, isRead: true), makePost(id: 9, isRead: true)], hasMore: nil)
                 }
-                return [makePost(id: 9, isRead: true)]
+                return FeedPageResult(posts: [makePost(id: 9, isRead: true)], hasMore: nil)
             },
             annotate: { $0 },
             shouldInclude: { !$0.isRead }
@@ -168,9 +168,9 @@ struct FeedPaginatorTests {
             fetchPage: { request in
                 requestedCursors.append(request.cursorID)
                 if request.cursorID == nil {
-                    return [makePost(id: 10, isRead: true), makePost(id: 9, isRead: true)]
+                    return FeedPageResult(posts: [makePost(id: 10, isRead: true), makePost(id: 9, isRead: true)], hasMore: nil)
                 }
-                return [makePost(id: 9, isRead: true), makePost(id: 10, isRead: true)]
+                return FeedPageResult(posts: [makePost(id: 9, isRead: true), makePost(id: 10, isRead: true)], hasMore: nil)
             },
             annotate: { $0 },
             shouldInclude: { !$0.isRead }
@@ -188,7 +188,7 @@ struct FeedPaginatorTests {
 
         let batch = try await paginator.loadBatch(
             fetchPage: { request in
-                switch request.page {
+                let posts: [Post] = switch request.page {
                 case 1:
                     [
                         makePost(id: 1, title: "Who is hiring"),
@@ -202,6 +202,7 @@ struct FeedPaginatorTests {
                 default:
                     []
                 }
+                return FeedPageResult(posts: posts, hasMore: nil)
             },
             annotate: { $0 },
             shouldInclude: { post in
@@ -224,7 +225,7 @@ struct FeedPaginatorTests {
         let batch = try await paginator.loadBatch(
             fetchPage: { request in
                 if request.page == 2 { shouldContinue = false }
-                return [makePost(id: request.page, isRead: true)]
+                return FeedPageResult(posts: [makePost(id: request.page, isRead: true)], hasMore: nil)
             },
             annotate: { $0 },
             shouldContinue: { shouldContinue },

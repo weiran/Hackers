@@ -164,6 +164,44 @@ struct SearchRepositoryTests {
         #expect(mockNetwork.lastQueryItems["hitsPerPage"] == "10")
     }
 
+    @Test("Empty popular searches support the month and year ranges")
+    func emptyPopularSearchesForBestRanges() async throws {
+        let mockNetwork = MockNetworkManager()
+        mockNetwork.nextResponse = emptyResponse(page: 0, totalPages: 2)
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let repository = SearchRepository(networkManager: mockNetwork, currentDate: { now })
+
+        _ = try await repository.searchPosts(
+            query: "",
+            author: nil,
+            sort: .popular,
+            dateRange: .pastMonth,
+            page: 0,
+            hitsPerPage: 20
+        )
+        let monthCutoff = 1_700_000_000 - (30 * 24 * 60 * 60)
+        #expect(mockNetwork.lastURL?.path == "/api/v1/search")
+        #expect(mockNetwork.lastQueryItems["query"] == "")
+        #expect(mockNetwork.lastQueryItems["tags"] == "story")
+        #expect(mockNetwork.lastQueryItems["numericFilters"] == "created_at_i>\(monthCutoff)")
+        #expect(mockNetwork.lastQueryItems["page"] == "0")
+        #expect(mockNetwork.lastQueryItems["hitsPerPage"] == "20")
+
+        _ = try await repository.searchPosts(
+            query: "",
+            author: nil,
+            sort: .popular,
+            dateRange: .pastYear,
+            page: 1,
+            hitsPerPage: 20
+        )
+        let yearCutoff = 1_700_000_000 - (365 * 24 * 60 * 60)
+        #expect(mockNetwork.lastURL?.path == "/api/v1/search")
+        #expect(mockNetwork.lastQueryItems["query"] == "")
+        #expect(mockNetwork.lastQueryItems["numericFilters"] == "created_at_i>\(yearCutoff)")
+        #expect(mockNetwork.lastQueryItems["page"] == "1")
+    }
+
     @Test("Final search page reports no more results")
     func finalPageHasNoMoreResults() async throws {
         let mockNetwork = MockNetworkManager()

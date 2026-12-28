@@ -30,6 +30,16 @@ public enum UITestFixtureReference {
     public static let largeCollapsibleRootCommentID = 49_000_003
     public static let largeCollapsibleChildCommentID = 49_000_004
     public static let largeDeepReplyID = 49_000_009
+
+    public static let bestDayFirstPostID = 48_510_101
+    public static let bestDaySecondPagePostID = 48_510_201
+    public static let bestWeekFirstPostID = 48_520_101
+    public static let bestWeekSecondPagePostID = 48_520_201
+    public static let bestMonthFirstPostID = 48_530_101
+    public static let bestMonthSecondPagePostID = 48_530_201
+    public static let bestYearFirstPostID = 48_540_101
+    public static let bestYearSecondPagePostID = 48_540_201
+    public static let bestMonthUpvoteScore = 4_321
 }
 
 /// Darwin notifications a UI test posts to simulate the window's horizontal size class

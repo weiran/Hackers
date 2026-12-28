@@ -15,12 +15,10 @@ import SwiftUI
 @MainActor
 @Observable
 public final class FeedViewModel: @unchecked Sendable {
-    public typealias StoryFilter = @Sendable (Domain.Post) -> Bool
-    public typealias FeedPageFetcher = @Sendable (Domain.PostType, FeedPageRequest) async throws -> [Domain.Post]
-
     public var isLoadingMore = false
     public private(set) var paginationError: Error?
     public private(set) var postType: Domain.PostType = .news
+    public private(set) var bestRange: BestRange = .default
 
     private var paginator = FeedPaginator()
     private var feedGeneration = 0
@@ -37,8 +35,6 @@ public final class FeedViewModel: @unchecked Sendable {
     private let readStatusController: ReadStatusController
     private let storyFiltersController: StoryFiltersController
     private let searchUseCase: any SearchUseCase
-    private let storyFilter: StoryFilter
-    private let pageFetcher: FeedPageFetcher
     private let historyController: HistoryController
     private let feedLoader: LoadingStateManager<[Domain.Post]>
     private var settingsUseCase: any SettingsUseCase
@@ -52,6 +48,14 @@ public final class FeedViewModel: @unchecked Sendable {
     private var rememberFeedCategorySetting: Bool
     private var searchResultIds: Set<Int> = Set()
     private let searchHitsPerPage = 20
+
+    private var pageFetcher: FeedPageFetcher {
+        FeedPageFetcher(
+            postUseCase: postUseCase,
+            searchUseCase: searchUseCase,
+            searchHitsPerPage: searchHitsPerPage
+        )
+    }
 
     public var posts: [Domain.Post] { feedLoader.data }
     public var isLoading: Bool { feedLoader.isLoading }
@@ -97,9 +101,7 @@ public final class FeedViewModel: @unchecked Sendable {
         storyFiltersController: StoryFiltersController? = nil,
         searchUseCase: any SearchUseCase = DependencyContainer.shared.getSearchUseCase(),
         historyController: HistoryController? = nil,
-        library: Bool = false,
-        storyFilter: StoryFilter? = nil,
-        pageFetcher: FeedPageFetcher? = nil
+        library: Bool = false
     ) {
         self.postUseCase = postUseCase
         self.voteUseCase = voteUseCase
@@ -108,10 +110,6 @@ public final class FeedViewModel: @unchecked Sendable {
         self.readStatusController = readStatusController ?? DependencyContainer.shared.makeReadStatusController()
         self.storyFiltersController = storyFiltersController ?? DependencyContainer.shared.makeStoryFiltersController()
         self.searchUseCase = searchUseCase
-        self.storyFilter = storyFilter ?? { _ in true }
-        self.pageFetcher = pageFetcher ?? { type, request in
-            try await postUseCase.getPosts(type: type, page: request.page, nextId: request.cursorID)
-        }
         self.historyController = historyController ?? DependencyContainer.shared.makeHistoryController()
         showThumbnails = settingsUseCase.showThumbnails
         tapToOpen = settingsUseCase.tapToOpen
@@ -197,9 +195,12 @@ extension FeedViewModel {
         shouldInclude: (Domain.Post) -> Bool
     ) async throws -> FeedBatchResult? {
         let fetcher = pageFetcher
+        let range = bestRange
         return try await localPaginator.loadBatch(
             fetchPage: { request in
-                try await fetcher(activePostType, request)
+                try await fetcher.fetchPage(
+                    postType: activePostType, bestRange: range, page: request.page, nextId: request.cursorID
+                )
             },
             annotate: { [weak self] rawPosts in
                 guard let self else { return rawPosts }
@@ -341,9 +342,21 @@ extension FeedViewModel {
 
         settingsReloadTask?.cancel()
         settingsReloadTask = nil
+        bestRange = .default
         postType = newType
         persistLastFeedCategoryIfNeeded()
         reset(clearPosts: true)  // Clear posts immediately to prevent flash of old data
+        await feedLoader.refresh()
+    }
+
+    @MainActor
+    public func changeBestRange(_ range: BestRange) async {
+        guard postType == .best, bestRange != range else { return }
+
+        settingsReloadTask?.cancel()
+        settingsReloadTask = nil
+        bestRange = range
+        reset(clearPosts: true)
         await feedLoader.refresh()
     }
 
@@ -391,6 +404,20 @@ extension FeedViewModel {
     // Algolia has no session-specific vote links. Resolve them only on an explicit tap.
     public func resolveProfileVote(for post: Domain.Post) async throws -> Domain.Post {
         guard post.voteLinks == nil else { return post }
+        return try await resolveVoteLinks(for: post)
+    }
+
+    public func resolveVote(for post: Domain.Post) async throws -> Domain.Post {
+        guard post.voteLinks == nil else { return post }
+        var resolved = try await resolveVoteLinks(for: post)
+        if let current = posts.first(where: { $0.id == post.id }) {
+            resolved.isRead = current.isRead
+            resolved.isBookmarked = current.isBookmarked
+        }
+        return resolved
+    }
+
+    private func resolveVoteLinks(for post: Domain.Post) async throws -> Domain.Post {
         var resolved = try await postUseCase.getPost(id: post.id)
         guard resolved.id == post.id else { throw HackersKitError.requestFailure }
         resolved.comments = nil
@@ -629,11 +656,10 @@ private extension FeedViewModel {
         )
     }
 
-    func currentStoryPredicate() -> StoryFilter {
-        let customFilter = storyFilter
+    func currentStoryPredicate() -> (Domain.Post) -> Bool {
         let activeFilters = storyFiltersController.filters
         return { post in
-            customFilter(post) && !activeFilters.matches(post)
+            !activeFilters.matches(post)
         }
     }
 

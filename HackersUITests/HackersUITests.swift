@@ -915,6 +915,87 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         }
         return false
     }
+
+    func testBestRangesAndPagination() throws {
+        launchApp()
+        let feed = app.collectionViews[AccessibilityIdentifier.Feed.list]
+        assertFullyContained(feed, in: app, timeout: 8)
+        assertAbsent(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
+
+        assertHittable(feedMenu("Top")).tap()
+        assertHittable(app.buttons["Best"]).tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
+        assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
+            in: feed
+        )
+
+        let ranges: [(identifier: String, label: String, first: Int, secondPage: Int)] = [
+            ("day", "Day", UITestFixtureReference.bestDayFirstPostID, UITestFixtureReference.bestDaySecondPagePostID),
+            ("week", "Week", UITestFixtureReference.bestWeekFirstPostID, UITestFixtureReference.bestWeekSecondPagePostID),
+            ("month", "Month", UITestFixtureReference.bestMonthFirstPostID, UITestFixtureReference.bestMonthSecondPagePostID),
+            ("year", "Year", UITestFixtureReference.bestYearFirstPostID, UITestFixtureReference.bestYearSecondPagePostID)
+        ]
+        for range in ranges {
+            selectBestRange(range.identifier, label: range.label)
+            assertHasVisibleIntersection(
+                feed.buttons[AccessibilityIdentifier.Feed.post(range.first)],
+                in: feed,
+                timeout: 8
+            )
+            let secondPage = feed.buttons[AccessibilityIdentifier.Feed.post(range.secondPage)]
+            scroll(feed, untilVisible: secondPage, maxDrags: 10)
+            assertHasVisibleIntersection(secondPage, in: feed, timeout: 8)
+            attachScreenshot("Best \(range.label) second page")
+        }
+
+        assertHittable(feedMenu("Best")).tap()
+        assertHittable(app.buttons["Top"]).tap()
+        assertAbsent(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
+        assertHittable(feedMenu("Top")).tap()
+        assertHittable(app.buttons["Best"]).tap()
+        assertHasVisibleIntersection(
+            feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
+            in: feed,
+            timeout: 8
+        )
+    }
+
+    func testBestMonthUpvoteResolvesVoteLinks() throws {
+        launchApp(configuration: .init(authenticated: true))
+        let feed = app.collectionViews[AccessibilityIdentifier.Feed.list]
+        assertFullyContained(feed, in: app, timeout: 8)
+        assertHittable(feedMenu("Top")).tap()
+        assertHittable(app.buttons["Best"]).tap()
+        selectBestRange("month", label: "Month")
+
+        let monthPost = feed.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.bestMonthFirstPostID)]
+        assertHasVisibleIntersection(monthPost, in: feed, timeout: 8)
+        let upvote = assertHittable(
+            app.buttons["\(UITestFixtureReference.bestMonthUpvoteScore) points"],
+            timeout: 8
+        )
+        upvote.tap()
+
+        let upvoted = app.buttons["\(UITestFixtureReference.bestMonthUpvoteScore + 1) points, upvoted"]
+        XCTAssertTrue(
+            upvoted.waitForExistence(timeout: 10),
+            "Upvoting an Algolia story should resolve its vote links on demand"
+        )
+        attachScreenshot("Best Month upvoted")
+    }
+
+    private func selectBestRange(_ identifier: String, label: String) {
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu]).tap()
+        let option = app.buttons.matching(
+            NSPredicate(
+                format: "identifier == %@ OR label == %@",
+                AccessibilityIdentifier.Feed.bestRange(identifier),
+                label
+            )
+        ).firstMatch
+        assertHittable(option, timeout: 5).tap()
+    }
 }
 
 extension HackersUITestCase {
