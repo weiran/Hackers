@@ -127,7 +127,8 @@ The typed launch contract is:
 * `HACKERS_UI_POST_ID`: required for `comments` and `story`; rejected for `feed`.
 * `HACKERS_UI_STORY_PRESENTATION`: `collapsedBrowser` or `expandedComments`; accepted only for `story` and defaults to `collapsedBrowser`.
 * `HACKERS_UI_ARTICLE_SOURCE`: `fixture` or `live`; defaults to `fixture`.
-* `HACKERS_UI_DIM_READ_POSTS`: set to `1` or `0` for read-state visual coverage.
+* `HACKERS_UI_READ_POSTS`: `show`, `dim` (default), or `hide` for read-state display coverage.
+* `HACKERS_UI_DIM_READ_POSTS`: legacy `1` or `0` override (mutually exclusive with `HACKERS_UI_READ_POSTS`) to test migration from the old `DimReadPosts` preference.
 * `HACKERS_UI_READ_POST_IDS`: comma-separated post IDs to pre-mark as read.
 * `HACKERS_UI_SHOW_THUMBNAILS`: set to `1` or `0`.
 * `HACKERS_UI_MEDIA_PLAYBACK`: `standard` or `autoplayFixture`; the latter enables the deterministic local media fixture used by browser autoplay regression tests.

@@ -35,7 +35,7 @@ struct UITestLaunchConfigurationTests {
             "HACKERS_UI_FIXTURE_PROFILE": "stress",
             "HACKERS_UI_MEDIA_PLAYBACK": "autoplayFixture",
             "HACKERS_UI_READ_POST_IDS": "1, 2,2",
-            "HACKERS_UI_DIM_READ_POSTS": "0",
+            "HACKERS_UI_READ_POSTS": "show",
             "HACKERS_UI_SHOW_THUMBNAILS": "1"
         ])
         let configuration = try #require(parsedConfiguration)
@@ -46,10 +46,43 @@ struct UITestLaunchConfigurationTests {
         #expect(configuration.fixtureProfile == .stress)
         #expect(configuration.mediaPlayback == .autoplayFixture)
         #expect(configuration.readPostIDs == [1, 2])
-        #expect(configuration.dimReadPosts == false)
+        #expect(configuration.readPostsDisplay == .show)
+        #expect(configuration.legacyDimReadPosts == nil)
         #expect(configuration.showThumbnails)
         #expect(!configuration.authenticated)
         #expect(!configuration.commentingEnabled)
+    }
+
+    @Test("Legacy Dim Read Posts launch flag parses for migration testing and rejects conflict")
+    func legacyDimReadPostsParsing() throws {
+        let dimOff = try #require(try UITestLaunchConfiguration.parse(environment: [
+            "HACKERS_UI_TESTING": "1",
+            "HACKERS_UI_DIM_READ_POSTS": "0"
+        ]))
+        #expect(dimOff.legacyDimReadPosts == false)
+        #expect(dimOff.readPostsDisplay == .show)
+        #expect(try UITestLaunchConfiguration.parse(environment: dimOff.environment) == dimOff)
+
+        let dimOn = try #require(try UITestLaunchConfiguration.parse(environment: [
+            "HACKERS_UI_TESTING": "1",
+            "HACKERS_UI_DIM_READ_POSTS": "1"
+        ]))
+        #expect(dimOn.legacyDimReadPosts == true)
+        #expect(dimOn.readPostsDisplay == .dim)
+        #expect(try UITestLaunchConfiguration.parse(environment: dimOn.environment) == dimOn)
+
+        #expect(throws: UITestLaunchConfiguration.ParseError.incompatibleValues(
+            key: "HACKERS_UI_READ_POSTS",
+            value: "hide",
+            otherKey: "HACKERS_UI_DIM_READ_POSTS",
+            otherValue: "0"
+        )) {
+            try UITestLaunchConfiguration.parse(environment: [
+                "HACKERS_UI_TESTING": "1",
+                "HACKERS_UI_READ_POSTS": "hide",
+                "HACKERS_UI_DIM_READ_POSTS": "0"
+            ])
+        }
     }
 
     @Test("Commenting opt-in parses and round-trips")
@@ -95,7 +128,7 @@ struct UITestLaunchConfigurationTests {
             fixtureProfile: .marketing,
             mediaPlayback: .autoplayFixture,
             readPostIDs: [48_345_248, 48_347_354],
-            dimReadPosts: true,
+            readPostsDisplay: .hide,
             showThumbnails: true,
             safariReaderMode: true
         )
@@ -204,6 +237,7 @@ struct UITestLaunchConfigurationTests {
 
     @Test("Malformed booleans and ID lists fail parsing", arguments: [
         ["HACKERS_UI_DIM_READ_POSTS": "true"],
+        ["HACKERS_UI_READ_POSTS": "opaque"],
         ["HACKERS_UI_READ_POST_IDS": "1,nope"],
         ["HACKERS_UI_MEDIA_PLAYBACK": "unexpected"]
     ])

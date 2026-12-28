@@ -128,7 +128,7 @@ private struct ProfilePostRow: View {
                 votingState: voting.votingState(for: post),
                 resolvesVoteOnTap: post.voteLinks == nil && session.username != post.by,
                 showThumbnails: feed.showThumbnails,
-                dimReadPost: feed.dimReadPosts,
+                dimReadPost: feed.dimsReadPosts,
                 onTitleTap: openPost,
                 onThumbnailTap: openArticle,
                 onUpvoteTap: { await vote(upvote: true) },
@@ -140,6 +140,7 @@ private struct ProfilePostRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("profile.item.\(post.id)")
+        .accessibilityValue(post.isRead ? (feed.dimsReadPosts ? "read, dimmed" : "read") : "unread")
         .accessibilityHint(opensArticle ? Text("Open article") : Text("Open comments"))
         .accessibilityAction(named: "Open Comments") { openDiscussion() }
     }

@@ -1,10 +1,49 @@
 #if DEBUG
+import Data
 import Domain
 import Foundation
 import Shared
 import SwiftUI
 
+private final class UITestUserDefaults: UserDefaultsProtocol, @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [String: Any] = [:]
+
+    func object(forKey defaultName: String) -> Any? {
+        lock.withLock { storage[defaultName] }
+    }
+
+    func bool(forKey defaultName: String) -> Bool {
+        lock.withLock { storage[defaultName] as? Bool ?? false }
+    }
+
+    func integer(forKey defaultName: String) -> Int {
+        lock.withLock { storage[defaultName] as? Int ?? 0 }
+    }
+
+    func string(forKey defaultName: String) -> String? {
+        lock.withLock { storage[defaultName] as? String }
+    }
+
+    func set(_ value: Bool, forKey defaultName: String) {
+        lock.withLock { storage[defaultName] = value }
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+    }
+
+    func set(_ value: Int, forKey defaultName: String) {
+        lock.withLock { storage[defaultName] = value }
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+    }
+
+    func set(_ value: Any?, forKey defaultName: String) {
+        lock.withLock { storage[defaultName] = value }
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+    }
+}
+
 final class UITestSettingsUseCase: SettingsUseCase, @unchecked Sendable {
+    private let settingsRepository: SettingsRepository
+
     var safariReaderMode: Bool {
         didSet { print("UI fixture Reader setting changed to \(safariReaderMode)") }
     }
@@ -20,7 +59,10 @@ final class UITestSettingsUseCase: SettingsUseCase, @unchecked Sendable {
         // FeedViewModel observes the notification normally emitted by UserDefaults.
         didSet { NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil) }
     }
-    var dimReadPosts: Bool
+    var readPostsDisplay: ReadPostsDisplay {
+        get { settingsRepository.readPostsDisplay }
+        set { settingsRepository.readPostsDisplay = newValue }
+    }
     var swipeCollapseThreads = true
     var showNextCommentButton = true
 
@@ -28,10 +70,17 @@ final class UITestSettingsUseCase: SettingsUseCase, @unchecked Sendable {
         guard let configuration = UITestingBootstrap.configuration else {
             preconditionFailure("UI-test settings require an active launch configuration")
         }
+        let defaults = UITestUserDefaults()
+        if let legacyDimReadPosts = configuration.legacyDimReadPosts {
+            defaults.set(legacyDimReadPosts, forKey: "DimReadPosts")
+        }
+        settingsRepository = SettingsRepository(userDefaults: defaults)
+        if configuration.legacyDimReadPosts == nil {
+            settingsRepository.readPostsDisplay = configuration.readPostsDisplay
+        }
         linkBrowserMode = configuration.browserMode
         showThumbnails = configuration.showThumbnails
         safariReaderMode = configuration.safariReaderMode
-        dimReadPosts = configuration.dimReadPosts
     }
 
     func clearCache() async {}
