@@ -88,6 +88,7 @@ public struct FeedPaginator: Sendable {
     public mutating func consumePage(
         _ annotatedPosts: [Domain.Post],
         for request: FeedPageRequest,
+        hasMore: Bool? = nil,
         shouldInclude: (Domain.Post) -> Bool
     ) -> FeedPageStep {
         if let cursor = request.cursorID {
@@ -99,6 +100,7 @@ public struct FeedPaginator: Sendable {
             return FeedPageStep(allPosts: [], visiblePosts: [], hiddenPosts: [], reachedEnd: true)
         }
 
+        if hasMore == false { hasReachedEnd = true }
         lastFetchedPage = request.page
         let uniquePosts = annotatedPosts.filter { seenPostIDs.insert($0.id).inserted }
 
@@ -138,7 +140,7 @@ public struct FeedPaginator: Sendable {
         fetchPage: (FeedPageRequest) async throws -> FeedPageResult,
         annotate: ([Domain.Post]) async -> [Domain.Post],
         shouldContinue: () -> Bool = { true },
-        onPageConsumed: (FeedPaginator) -> Void = { _ in },
+        onPageConsumed: (FeedPaginator, FeedPageStep) -> Void = { _, _ in },
         shouldInclude: (Domain.Post) -> Bool
     ) async throws -> FeedBatchResult? {
         var allPosts: [Domain.Post] = []
@@ -152,13 +154,14 @@ public struct FeedPaginator: Sendable {
             let annotatedPosts = await annotate(page.posts)
             guard shouldContinue() else { return nil }
 
-            let step = consumePage(annotatedPosts, for: request, shouldInclude: shouldInclude)
-            if page.hasMore == false { hasReachedEnd = true }
+            let step = consumePage(
+                annotatedPosts, for: request, hasMore: page.hasMore, shouldInclude: shouldInclude
+            )
             fetchedPageCount += 1
             allPosts.append(contentsOf: step.allPosts)
             visiblePosts.append(contentsOf: step.visiblePosts)
             hiddenPosts.append(contentsOf: step.hiddenPosts)
-            onPageConsumed(self)
+            onPageConsumed(self, step)
         }
 
         return FeedBatchResult(

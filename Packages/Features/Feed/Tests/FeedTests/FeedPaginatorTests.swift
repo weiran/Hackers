@@ -229,7 +229,7 @@ struct FeedPaginatorTests {
             },
             annotate: { $0 },
             shouldContinue: { shouldContinue },
-            onPageConsumed: { consumedSnapshots.append($0.lastFetchedPage) },
+            onPageConsumed: { cursor, _ in consumedSnapshots.append(cursor.lastFetchedPage) },
             shouldInclude: { !$0.isRead }
         )
 

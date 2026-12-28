@@ -669,6 +669,100 @@ struct FeedViewModelTests {
     }
 
     @MainActor
+    @Test("A filter added while Best loads also applies to the page in flight")
+    func filterChangesDuringBestLoad() async {
+        let search = StubSearchUseCase()
+        search.enqueuePage(posts: [SampleData.post(id: 1)], page: 0, totalPages: 2)
+        search.enqueuePage(posts: [SampleData.post(id: 2)], page: 1, totalPages: 2)
+        let filters = StoryFiltersController(
+            storyFiltersUseCase: InMemoryStoryFiltersUseCase(), notificationCenter: NotificationCenter()
+        )
+        let model = FeedViewModel(
+            postUseCase: StubPostUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            storyFiltersController: filters,
+            searchUseCase: search
+        )
+        await model.changePostType(.best)
+        search.beforeResponse = { request in
+            if request.page == 0 { _ = try? await filters.addPhrase("Post 1") }
+        }
+
+        await model.changeBestRange(.month)
+
+        #expect(model.posts.map(\.id) == [2])
+        #expect(search.receivedRequests.map(\.page) == [0, 1])
+    }
+
+    @MainActor
+    @Test("A paging error keeps previously fetched hidden rows available when a filter is removed")
+    func filteredPageSurvivesFailedBackfill() async throws {
+        let posts = StubPostUseCase()
+        posts.enqueue(.success([SampleData.post(id: 1)]))
+        posts.enqueue(.success([SampleData.post(id: 2)]))
+        posts.enqueue(.failure(StubError.network))
+        posts.enqueue(.success([SampleData.post(id: 3)]))
+        let filters = StoryFiltersController(
+            storyFiltersUseCase: InMemoryStoryFiltersUseCase(filters: StoryFilters(phrases: ["Post 2"])),
+            notificationCenter: NotificationCenter()
+        )
+        let model = FeedViewModel(
+            postUseCase: posts, settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            storyFiltersController: filters
+        )
+        await model.loadFeed()
+        await model.loadNextPage()
+        #expect(model.paginationError is StubError)
+        try await filters.removePhrase("Post 2")
+        await Task.yield()
+        await model.loadNextPage()
+
+        #expect(posts.requestedPages == [1, 2, 3, 3])
+        #expect(model.posts.map(\.id) == [1, 2, 3])
+    }
+
+    @MainActor
+    @Test("A failed refresh preserves the paging cursor for the rows still on screen")
+    func failedRefreshKeepsExistingPage() async {
+        let posts = StubPostUseCase()
+        posts.enqueue(.success([SampleData.post(id: 1)]))
+        posts.enqueue(.failure(StubError.network))
+        posts.enqueue(.success([SampleData.post(id: 2)]))
+        let model = FeedViewModel(postUseCase: posts, settingsUseCase: StubSettingsUseCase(showThumbnails: true))
+        await model.loadFeed()
+        await model.refreshFeed()
+        #expect(model.error is StubError)
+        await model.loadNextPage()
+        #expect(posts.requestedPages == [1, 1, 2])
+        #expect(model.posts.map(\.id) == [1, 2])
+    }
+
+    @MainActor
+    @Test("Undo during automatic paging keeps the restored stories when the next page arrives")
+    func undoWhileFillingEmptyFeed() async throws {
+        let posts = StubPostUseCase()
+        posts.enqueue(.success([SampleData.post(id: 1)]))
+        posts.enqueue(.success([SampleData.post(id: 2)]))
+        let filters = StoryFiltersController(
+            storyFiltersUseCase: InMemoryStoryFiltersUseCase(), notificationCenter: NotificationCenter()
+        )
+        let model = FeedViewModel(
+            postUseCase: posts, settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            storyFiltersController: filters
+        )
+        await model.loadFeed()
+        posts.beforeResponse = { [weak model] _, _ in
+            _ = await model?.unhideDomain("example.com")
+        }
+        #expect(await model.hideDomain("example.com"))
+        let deadline = ContinuousClock.now + .seconds(2)
+        while (!filters.filters.isEmpty || model.isLoadingMore), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.posts.map(\.id) == [1, 2])
+    }
+
+    @MainActor
     @Test("Loading next search page appends unique results")
     func loadingNextSearchPageAppendsUniqueResults() async throws {
         let searchUseCase = StubSearchUseCase()
