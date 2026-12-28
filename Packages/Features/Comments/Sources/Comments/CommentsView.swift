@@ -51,6 +51,7 @@ public struct CommentsView<Store: NavigationStoreProtocol>: View {
     private let titleVisible: Binding<Bool>?
     private let toolbarGeometry: CommentsToolbarGeometry?
     private let isInteractionEnabled: Bool
+    private let recordsResolvedLinkVisit: Bool
     private let onPostLinkTap: (() -> Void)?
     private let onTitleDragChanged: ((DragGesture.Value) -> Void)?
     private let onTitleDragEnded: ((DragGesture.Value) -> Void)?
@@ -82,6 +83,7 @@ public extension CommentsView {
         toolbarGeometry: CommentsToolbarGeometry? = nil,
         titleVisible: Binding<Bool>? = nil,
         isInteractionEnabled: Bool = true,
+        recordsResolvedLinkVisit: Bool = false,
         onPostLinkTap: (() -> Void)? = nil,
         onTitleDragChanged: ((DragGesture.Value) -> Void)? = nil,
         onTitleDragEnded: ((DragGesture.Value) -> Void)? = nil,
@@ -101,6 +103,7 @@ public extension CommentsView {
         self.titleVisible = titleVisible
         self.toolbarGeometry = toolbarGeometry
         self.isInteractionEnabled = isInteractionEnabled
+        self.recordsResolvedLinkVisit = recordsResolvedLinkVisit
         self.onPostLinkTap = onPostLinkTap
         self.onTitleDragChanged = onTitleDragChanged
         self.onTitleDragEnded = onTitleDragEnded
@@ -257,6 +260,9 @@ public extension CommentsView {
             }
             await viewModel.loadComments(ensuringCommentID: pendingCommentID)
             guard !Task.isCancelled else { return }
+            if recordsResolvedLinkVisit {
+                await viewModel.recordResolvedLinkVisit()
+            }
             if let targetID = pendingCommentID {
                 _ = viewModel.revealComment(withId: targetID)
             }

@@ -39,6 +39,7 @@ public final class FeedViewModel: @unchecked Sendable {
     private let searchUseCase: any SearchUseCase
     private let storyFilter: StoryFilter
     private let pageFetcher: FeedPageFetcher
+    private let historyController: HistoryController
     private let feedLoader: LoadingStateManager<[Domain.Post]>
     private var settingsUseCase: any SettingsUseCase
     private var settingsCancellable: AnyCancellable?
@@ -95,6 +96,7 @@ public final class FeedViewModel: @unchecked Sendable {
         readStatusController: ReadStatusController? = nil,
         storyFiltersController: StoryFiltersController? = nil,
         searchUseCase: any SearchUseCase = DependencyContainer.shared.getSearchUseCase(),
+        historyController: HistoryController? = nil,
         library: Bool = false,
         storyFilter: StoryFilter? = nil,
         pageFetcher: FeedPageFetcher? = nil
@@ -110,6 +112,7 @@ public final class FeedViewModel: @unchecked Sendable {
         self.pageFetcher = pageFetcher ?? { type, request in
             try await postUseCase.getPosts(type: type, page: request.page, nextId: request.cursorID)
         }
+        self.historyController = historyController ?? DependencyContainer.shared.makeHistoryController()
         showThumbnails = settingsUseCase.showThumbnails
         tapToOpen = settingsUseCase.tapToOpen
         compactFeedDesign = settingsUseCase.compactFeedDesign
@@ -469,6 +472,9 @@ extension FeedViewModel {
         updateReadState(for: post.id, isRead: true)
         Task { [readStatusController] in
             await readStatusController.markRead(postID: post.id)
+        }
+        Task { [historyController] in
+            await historyController.recordVisit(post: post)
         }
     }
 

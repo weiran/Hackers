@@ -23,6 +23,7 @@ public final class DependencyContainer: @unchecked Sendable {
         public var bookmarksUseCase: (() -> any BookmarksUseCase)?
         public var readStatusUseCase: (() -> any ReadStatusUseCase)?
         public var storyFiltersUseCase: (() -> any StoryFiltersUseCase)?
+        public var historyUseCase: (() -> any HistoryUseCase)?
         public var searchUseCase: (() -> any SearchUseCase)?
         public var supportUseCase: (() -> any SupportUseCase)?
         public var votingStateProvider: (() -> any VotingStateProvider)?
@@ -34,6 +35,7 @@ public final class DependencyContainer: @unchecked Sendable {
         public var bookmarksController: (@MainActor () -> BookmarksController)?
         public var readStatusController: (@MainActor () -> ReadStatusController)?
         public var storyFiltersController: (@MainActor () -> StoryFiltersController)?
+        public var historyController: (@MainActor () -> HistoryController)?
 
         public init(
             postUseCase: (() -> any PostUseCase)? = nil,
@@ -43,6 +45,7 @@ public final class DependencyContainer: @unchecked Sendable {
             bookmarksUseCase: (() -> any BookmarksUseCase)? = nil,
             readStatusUseCase: (() -> any ReadStatusUseCase)? = nil,
             storyFiltersUseCase: (() -> any StoryFiltersUseCase)? = nil,
+            historyUseCase: (() -> any HistoryUseCase)? = nil,
             searchUseCase: (() -> any SearchUseCase)? = nil,
             supportUseCase: (() -> any SupportUseCase)? = nil,
             votingStateProvider: (() -> any VotingStateProvider)? = nil,
@@ -53,7 +56,8 @@ public final class DependencyContainer: @unchecked Sendable {
             toastPresenter: (@MainActor () -> ToastPresenter)? = nil,
             bookmarksController: (@MainActor () -> BookmarksController)? = nil,
             readStatusController: (@MainActor () -> ReadStatusController)? = nil,
-            storyFiltersController: (@MainActor () -> StoryFiltersController)? = nil
+            storyFiltersController: (@MainActor () -> StoryFiltersController)? = nil,
+            historyController: (@MainActor () -> HistoryController)? = nil
         ) {
             self.postUseCase = postUseCase
             self.voteUseCase = voteUseCase
@@ -62,6 +66,7 @@ public final class DependencyContainer: @unchecked Sendable {
             self.bookmarksUseCase = bookmarksUseCase
             self.readStatusUseCase = readStatusUseCase
             self.storyFiltersUseCase = storyFiltersUseCase
+            self.historyUseCase = historyUseCase
             self.searchUseCase = searchUseCase
             self.supportUseCase = supportUseCase
             self.votingStateProvider = votingStateProvider
@@ -73,6 +78,7 @@ public final class DependencyContainer: @unchecked Sendable {
             self.bookmarksController = bookmarksController
             self.readStatusController = readStatusController
             self.storyFiltersController = storyFiltersController
+            self.historyController = historyController
         }
     }
 
@@ -86,6 +92,7 @@ public final class DependencyContainer: @unchecked Sendable {
     private static let bookmarksRepository: BookmarksRepository = .init()
     private static let readStatusRepository: ReadStatusRepository = .init()
     private static let storyFiltersRepository: StoryFiltersRepository = .init()
+    private static let historyRepository: HistoryRepository = .init()
     private static let searchRepository: SearchRepository = .init()
     private static let settingsRepository: SettingsRepository = .init()
     private static let supportRepository: SupportPurchaseRepository = .init()
@@ -108,6 +115,8 @@ public final class DependencyContainer: @unchecked Sendable {
     private lazy var readStatusController = ReadStatusController(readStatusUseCase: getReadStatusUseCase())
     @MainActor
     private lazy var storyFiltersController = StoryFiltersController(storyFiltersUseCase: getStoryFiltersUseCase())
+    @MainActor
+    private lazy var historyController = HistoryController(historyUseCase: getHistoryUseCase())
 
     private init() {}
 
@@ -137,6 +146,10 @@ public final class DependencyContainer: @unchecked Sendable {
 
     public func getStoryFiltersUseCase() -> any StoryFiltersUseCase {
         Self.overrides?.storyFiltersUseCase?() ?? Self.storyFiltersRepository
+    }
+
+    public func getHistoryUseCase() -> any HistoryUseCase {
+        Self.overrides?.historyUseCase?() ?? Self.historyRepository
     }
 
     public func getSearchUseCase() -> any SearchUseCase {
@@ -210,6 +223,14 @@ public final class DependencyContainer: @unchecked Sendable {
             return factory()
         }
         return storyFiltersController
+    }
+
+    @MainActor
+    public func makeHistoryController() -> HistoryController {
+        if let factory = Self.overrides?.historyController {
+            return factory()
+        }
+        return historyController
     }
 }
 

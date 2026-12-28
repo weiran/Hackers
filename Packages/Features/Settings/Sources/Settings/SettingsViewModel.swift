@@ -14,6 +14,7 @@ import Shared
 @Observable
 public final class SettingsViewModel: @unchecked Sendable {
     private var settingsUseCase: any SettingsUseCase
+    private let historyController: HistoryController
     private var hasLoadedSettings = false
 
     public var safariReaderMode: Bool = false {
@@ -58,8 +59,12 @@ public final class SettingsViewModel: @unchecked Sendable {
 
     public var cacheUsageText: String = "Calculating…"
 
-    public init(settingsUseCase: any SettingsUseCase = DependencyContainer.shared.getSettingsUseCase()) {
+    public init(
+        settingsUseCase: any SettingsUseCase = DependencyContainer.shared.getSettingsUseCase(),
+        historyController: HistoryController? = nil
+    ) {
         self.settingsUseCase = settingsUseCase
+        self.historyController = historyController ?? DependencyContainer.shared.makeHistoryController()
         loadSettings()
         refreshCacheUsage()
     }
@@ -128,6 +133,12 @@ public final class SettingsViewModel: @unchecked Sendable {
             guard let self else { return }
             await settingsUseCase.clearCache()
             await MainActor.run { self.refreshCacheUsage() }
+        }
+    }
+
+    public func clearHistory() {
+        Task { [historyController] in
+            await historyController.clear()
         }
     }
 

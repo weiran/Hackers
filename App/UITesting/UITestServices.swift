@@ -41,6 +41,63 @@ private final class UITestUserDefaults: UserDefaultsProtocol, @unchecked Sendabl
     }
 }
 
+final class UITestHistoryKeyValueStore: UbiquitousKeyValueStoreProtocol, @unchecked Sendable {
+    private let lock = NSLock()
+    private let fileURL: URL?
+    private var storage: [String: Data]
+
+    init(fileURL: URL?) {
+        self.fileURL = fileURL
+        if let fileURL,
+           let data = try? Data(contentsOf: fileURL),
+           let decoded = try? PropertyListDecoder().decode([String: Data].self, from: data) {
+            storage = decoded
+        } else {
+            storage = [:]
+        }
+    }
+
+    static func fromEnvironment() -> UITestHistoryKeyValueStore {
+        let storageID = ProcessInfo.processInfo.environment["UITEST_HISTORY_STORAGE"]
+            .flatMap(UUID.init(uuidString:))
+        let fileURL = storageID.map { id in
+            URL.applicationSupportDirectory.appending(path: "uitest-history-\(id.uuidString).plist")
+        }
+        return UITestHistoryKeyValueStore(fileURL: fileURL)
+    }
+
+    func data(forKey defaultName: String) -> Data? {
+        lock.withLock { storage[defaultName] }
+    }
+
+    func set(_ value: Any?, forKey defaultName: String) {
+        lock.withLock {
+            if let data = value as? Data {
+                storage[defaultName] = data
+            } else if value == nil {
+                storage.removeValue(forKey: defaultName)
+            }
+        }
+    }
+
+    func synchronize() -> Bool {
+        guard let fileURL else { return true }
+        return lock.withLock {
+            do {
+                try FileManager.default.createDirectory(
+                    at: fileURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                let data = try PropertyListEncoder().encode(storage)
+                try data.write(to: fileURL, options: .atomic)
+                return true
+            } catch {
+                return false
+            }
+        }
+    }
+}
+
 final class UITestSettingsUseCase: SettingsUseCase, @unchecked Sendable {
     private let settingsRepository: SettingsRepository
 

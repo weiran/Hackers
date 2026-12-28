@@ -24,6 +24,11 @@ public enum AccessibilityIdentifier {
         public static let allFilteredOut = "feed.allFilteredOut"
     }
 
+    public enum Library {
+        public static let picker = "library.picker"
+        public static let historyList = "library.history.list"
+    }
+
     public enum Settings {
         public static let form = "settings.form"
         public static let account = "settings.account"
@@ -37,6 +42,7 @@ public enum AccessibilityIdentifier {
         public static let filters = "settings.filters"
         public static let swipeCollapseThreads = "settings.swipeCollapseThreads"
         public static let showNextCommentButton = "settings.showNextCommentButton"
+        public static let clearHistory = "settings.clearHistory"
     }
 
     public enum Filters {

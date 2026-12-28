@@ -30,6 +30,7 @@ struct MainContentView: View {
     @State private var settingsViewModel = SettingsViewModel()
     @State private var feedViewModel = FeedViewModel()
     @State private var libraryViewModel = FeedViewModel(library: true)
+    @State private var historyViewModel: HistoryViewModel
     @State private var detailGeometry = DetailGeometry()
     @State private var compactBarID = UUID()
     @State private var showWhatsNewPanel = false
@@ -71,6 +72,10 @@ struct MainContentView: View {
             votingStateProvider: container.getVotingStateProvider(),
             commentVotingStateProvider: container.getCommentVotingStateProvider(),
             authenticationUseCase: container.getAuthenticationUseCase()
+        ))
+        _historyViewModel = State(initialValue: HistoryViewModel(
+            historyController: container.makeHistoryController(),
+            bookmarksController: container.makeBookmarksController()
         ))
         whatsNewCoordinator = WhatsNewCoordinator(
             whatsNewUseCase: container.getWhatsNewUseCase()
@@ -245,6 +250,7 @@ private extension MainContentView {
                 )
             case .library:
                 LibraryView(navigationStore: reading, viewModel: libraryViewModel,
+                            historyViewModel: historyViewModel,
                             votingViewModel: votingViewModel, isSidebar: isRegularWidth)
             case .you:
                 YouView(repository: profiles, feed: feedViewModel, voting: votingViewModel, navigation: reading)

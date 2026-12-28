@@ -7,6 +7,7 @@
 
 @testable import Domain
 import Foundation
+import Shared
 @testable import Settings
 import Testing
 
@@ -16,6 +17,35 @@ struct SettingsViewModelTests {
     let mockSettingsUseCase = MockSettingsUseCase()
     var settingsViewModel: SettingsViewModel {
         SettingsViewModel(settingsUseCase: mockSettingsUseCase)
+    }
+
+    final class MockHistoryUseCase: HistoryUseCase, @unchecked Sendable {
+        private let lock = NSLock()
+        private var clearHistoryCalls = 0
+        var items: [HistoryItem] = []
+
+        var clearHistoryCallCount: Int {
+            lock.withLock { clearHistoryCalls }
+        }
+
+        func historyItems() async -> [HistoryItem] {
+            lock.withLock { items }
+        }
+
+        func recordVisit(post: Post) async {
+            lock.withLock { items.insert(HistoryItem(post: post, openedAt: Date()), at: 0) }
+        }
+
+        func removeHistory(id: Int) async {
+            lock.withLock { items.removeAll { $0.post.id == id } }
+        }
+
+        func clearHistory() async {
+            lock.withLock {
+                clearHistoryCalls += 1
+                items.removeAll()
+            }
+        }
     }
 
     final class MockSettingsUseCase: SettingsUseCase, @unchecked Sendable {
@@ -119,6 +149,35 @@ struct SettingsViewModelTests {
         await waitUntil(mockSettingsUseCase.clearCacheCallCount == 1)
         await waitUntil(viewModel.cacheUsageText == ByteCountFormatter.string(fromByteCount: 512, countStyle: .file))
         #expect(mockSettingsUseCase.cacheUsageCallCount >= 2)
+    }
+
+    @Test("Clearing history invokes the history use case")
+    func clearHistoryInvokesUseCase() async {
+        let historyUseCase = MockHistoryUseCase()
+        let historyController = HistoryController(historyUseCase: historyUseCase)
+        let viewModel = SettingsViewModel(
+            settingsUseCase: mockSettingsUseCase,
+            historyController: historyController
+        )
+        let post = Post(
+            id: 42,
+            url: URL(string: "https://example.com/42")!,
+            title: "History Story",
+            age: "1h",
+            commentsCount: 1,
+            by: "tester",
+            score: 1,
+            postType: .news,
+            upvoted: false
+        )
+        await historyController.recordVisit(post: post)
+        let initial = await historyController.refreshHistory()
+        #expect(initial.count == 1)
+
+        viewModel.clearHistory()
+
+        await waitUntil(historyUseCase.clearHistoryCallCount == 1)
+        #expect(await historyController.refreshHistory().isEmpty)
     }
 
     private func waitUntil(_ predicate: @autoclosure () -> Bool, timeoutMilliseconds: Int = 200) async {

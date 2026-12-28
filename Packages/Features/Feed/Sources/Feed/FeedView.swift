@@ -105,35 +105,93 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
 public struct LibraryView<Store: NavigationStoreProtocol>: View {
     private let navigationStore: Store
     private let viewModel: FeedViewModel
+    private let historyViewModel: HistoryViewModel
     private let votingViewModel: VotingViewModel
     private let isSidebar: Bool
+    @State private var selection: LibraryTab = .bookmarks
 
-    public init(navigationStore: Store, viewModel: FeedViewModel, votingViewModel: VotingViewModel, isSidebar: Bool) {
+    public init(
+        navigationStore: Store,
+        viewModel: FeedViewModel,
+        historyViewModel: HistoryViewModel,
+        votingViewModel: VotingViewModel,
+        isSidebar: Bool
+    ) {
         self.navigationStore = navigationStore
         self.viewModel = viewModel
+        self.historyViewModel = historyViewModel
         self.votingViewModel = votingViewModel
         self.isSidebar = isSidebar
     }
 
     public var body: some View {
-        Group {
-            if viewModel.posts.isEmpty && !viewModel.isLoading {
-                AppEmptyStateView(
-                    iconSystemName: "bookmark", title: "No bookmarks yet",
-                    subtitle: "Save stories to keep them here."
-                )
-            } else {
-                PostList(
-                    navigationStore: navigationStore, viewModel: viewModel, votingViewModel: votingViewModel,
-                    isSidebar: isSidebar
-                )
-                .refreshable { await viewModel.refreshFeed() }
+        VStack(spacing: 0) {
+            Picker("Library", selection: $selection) {
+                Text("Bookmarks").tag(LibraryTab.bookmarks)
+                Text("History").tag(LibraryTab.history)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .accessibilityIdentifier(AccessibilityIdentifier.Library.picker)
+
+            switch selection {
+            case .bookmarks:
+                bookmarksContent
+            case .history:
+                historyContent
             }
         }
-        .task { await viewModel.loadFeed() }
+        .task {
+            await viewModel.loadFeed()
+        }
+        .task(id: selection) {
+            if selection == .history {
+                await historyViewModel.loadHistory()
+            }
+        }
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.inline)
     }
+
+    @ViewBuilder
+    private var bookmarksContent: some View {
+        if viewModel.posts.isEmpty && !viewModel.isLoading {
+            AppEmptyStateView(
+                iconSystemName: "bookmark", title: "No bookmarks yet",
+                subtitle: "Save stories to keep them here."
+            )
+        } else {
+            PostList(
+                navigationStore: navigationStore, viewModel: viewModel, votingViewModel: votingViewModel,
+                isSidebar: isSidebar
+            )
+            .refreshable { await viewModel.refreshFeed() }
+        }
+    }
+
+    @ViewBuilder
+    private var historyContent: some View {
+        if historyViewModel.isLoading && historyViewModel.items.isEmpty {
+            AppLoadingStateView(message: "Loading...")
+        } else if historyViewModel.items.isEmpty {
+            AppEmptyStateView(
+                iconSystemName: "clock.arrow.circlepath", title: "No history yet",
+                subtitle: "Stories you open will appear here."
+            )
+        } else {
+            PostList(
+                navigationStore: navigationStore, viewModel: viewModel, votingViewModel: votingViewModel,
+                isSidebar: isSidebar, historyViewModel: historyViewModel
+            )
+            .refreshable { await historyViewModel.loadHistory() }
+        }
+    }
+}
+
+private enum LibraryTab: Hashable {
+    case bookmarks
+    case history
 }
 
 public struct SearchView<Store: NavigationStoreProtocol>: View {
