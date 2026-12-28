@@ -40,17 +40,8 @@ struct MainContentView: View {
         return inbox.unread.count
     }
 
-    private var effectiveHorizontalSizeClass: UserInterfaceSizeClass? {
-        #if DEBUG
-        if let override = UITestSizeClassOverride.shared.horizontalSizeClass {
-            return override
-        }
-        #endif
-        return horizontalSizeClass
-    }
-
     private var isRegularWidth: Bool {
-        effectiveHorizontalSizeClass == .regular
+        horizontalSizeClass == .regular
     }
 
     private var whatsNewPanel: WhatsNewPanel? {
@@ -93,15 +84,14 @@ struct MainContentView: View {
             }
         }
         .overlay { safariPresenter }
-        .environment(\.horizontalSizeClass, effectiveHorizontalSizeClass)
         .textScaling(for: settingsViewModel.textSize)
         .buttonStyle(AppDefaultButtonStyle())
         .accentColor(.accentColor)
         .onChange(of: isRegularWidth, initial: true) { wasRegular, isRegular in
             DeviceLayout.hasRegularWidthWindow = isRegular
-            // The compact navigation bar needs a fresh host for the system Back button.
-            // Preserve that host on unfold so the native Share and Next controls can move.
-            if DeviceLayout.isIPhoneDuo, wasRegular, !isRegular { compactBarID = UUID() }
+            guard DeviceLayout.isIPhoneDuo, wasRegular, !isRegular else { return }
+            if case .postBrowser = navigationStore.current.detailRoot { return }
+            compactBarID = UUID()
         }
         .onChange(of: navigationStore.destination, initial: true) { _, _ in
             votingViewModel.navigationStore = navigationStore.current
@@ -271,20 +261,26 @@ private extension MainContentView {
         }
     }
 
-    private func detailColumn(_ reading: ReadingNavigation) -> some View {
-        // A compact custom browser hosts its own sheet and gesture recognizers.
-        let usesSheet: Bool
-        if case .postBrowser = reading.detailRoot {
-            usesSheet = !isRegularWidth
-        } else {
-            usesSheet = false
+    private enum DetailHost: Hashable {
+        case standard(UUID)
+        case browser(regular: Bool)
+    }
+
+    private func detailHost(for reading: ReadingNavigation) -> DetailHost {
+        // A widget can replace the compact browser with a discussion. Keep the
+        // navigation controller and its system pop gesture through that change.
+        if DeviceLayout.isIPhoneDuo, case .postBrowser = reading.detailRoot {
+            return .browser(regular: isRegularWidth)
         }
+        return .standard(compactBarID)
+    }
+
+    private func detailColumn(_ reading: ReadingNavigation) -> some View {
         return ReadingDetail(
             navigationStore: reading, feedViewModel: feedViewModel,
             votingViewModel: votingViewModel, profiles: profiles, isRegularWidth: isRegularWidth
         )
-        .id(usesSheet)
-        .id(compactBarID)
+        .id(detailHost(for: reading))
         .onGeometryChange(for: DetailGeometry.self, of: DetailGeometry.init) { geometry in
             // A folding window briefly reports a zero leading inset while rebuilding the bar.
             guard reading === navigationStore.current, isRegularWidth,

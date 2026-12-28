@@ -108,6 +108,11 @@ final class FoldContinuityUITests: HackersUITestCase {
         guard isIPhoneDuoSimulator else {
             throw XCTSkip("Requires an iPhone Duo")
         }
+        // Reproduce the vertical toolbar even when running this test in isolation.
+        let device = XCUIDevice.shared
+        let orientation = device.orientation
+        defer { device.orientation = orientation }
+        device.orientation = .landscapeRight
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,
             route: .story(postID: screenshotPostID, presentation: .expandedComments)
@@ -116,15 +121,16 @@ final class FoldContinuityUITests: HackersUITestCase {
         assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
         assertHittable(app.buttons["Show Article"])
 
-        for _ in 0..<3 {
+        for cycle in 1...3 {
             setHorizontalSizeClass(regular: true)
             setHorizontalSizeClass(regular: false)
+            if cycle == 1 { attachScreenshot("Browser controls after first fold cycle") }
+            assertHittable(app.buttons["Show Article"])
+            assertHittable(
+                app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+            )
         }
         attachScreenshot("Browser controls after three fold cycles")
-        assertHittable(app.buttons["Show Article"])
-        assertHittable(
-            app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
-        )
     }
 
     func testBrowserHistorySurvivesSizeClassChanges() throws {
@@ -149,6 +155,11 @@ final class FoldContinuityUITests: HackersUITestCase {
     }
 
     func testReaderSurvivesSizeClassChanges() throws {
+        // Leave enough height for Reader to stay in the toolbar instead of More.
+        let device = XCUIDevice.shared
+        let orientation = device.orientation
+        defer { if isIPhoneDuoSimulator { device.orientation = orientation } }
+        if isIPhoneDuoSimulator { device.orientation = .portrait }
         try launchServedArticle(configuration: .init(
             browserMode: .customBrowser,
             route: .story(postID: screenshotPostID, presentation: .collapsedBrowser),
@@ -184,7 +195,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         note.tap()
         note.typeText("Keep this browser state")
         XCTAssertTrue((note.value as? String)?.hasPrefix("Keep this") == true)
-        app.webViews.staticTexts["Swift 6.2 Released"].tap()
+        finishEditingArticle(in: app)
 
         setHorizontalSizeClass(regular: true)
         setHorizontalSizeClass(regular: false)
@@ -597,7 +608,10 @@ final class FoldContinuityUITests: HackersUITestCase {
         if dismiss.waitForExistence(timeout: 2), dismiss.isHittable {
             dismiss.tap()
         } else {
-            window.webViews.staticTexts["Swift 6.2 Released"].tap()
+            // Focusing the field can scroll the heading above the short Duo viewport.
+            assertHittable(window.webViews.staticTexts[
+                "A focused read with the story, context, and conversation kept in one place."
+            ]).tap()
         }
     }
 
@@ -688,14 +702,30 @@ final class FoldContinuityUITests: HackersUITestCase {
     }
 
     func testBrowserControlsAdaptToVerticalBar() throws {
+        let device = XCUIDevice.shared
+        let orientation = device.orientation
+        defer { device.orientation = orientation }
         if isIPhoneDuoSimulator {
-            XCUIDevice.shared.orientation = .landscapeRight
+            device.orientation = .landscapeRight
         }
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,
             route: .story(postID: screenshotPostID, presentation: .collapsedBrowser)
         ))
         assertFixtureArticleLoaded()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // A wide iPad has a native detail toolbar instead of a closable sheet.
+            XCTAssertFalse(commentsSheetHandle.exists)
+            for title in ["Reload", "Share", "Open in Safari", "Show Comments"] {
+                let button = assertHittable(app.buttons[title])
+                XCTAssertLessThan(button.frame.midY, app.frame.midY)
+            }
+            attachScreenshot("iPad detail browser controls")
+            app.buttons["Show Comments"].tap()
+            assertHasVisibleIntersection(commentsList, in: app)
+            assertHittable(app.buttons["Show Article"])
+            return
+        }
         let leading = assertHittable(
             isIPhoneDuoSimulator
                 ? app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
@@ -724,7 +754,10 @@ final class FoldContinuityUITests: HackersUITestCase {
 
     func testArticleCommentsToggleIsOnlyOnDuo() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("Requires an iPhone") }
-        XCUIDevice.shared.orientation = isIPhoneDuoSimulator ? .landscapeRight : .portrait
+        let device = XCUIDevice.shared
+        let orientation = device.orientation
+        defer { device.orientation = orientation }
+        device.orientation = isIPhoneDuoSimulator ? .landscapeRight : .portrait
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,
             route: .story(postID: screenshotPostID, presentation: .expandedComments)

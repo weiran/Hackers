@@ -65,6 +65,18 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     }
 
     func testWidgetRoutingAndInAppBrowserDismissal() throws {
+        // system.open can expose the incoming comments before the navigation
+        // controller finishes replacing the browser or dismissing Settings.
+        func swipeBackFromLinkedDiscussion() throws {
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+            let back = app.buttons.matching(
+                NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")
+            ).firstMatch
+            _ = try XCTUnwrap(waitForStableFrame(of: back, timeout: 5) { _ in back.isHittable })
+            edgeSwipeBack()
+            assertHittable(feedMenu("Top"))
+        }
+
         launchApp(linkBrowserMode: .customBrowser)
         selectDestination("Library")
         let route = "com.weiranzhang.Hackers://widget?id=\(screenshotPostID)"
@@ -87,16 +99,14 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
         XCTAssertFalse(browserView.exists)
 
-        edgeSwipeBack()
-        assertHittable(feedMenu("Top"))
+        try swipeBackFromLinkedDiscussion()
         selectDestination("You")
         assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
         assertHittable(app.buttons[AccessibilityIdentifier.Settings.close])
         let item = "com.weiranzhang.Hackers://item?id=\(longCommentsPostID)"
         XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: item)))
         assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)])
-        edgeSwipeBack()
-        assertHittable(feedMenu("Top"))
+        try swipeBackFromLinkedDiscussion()
         attachScreenshot("Feed after item and widget links")
 
         // Verify widget deep links dismiss and replace an open In-App Browser (SFSafariViewController).
