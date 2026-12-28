@@ -178,43 +178,7 @@ public struct SettingsView: View {
                     }
                 }
 
-                Section(header: Text("Feed")) {
-                    Picker(selection: $viewModel.tapToOpen) {
-                        Text("Comments").tag(TapToOpen.comments)
-                        Text("Article").tag(TapToOpen.article)
-                    } label: {
-                        Label("Tap to Open", systemImage: "hand.tap")
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.tapToOpen)
-
-                    Toggle(isOn: $viewModel.rememberFeedCategory) {
-                        Label("Remember Feed Category", systemImage: "list.bullet")
-                    }
-
-                    Picker(selection: $viewModel.readPostsDisplay) {
-                        ForEach(ReadPostsDisplay.allCases, id: \.self) { option in
-                            Text(option.displayName).tag(option)
-                        }
-                    } label: {
-                        Label("Read Posts", systemImage: "circle.lefthalf.filled")
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.readPostsDisplay)
-
-                    NavigationLink {
-                        FiltersView(viewModel: filtersViewModel)
-                    } label: {
-                        HStack {
-                            Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
-                            Spacer()
-                            if filtersViewModel.totalCount > 0 {
-                                Text("\(filtersViewModel.totalCount)").foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.filters)
-                }
+                feedSection
 
                 if #available(iOS 27, *) {
                     Section(header: Text("Comments")) {
@@ -310,6 +274,46 @@ public struct SettingsView: View {
 }
 
 private extension SettingsView {
+    var feedSection: some View {
+        Section(header: Text("Feed")) {
+            Picker(selection: $viewModel.tapToOpen) {
+                Text("Comments").tag(TapToOpen.comments)
+                Text("Article").tag(TapToOpen.article)
+            } label: {
+                Label("Tap to Open", systemImage: "hand.tap")
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier(AccessibilityIdentifier.Settings.tapToOpen)
+
+            Toggle(isOn: $viewModel.rememberFeedCategory) {
+                Label("Remember Feed Category", systemImage: "list.bullet")
+            }
+
+            Picker(selection: $viewModel.readPostsDisplay) {
+                ForEach(ReadPostsDisplay.allCases, id: \.self) { option in
+                    Text(option.displayName).tag(option)
+                }
+            } label: {
+                Label("Read Posts", systemImage: "circle.lefthalf.filled")
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier(AccessibilityIdentifier.Settings.readPostsDisplay)
+
+            NavigationLink {
+                FiltersView(viewModel: filtersViewModel)
+            } label: {
+                HStack {
+                    Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
+                    Spacer()
+                    if filtersViewModel.totalCount > 0 {
+                        Text("\(filtersViewModel.totalCount)").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .accessibilityIdentifier(AccessibilityIdentifier.Settings.filters)
+        }
+    }
+
     private func openGitHub() {
         if let url = URL(string: "https://github.com/weiran/hackers") {
             UIApplication.shared.open(url)

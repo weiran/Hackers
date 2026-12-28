@@ -115,11 +115,7 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
         self.mediaPlayback = mediaPlayback
         self.readPostIDs = readPostIDs
         self.legacyDimReadPosts = legacyDimReadPosts
-        if let legacyDimReadPosts {
-            self.readPostsDisplay = legacyDimReadPosts ? .dim : .show
-        } else {
-            self.readPostsDisplay = readPostsDisplay
-        }
+        self.readPostsDisplay = legacyDimReadPosts.map { $0 ? .dim : .show } ?? readPostsDisplay
         self.showThumbnails = showThumbnails
         self.safariReaderMode = safariReaderMode
         self.authenticated = authenticated

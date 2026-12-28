@@ -225,10 +225,9 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
             guard type == .pool, nextId == UITestFixtureReference.screenshotPostID else { return [] }
             return [try feedPost(id: nextId), try feedPost(id: Self.searchOnlyPostID)]
         }
-        if type == .news, page == 2 {
-            return [secondPagePost]
+        guard page == 1 else {
+            return type == .news && page == 2 ? [secondPagePost] : []
         }
-        guard page == 1 else { return [] }
         switch type {
         case .news, .best, .active:
             return posts
