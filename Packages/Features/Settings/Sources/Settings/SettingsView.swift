@@ -193,7 +193,7 @@ public struct SettingsView: View {
                             Text(option.displayName).tag(option)
                         }
                     } label: {
-                        Label("Read Posts", systemImage: "circle.lefthalf.filled")
+                        Label("Opened Posts", systemImage: "circle.lefthalf.filled")
                     }
                     .pickerStyle(.menu)
                     .accessibilityIdentifier(AccessibilityIdentifier.Settings.readPostsDisplay)
