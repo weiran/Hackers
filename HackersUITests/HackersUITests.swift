@@ -502,7 +502,8 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         assertHittable(feedMenu("Top")).tap()
         assertHittable(app.buttons["Best"]).tap()
-        assertHittable(feedMenu("Best · 2 days"))
+        assertHittable(feedMenu("Best"))
+        assertHasVisibleIntersection(app.staticTexts["Last 2 days"], in: app)
         assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
         assertHasVisibleIntersection(
             feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
@@ -513,20 +514,23 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let dayOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("day")])
         let twoDaysOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("default")])
         let weekOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("week")])
-        XCTAssertEqual(twoDaysOption.label, "2 days")
+        XCTAssertEqual(dayOption.label, "Last day")
+        XCTAssertEqual(twoDaysOption.label, "Last 2 days")
+        XCTAssertEqual(weekOption.label, "Last week")
         XCTAssertLessThan(dayOption.frame.midY, twoDaysOption.frame.midY)
         XCTAssertLessThan(twoDaysOption.frame.midY, weekOption.frame.midY)
         twoDaysOption.tap()
 
         let ranges: [(identifier: String, label: String, first: Int, secondPage: Int)] = [
-            ("day", "Day", UITestFixtureReference.bestDayFirstPostID, UITestFixtureReference.bestDaySecondPagePostID),
-            ("week", "Week", UITestFixtureReference.bestWeekFirstPostID, UITestFixtureReference.bestWeekSecondPagePostID),
-            ("month", "Month", UITestFixtureReference.bestMonthFirstPostID, UITestFixtureReference.bestMonthSecondPagePostID),
-            ("year", "Year", UITestFixtureReference.bestYearFirstPostID, UITestFixtureReference.bestYearSecondPagePostID)
+            ("day", "Last day", UITestFixtureReference.bestDayFirstPostID, UITestFixtureReference.bestDaySecondPagePostID),
+            ("week", "Last week", UITestFixtureReference.bestWeekFirstPostID, UITestFixtureReference.bestWeekSecondPagePostID),
+            ("month", "Last month", UITestFixtureReference.bestMonthFirstPostID, UITestFixtureReference.bestMonthSecondPagePostID),
+            ("year", "Last year", UITestFixtureReference.bestYearFirstPostID, UITestFixtureReference.bestYearSecondPagePostID)
         ]
         for range in ranges {
             selectBestRange(range.identifier, label: range.label)
-            assertHittable(feedMenu("Best · \(range.label)"))
+            assertHittable(feedMenu("Best"))
+            assertHasVisibleIntersection(app.staticTexts[range.label], in: app)
             assertHasVisibleIntersection(
                 feed.buttons[AccessibilityIdentifier.Feed.post(range.first)],
                 in: feed,
@@ -538,12 +542,14 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             attachScreenshot("Best \(range.label) second page")
         }
 
-        assertHittable(feedMenu("Best · Year")).tap()
+        assertHittable(feedMenu("Best")).tap()
         assertHittable(app.buttons["Top"]).tap()
         assertAbsent(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
+        assertAbsent(app.staticTexts["Last year"])
         assertHittable(feedMenu("Top")).tap()
         assertHittable(app.buttons["Best"]).tap()
-        assertHittable(feedMenu("Best · 2 days"))
+        assertHittable(feedMenu("Best"))
+        assertHasVisibleIntersection(app.staticTexts["Last 2 days"], in: app)
         assertHasVisibleIntersection(
             feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
             in: feed,

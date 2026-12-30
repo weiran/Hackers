@@ -37,7 +37,12 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
             }
         }
         .task { await viewModel.loadFeed() }
-        .navigationTitle(viewModel.postType.displayName(forBestRange: viewModel.bestRange))
+        .navigationTitle(viewModel.postType.displayName)
+        .modifier(
+            OptionalNavigationSubtitle(
+                subtitle: viewModel.postType.subtitle(forBestRange: viewModel.bestRange)
+            )
+        )
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarTitleMenu {
@@ -65,6 +70,19 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
             }
             .menuActionDismissBehavior(.enabled)
             .accessibilityIdentifier(AccessibilityIdentifier.Feed.category(type.rawValue))
+        }
+    }
+}
+
+private struct OptionalNavigationSubtitle: ViewModifier {
+    let subtitle: String?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let subtitle {
+            content.navigationSubtitle(subtitle)
+        } else {
+            content
         }
     }
 }

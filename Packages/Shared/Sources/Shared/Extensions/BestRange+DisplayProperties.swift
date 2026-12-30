@@ -7,17 +7,17 @@ public extension BestRange {
 
     var displayName: String {
         switch self {
-        case .default: "2 days"
-        case .day: "Day"
-        case .week: "Week"
-        case .month: "Month"
-        case .year: "Year"
+        case .default: "Last 2 days"
+        case .day: "Last day"
+        case .week: "Last week"
+        case .month: "Last month"
+        case .year: "Last year"
         }
     }
 }
 
 public extension PostType {
-    func displayName(forBestRange bestRange: BestRange) -> String {
-        self == .best ? "\(displayName) · \(bestRange.displayName)" : displayName
+    func subtitle(forBestRange bestRange: BestRange) -> String? {
+        self == .best ? bestRange.displayName : nil
     }
 }
