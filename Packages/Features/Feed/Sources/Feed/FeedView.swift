@@ -37,7 +37,7 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
             }
         }
         .task { await viewModel.loadFeed() }
-        .navigationTitle(viewModel.postType.displayName)
+        .navigationTitle(viewModel.postType.displayName(forBestRange: viewModel.bestRange))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarTitleMenu {
@@ -74,7 +74,7 @@ private struct BestRangeMenu: View {
 
     var body: some View {
         Menu("Range", systemImage: "calendar") {
-            ForEach(BestRange.allCases, id: \.self) { range in
+            ForEach(BestRange.pickerOrder, id: \.self) { range in
                 Button {
                     Task { await viewModel.changeBestRange(range) }
                 } label: {

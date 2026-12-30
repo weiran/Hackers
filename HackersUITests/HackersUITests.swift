@@ -502,11 +502,21 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         assertHittable(feedMenu("Top")).tap()
         assertHittable(app.buttons["Best"]).tap()
+        assertHittable(feedMenu("Best · 2 days"))
         assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
         assertHasVisibleIntersection(
             feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
             in: feed
         )
+
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu]).tap()
+        let dayOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("day")])
+        let twoDaysOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("default")])
+        let weekOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("week")])
+        XCTAssertEqual(twoDaysOption.label, "2 days")
+        XCTAssertLessThan(dayOption.frame.midY, twoDaysOption.frame.midY)
+        XCTAssertLessThan(twoDaysOption.frame.midY, weekOption.frame.midY)
+        twoDaysOption.tap()
 
         let ranges: [(identifier: String, label: String, first: Int, secondPage: Int)] = [
             ("day", "Day", UITestFixtureReference.bestDayFirstPostID, UITestFixtureReference.bestDaySecondPagePostID),
@@ -516,6 +526,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         ]
         for range in ranges {
             selectBestRange(range.identifier, label: range.label)
+            assertHittable(feedMenu("Best · \(range.label)"))
             assertHasVisibleIntersection(
                 feed.buttons[AccessibilityIdentifier.Feed.post(range.first)],
                 in: feed,
@@ -527,11 +538,12 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             attachScreenshot("Best \(range.label) second page")
         }
 
-        assertHittable(feedMenu("Best")).tap()
+        assertHittable(feedMenu("Best · Year")).tap()
         assertHittable(app.buttons["Top"]).tap()
         assertAbsent(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
         assertHittable(feedMenu("Top")).tap()
         assertHittable(app.buttons["Best"]).tap()
+        assertHittable(feedMenu("Best · 2 days"))
         assertHasVisibleIntersection(
             feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
             in: feed,
