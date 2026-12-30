@@ -125,6 +125,7 @@ struct VotingViewModelTests {
         var selectedPostId: Int?
         var showingLogin: Bool = false
         var showingSettings: Bool = false
+        var showingFilters: Bool = false
         var showLoginCalled = false
 
         func showPost(_ post: Post) {
@@ -144,6 +145,7 @@ struct VotingViewModelTests {
 
         func showLogin() { showingLogin = true; showLoginCalled = true }
         func showSettings() { showingSettings = true }
+        func showFilters() { showingFilters = true }
         func selectPostType(_: PostType) {}
         @MainActor
         func openURLInPrimaryContext(_: URL, pushOntoDetailStack _: Bool) -> Bool { false }

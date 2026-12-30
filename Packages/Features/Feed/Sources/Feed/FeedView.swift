@@ -49,6 +49,13 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                 feedOptions([.news, .newest, .best, .active, .pool])
                 Divider()
                 feedOptions([.ask, .show, .jobs])
+                Divider()
+                Button {
+                    navigationStore.showFilters()
+                } label: {
+                    Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
+                }
+                .accessibilityIdentifier(AccessibilityIdentifier.Feed.filters)
             }
         }
     }
@@ -79,6 +86,13 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                 Label("No Stories to Show", systemImage: "line.3.horizontal.decrease.circle")
             } description: {
                 Text("All loaded stories are hidden by your filters.")
+            } actions: {
+                Button("Manage Filters") {
+                    navigationStore.showFilters()
+                }
+                .buttonStyle(.borderless)
+                .fontWeight(.semibold)
+                .accessibilityIdentifier(AccessibilityIdentifier.Feed.manageFilters)
             }
             .containerRelativeFrame([.horizontal, .vertical])
         }

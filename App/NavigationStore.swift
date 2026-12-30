@@ -146,6 +146,8 @@ final class NavigationStore {
         showingWhatsNew = false
         current.showingSettings = false
         current.showingLogin = false
+        current.showingFilters = false
+        feed.showingFilters = false
         current.safariURL = nil
         destination = .feed
         sidebarRequested = false
@@ -191,6 +193,7 @@ final class ReadingNavigation: NavigationStoreProtocol, ProfileNavigation {
     @ObservationIgnored lazy var browserControllers = BrowserControllerCache()
     var showingLogin = false
     var showingSettings = false
+    var showingFilters = false
     var widgetRequest: NavigationStore.WidgetRequest?
     private let settingsProvider: () -> SettingsUseCase
     private let prefersAdaptiveDarkModeSafari: () -> Bool
@@ -288,6 +291,11 @@ final class ReadingNavigation: NavigationStoreProtocol, ProfileNavigation {
     func showSettings() {
         widgetRequest = nil
         showingSettings = true
+    }
+
+    func showFilters() {
+        widgetRequest = nil
+        showingFilters = true
     }
 
     func selectPostType(_ type: Domain.PostType) {

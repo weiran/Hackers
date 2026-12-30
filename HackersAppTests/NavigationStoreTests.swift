@@ -318,6 +318,8 @@ struct NavigationStoreTests {
 
         store.current.showingSettings = true
         store.current.showingLogin = true
+        store.current.showingFilters = true
+        store.feed.showingFilters = true
 
         // First widget deep link suspends during browser dismissal.
         let firstURL = try #require(URL(string: "\(bundleID)://widget?id=100&source=news&open=article"))
@@ -325,8 +327,10 @@ struct NavigationStoreTests {
         #expect(store.destination == .feed)
         #expect(!store.navigation(for: .library).showingSettings)
         #expect(!store.navigation(for: .library).showingLogin)
+        #expect(!store.navigation(for: .library).showingFilters)
         #expect(!store.current.showingSettings)
         #expect(!store.current.showingLogin)
+        #expect(!store.current.showingFilters)
 
         let startDeadline = ContinuousClock.now + .seconds(2)
         while firstContinuation == nil && ContinuousClock.now < startDeadline && !Task.isCancelled {
@@ -352,5 +356,22 @@ struct NavigationStoreTests {
         #expect(firstTaskFinished, "Cancelled first task should have finished running")
         #expect(store.feed.widgetRequest == nil, "Cancelled first widget request should not overwrite second deep link")
         #expect(store.current.detailRoot == .comments(postID: 200))
+    }
+
+    // Failure mode: presenting Filters from the Feed title menu or empty state leaves a stale
+    // widgetRequest behind or fails to toggle showingFilters on the active reading stack.
+    @Test("showFilters presents the Filters sheet and clears pending widget requests")
+    func showFiltersPresentsSheetAndClearsWidgetRequest() {
+        let store = NavigationStore(isPad: false)
+        store.feed.widgetRequest = NavigationStore.WidgetRequest(
+            id: 42,
+            source: .news,
+            presentation: .expandedComments
+        )
+
+        store.feed.showFilters()
+
+        #expect(store.feed.showingFilters)
+        #expect(store.feed.widgetRequest == nil)
     }
 }

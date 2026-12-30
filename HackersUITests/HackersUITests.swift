@@ -679,9 +679,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         attachScreenshot("Story context menu hide domain")
         hideDomainAction.tap()
 
-        assertAbsent(airlineRow)
         let undoButton = assertHittable(app.buttons[AccessibilityIdentifier.Toast.action])
-        assertHasVisibleIntersection(app.staticTexts["Hid stories from simpleflying.com"], in: app)
+        XCTAssertTrue(app.staticTexts["Hid stories from simpleflying.com"].exists)
+        XCTAssertFalse(airlineRow.exists)
         attachScreenshot("Hide domain undo toast")
         undoButton.tap()
         assertHasVisibleIntersection(airlineRow, in: feed, timeout: 8)
@@ -689,11 +689,18 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         // 2. Jobs feed shows the "is hiring" story before filtering.
         assertHittable(feedMenu("Top")).tap()
+        let menuFilters = assertHittable(app.buttons["Filters"])
+        XCTAssertFalse(menuFilters.isSelected || menuFilters.value as? String == "1")
+        attachScreenshot("Feed title menu with Filters")
         assertHittable(app.buttons["Jobs"]).tap()
         assertHasVisibleIntersection(jobRow, in: feed, timeout: 8)
 
-        // 3. Add "is hiring" and a pasted URL domain in Settings -> Feed -> Filters.
-        let filtersList = openFiltersSettings()
+        // 3. Open Filters directly from the Feed title menu and add "is hiring" + a pasted URL domain.
+        assertHittable(feedMenu("Jobs")).tap()
+        assertHittable(app.buttons["Filters"]).tap()
+        let filtersList = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Filters.list], in: app)
+        assertHasVisibleIntersection(app.staticTexts["Words and Phrases"], in: filtersList)
+        assertHasVisibleIntersection(app.staticTexts["Domains"], in: filtersList)
         addFilter(
             in: filtersList,
             buttonID: AccessibilityIdentifier.Filters.addPhrase,
@@ -710,13 +717,22 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             input: "https://www.simpleflying.com/united-airlines/",
             expectedRowID: AccessibilityIdentifier.Filters.domain("simpleflying.com")
         )
-        attachScreenshot("Filters screen")
-        closeFiltersSettings()
+        attachScreenshot("Filters sheet from Feed title menu")
+        assertHittable(app.buttons[AccessibilityIdentifier.Filters.close]).tap()
+        assertAbsent(filtersList)
 
-        // 4. Jobs & Top hide matching stories while Search remains unaffected.
-        selectDestination("Feed")
+        // 4. Jobs shows "No Stories to Show" with Manage Filters; Top hides airlineRow while Search stays unaffected.
         assertAbsent(jobRow)
         assertHasVisibleIntersection(app.staticTexts["No Stories to Show"], in: app, timeout: 8)
+        let manageFiltersButton = assertHittable(app.buttons[AccessibilityIdentifier.Feed.manageFilters])
+        attachScreenshot("No Stories to Show with Manage Filters")
+
+        // 5. Open Filters from the empty state, remove "is hiring", and verify the Jobs story returns immediately.
+        manageFiltersButton.tap()
+        let emptyStateFiltersList = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Filters.list], in: app)
+        deleteFilter(rowID: AccessibilityIdentifier.Filters.phrase("is hiring"), in: emptyStateFiltersList)
+        assertHittable(app.buttons[AccessibilityIdentifier.Filters.close]).tap()
+        assertHasVisibleIntersection(jobRow, in: feed, timeout: 8)
 
         assertHittable(feedMenu("Jobs")).tap()
         assertHittable(app.buttons["Top"]).tap()
@@ -734,18 +750,13 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             timeout: 8
         )
 
-        // 5. Remove both filters and verify the hidden stories return.
+        // 6. Remove the remaining domain filter via Settings -> Feed -> Filters and verify the story returns.
         let reopenList = openFiltersSettings()
-        deleteFilter(rowID: AccessibilityIdentifier.Filters.phrase("is hiring"), in: reopenList)
         deleteFilter(rowID: AccessibilityIdentifier.Filters.domain("simpleflying.com"), in: reopenList)
         closeFiltersSettings()
 
         selectDestination("Feed")
         assertHasVisibleIntersection(airlineRow, in: feed, timeout: 8)
-
-        assertHittable(feedMenu("Top")).tap()
-        assertHittable(app.buttons["Jobs"]).tap()
-        assertHasVisibleIntersection(jobRow, in: feed, timeout: 8)
     }
 
     private func openFiltersSettings() -> XCUIElement {

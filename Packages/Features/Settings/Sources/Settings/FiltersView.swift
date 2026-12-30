@@ -116,3 +116,29 @@ public struct FiltersView: View {
         }
     }
 }
+
+public struct FiltersSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    private let viewModel: FiltersViewModel
+
+    public init(viewModel: FiltersViewModel = FiltersViewModel()) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        NavigationStack {
+            FiltersView(viewModel: viewModel)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .accessibilityLabel("Close")
+                        .accessibilityIdentifier(AccessibilityIdentifier.Filters.close)
+                    }
+                }
+        }
+    }
+}

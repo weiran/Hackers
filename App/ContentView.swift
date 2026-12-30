@@ -79,7 +79,8 @@ struct MainContentView: View {
 
     var body: some View {
         @Bindable var current = navigationStore.current
-        let isPresentingModal = current.showingLogin || current.showingSettings || navigationStore.showingWhatsNew
+        let isPresentingModal = current.showingLogin || current.showingSettings
+            || current.showingFilters || navigationStore.showingWhatsNew
         Group {
             if navigationStore.isPad {
                 padNavigation
@@ -116,9 +117,7 @@ struct MainContentView: View {
                 onLogin: { username, password in
                     _ = try await sessionService.authenticate(username: username, password: password)
                 },
-                onLogout: {
-                    try await sessionService.unauthenticate()
-                },
+                onLogout: { try await sessionService.unauthenticate() },
                 textSize: settingsViewModel.textSize
             )
             .textScaling(for: settingsViewModel.textSize)
@@ -132,15 +131,16 @@ struct MainContentView: View {
                 onLogin: { username, password in
                     _ = try await sessionService.authenticate(username: username, password: password)
                 },
-                onLogout: {
-                    try await sessionService.unauthenticate()
-                },
-                onWhatsNewDismiss: {
-                    whatsNewCoordinator.markWhatsNewShown()
-                }
+                onLogout: { try await sessionService.unauthenticate() },
+                onWhatsNewDismiss: { whatsNewCoordinator.markWhatsNewShown() }
             )
             .textScaling(for: settingsViewModel.textSize)
             .toastOverlay(toastPresenter)
+        }
+        .sheet(isPresented: $current.showingFilters) {
+            FiltersSheet()
+                .textScaling(for: settingsViewModel.textSize)
+                .toastOverlay(toastPresenter)
         }
         .sheet(isPresented: $navigationStore.showingWhatsNew, onDismiss: dismissWhatsNew) {
             whatsNewCoordinator

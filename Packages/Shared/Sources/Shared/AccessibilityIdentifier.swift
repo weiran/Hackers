@@ -22,6 +22,8 @@ public enum AccessibilityIdentifier {
         public static let allCaughtUp = "feed.allCaughtUp"
         public static let showReadPosts = "feed.showReadPosts"
         public static let allFilteredOut = "feed.allFilteredOut"
+        public static let filters = "feed.filters"
+        public static let manageFilters = "feed.manageFilters"
     }
 
     public enum Settings {
@@ -41,6 +43,7 @@ public enum AccessibilityIdentifier {
 
     public enum Filters {
         public static let list = "filters.list"
+        public static let close = "filters.close"
         public static let addPhrase = "filters.addPhrase"
         public static let addDomain = "filters.addDomain"
         public static let phraseField = "filters.phraseField"

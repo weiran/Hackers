@@ -1170,6 +1170,7 @@ private final class RecordingNavigationStore: NavigationStoreProtocol {
     var selectedPostType: PostType = .news
     var showingLogin = false
     var showingSettings = false
+    var showingFilters = false
     var shownPosts: [Post] = []
     var shownLinks: [(post: Post, presentation: PostLinkPresentation)] = []
     var openedPrimaryURLs: [URL] = []
@@ -1193,6 +1194,7 @@ private final class RecordingNavigationStore: NavigationStoreProtocol {
 
     func showLogin() { showingLogin = true }
     func showSettings() { showingSettings = true }
+    func showFilters() { showingFilters = true }
     func selectPostType(_ type: PostType) { selectedPostType = type }
     func clearSelection() { selectedPost = nil; selectedPostId = nil }
     func showProfile(_: String, fromFeed _: Bool) {}
