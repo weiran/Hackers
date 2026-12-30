@@ -69,7 +69,7 @@ public struct FiltersView: View {
         }
         .listStyle(.insetGrouped)
         .accessibilityIdentifier(AccessibilityIdentifier.Filters.list)
-        .navigationTitle("Filters")
+        .navigationTitle("Story Filters")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await viewModel.load()

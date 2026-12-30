@@ -63,7 +63,7 @@ struct PostList<Store: NavigationStoreProtocol>: View {
             isSearch
                 ? AccessibilityIdentifier.Feed.searchResults
                 : historyViewModel != nil
-                    ? AccessibilityIdentifier.Library.historyList
+                    ? AccessibilityIdentifier.Feed.historyList
                     : AccessibilityIdentifier.Feed.list
         )
         .onChange(of: navigationStore.selectedPost) { _, newPost in

@@ -102,7 +102,7 @@ public final class FeedViewModel: @unchecked Sendable {
         storyFiltersController: StoryFiltersController? = nil,
         searchUseCase: any SearchUseCase = DependencyContainer.shared.getSearchUseCase(),
         historyController: HistoryController? = nil,
-        library: Bool = false
+        bookmarksOnly: Bool = false
     ) {
         self.postUseCase = postUseCase
         self.voteUseCase = voteUseCase
@@ -119,7 +119,7 @@ public final class FeedViewModel: @unchecked Sendable {
         let rememberSetting = settingsUseCase.rememberFeedCategory
         rememberFeedCategorySetting = rememberSetting
         let initialPostType: Domain.PostType
-        if library {
+        if bookmarksOnly {
             initialPostType = .bookmarks
         } else if rememberSetting, let storedPostType = settingsUseCase.lastFeedCategory, storedPostType != .bookmarks {
             initialPostType = storedPostType

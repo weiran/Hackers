@@ -204,21 +204,21 @@ struct FeedViewModelTests {
     }
 
     @MainActor
-    @Test("Bookmarks belong to Library and cannot replace the remembered feed")
-    func separateLibraryAndFeed() async {
+    @Test("Bookmarks cannot replace the remembered feed")
+    func separateBookmarksAndFeed() async {
         let settings = StubSettingsUseCase(
             showThumbnails: true, rememberFeedCategory: true, lastFeedCategory: .bookmarks
         )
         let feed = FeedViewModel(postUseCase: StubPostUseCase(), settingsUseCase: settings)
         #expect(feed.postType == .news)
         await feed.changePostType(.pool)
-        let library = FeedViewModel(
+        let bookmarks = FeedViewModel(
             postUseCase: StubPostUseCase(), settingsUseCase: settings,
             bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase(posts: [SampleData.post(id: 9)])),
-            library: true
+            bookmarksOnly: true
         )
-        await library.loadFeed()
-        #expect(library.posts.map(\.id) == [9])
+        await bookmarks.loadFeed()
+        #expect(bookmarks.posts.map(\.id) == [9])
         #expect(feed.postType == .pool)
         #expect(settings.lastFeedCategory == .pool)
         #expect(FeedViewModel(settingsUseCase: settings).postType == .pool)
@@ -240,7 +240,7 @@ struct FeedViewModelTests {
             voteUseCase: voteUseCase,
             bookmarksController: bookmarksController,
             searchUseCase: searchUseCase,
-            library: true
+            bookmarksOnly: true
         )
 
         await viewModel.loadFeed()
@@ -612,7 +612,7 @@ struct FeedViewModelTests {
             bookmarksController: BookmarksController(bookmarksUseCase: StubBookmarksUseCase(posts: [bookmarked])),
             readStatusController: ReadStatusController(readStatusUseCase: readStatusUseCase),
             searchUseCase: searchUseCase,
-            library: true
+            bookmarksOnly: true
         )
         await libraryModel.loadFeed()
         #expect(libraryModel.posts.map(\.id) == [77])

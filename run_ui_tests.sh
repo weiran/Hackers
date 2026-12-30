@@ -62,7 +62,7 @@ SHARD1_TESTS=(
   FeedAndSettingsUITests/testWidgetRoutingAndInAppBrowserDismissal
   FeedAndSettingsUITests/testSafariReaderSettingAndPresentation
   FeedAndSettingsUITests/testSearchByKeywordAndAuthor
-  FeedAndSettingsUITests/testSignedInYouAndReplies
+  FeedAndSettingsUITests/testAccountMenuProfileAndReplies
   FeedAndSettingsUITests/testFeedsAndTapToOpen
   FeedAndSettingsUITests/testReadPostsModesMigrationAndFullyReadFirstPage
   FeedAndSettingsUITests/testStoryFiltersPhraseDomainAndUndo

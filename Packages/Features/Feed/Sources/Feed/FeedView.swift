@@ -51,17 +51,17 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
         }
         .task { await viewModel.loadFeed() }
         .navigationTitle(viewModel.postType.displayName)
+        .navigationSubtitle(viewModel.postType == .best ? viewModel.bestRange.displayName : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarTitleMenu {
+                if viewModel.postType == .best {
+                    BestRangeMenu(viewModel: viewModel)
+                    Divider()
+                }
                 feedOptions([.news, .newest, .best, .active, .pool])
                 Divider()
                 feedOptions([.ask, .show, .jobs])
-            }
-            if viewModel.postType == .best {
-                ToolbarItem(placement: .topBarTrailing) {
-                    BestRangeMenu(viewModel: viewModel)
-                }
             }
         }
     }
@@ -140,57 +140,41 @@ private struct BestRangeMenu: View {
     }
 }
 
-public struct LibraryView<Store: NavigationStoreProtocol>: View {
+public struct SavedPostsView<Store: NavigationStoreProtocol>: View {
     private let navigationStore: Store
     private let viewModel: FeedViewModel
-    private let historyViewModel: HistoryViewModel
+    private let historyViewModel: HistoryViewModel?
     private let votingViewModel: VotingViewModel
     private let isSidebar: Bool
-    @Binding private var selection: LibraryTab
 
     public init(
-        navigationStore: Store,
-        viewModel: FeedViewModel,
-        historyViewModel: HistoryViewModel,
-        selection: Binding<LibraryTab>,
-        votingViewModel: VotingViewModel,
-        isSidebar: Bool
+        navigationStore: Store, viewModel: FeedViewModel, historyViewModel: HistoryViewModel? = nil,
+        votingViewModel: VotingViewModel, isSidebar: Bool
     ) {
         self.navigationStore = navigationStore
         self.viewModel = viewModel
         self.historyViewModel = historyViewModel
-        self._selection = selection
         self.votingViewModel = votingViewModel
         self.isSidebar = isSidebar
     }
 
     public var body: some View {
+        // Keep the task alive when an empty list changes to the loading view.
         VStack(spacing: 0) {
-            Picker("Library", selection: $selection) {
-                Text("Bookmarks").tag(LibraryTab.bookmarks)
-                Text("History").tag(LibraryTab.history)
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .accessibilityIdentifier(AccessibilityIdentifier.Library.picker)
-
-            switch selection {
-            case .bookmarks:
+            if let historyViewModel {
+                historyContent(historyViewModel)
+            } else {
                 bookmarksContent
-            case .history:
-                historyContent
             }
         }
-        .task {
-            await viewModel.loadFeed()
-        }
-        .task(id: selection) {
-            if selection == .history {
+        .task(id: historyViewModel != nil) {
+            if let historyViewModel {
                 await historyViewModel.loadHistory()
+            } else {
+                await viewModel.loadFeed()
             }
         }
-        .navigationTitle("Library")
+        .navigationTitle(historyViewModel == nil ? "Bookmarks" : "History")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -211,7 +195,7 @@ public struct LibraryView<Store: NavigationStoreProtocol>: View {
     }
 
     @ViewBuilder
-    private var historyContent: some View {
+    private func historyContent(_ historyViewModel: HistoryViewModel) -> some View {
         if historyViewModel.isLoading && historyViewModel.items.isEmpty {
             AppLoadingStateView(message: "Loading...")
         } else if historyViewModel.items.isEmpty {
@@ -227,11 +211,6 @@ public struct LibraryView<Store: NavigationStoreProtocol>: View {
             .refreshable { await historyViewModel.loadHistory() }
         }
     }
-}
-
-public enum LibraryTab: Hashable, Sendable {
-    case bookmarks
-    case history
 }
 
 public struct SearchView<Store: NavigationStoreProtocol>: View {

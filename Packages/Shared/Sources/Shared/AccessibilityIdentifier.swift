@@ -2,6 +2,9 @@ public enum AccessibilityIdentifier {
     public enum Feed {
         public static let list = "feed.list"
         public static let searchResults = "search.results"
+        public static let accountMenu = "feed.account.menu"
+        public static let filtersButton = "feed.filters"
+        public static let historyList = "history.list"
         public static let settingsButton = "settings.button"
         public static let searchSortMenu = "search.sort.menu"
         public static let searchAuthor = "search.author"
@@ -27,11 +30,6 @@ public enum AccessibilityIdentifier {
         public static let allCaughtUp = "feed.allCaughtUp"
         public static let showReadPosts = "feed.showReadPosts"
         public static let allFilteredOut = "feed.allFilteredOut"
-    }
-
-    public enum Library {
-        public static let picker = "library.picker"
-        public static let historyList = "library.history.list"
     }
 
     public enum Settings {

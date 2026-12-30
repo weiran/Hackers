@@ -22,22 +22,22 @@ public struct WhatsNewData: Sendable {
             items: [
                 WhatsNewItem(
                     title: "Find your way around",
-                    subtitle: "Switch between Feed, Library, You and Search. You’ll find Settings and replies in You.",
+                    subtitle: "Tap the profile button for Settings, your posts and replies.",
                     systemImage: "square.grid.2x2"
                 ),
                 WhatsNewItem(
                     title: "Browsing history",
-                    subtitle: "Open Library to revisit stories you’ve read or saved.",
+                    subtitle: "Find stories you’ve opened in History and stories you’ve saved in Bookmarks.",
                     systemImage: "clock"
                 ),
                 WhatsNewItem(
                     title: "Feed filters",
-                    subtitle: "Hide read posts, filter out phrases or block domains in Settings.",
+                    subtitle: "Tap Filters in Feed to hide phrases or domains. You can hide read posts in Settings.",
                     systemImage: "line.3.horizontal.decrease.circle"
                 ),
                 WhatsNewItem(
                     title: "Best over time",
-                    subtitle: "Tap the calendar in Best to see top stories from the past day, week, month or year.",
+                    subtitle: "Tap the Best title and choose Range to see top stories by day, week, month or year.",
                     systemImage: "calendar"
                 ),
                 WhatsNewItem(

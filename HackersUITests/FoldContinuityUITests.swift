@@ -291,7 +291,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         assertHittable(post, timeout: 8)
         tapPost(post)
         assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
-        assertNotVisible(app.buttons["Library"], in: app)
+        assertNotVisible(app.buttons["Bookmarks"], in: app)
         assertHittable(app.buttons["Show Sidebar"])
         attachScreenshot("iPad comments before backgrounding")
 
@@ -306,7 +306,7 @@ final class FoldContinuityUITests: HackersUITestCase {
             })
             assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
             assertHittable(post)
-            assertNotVisible(app.buttons["Library"], in: app)
+            assertNotVisible(app.buttons["Bookmarks"], in: app)
             assertHittable(app.buttons["Show Sidebar"])
         }
         attachScreenshot("iPad comments after backgrounding and rotation")
@@ -457,9 +457,9 @@ final class FoldContinuityUITests: HackersUITestCase {
 
         if UIDevice.current.userInterfaceIdiom == .pad {
             assertHittable(window.buttons["Show Sidebar"]).tap()
-            assertHittable(window.buttons["Library"])
+            assertHittable(window.buttons["Bookmarks"])
             assertHittable(window.buttons["Hide Sidebar"]).tap()
-            assertNotVisible(window.buttons["Library"], in: window)
+            assertNotVisible(window.buttons["Bookmarks"], in: window)
             assertHittable(post)
             XCTAssertTrue((note.value as? String)?.contains("Keep this page") == true)
             assertViewportTitleFits()
@@ -578,16 +578,17 @@ final class FoldContinuityUITests: HackersUITestCase {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("Requires an iPad") }
         launchApp()
         let show = app.buttons["Show Sidebar"]
-        let library = app.buttons["Library"]
+        let bookmarks = app.buttons["Bookmarks"]
         assertHittable(show)
-        assertNotVisible(library, in: app)
+        assertNotVisible(bookmarks, in: app)
         show.tap()
-        assertHittable(library)
+        assertHittable(bookmarks)
+        assertHittable(app.buttons["History"])
         attachScreenshot("iPad sidebar open")
-        library.tap()
-        assertNotVisible(library, in: app)
+        bookmarks.tap()
+        assertNotVisible(bookmarks, in: app)
         assertHasVisibleIntersection(app.staticTexts["No bookmarks yet"], in: app)
-        attachScreenshot("iPad Library after dismissing sidebar")
+        attachScreenshot("iPad Bookmarks after dismissing sidebar")
         requestHorizontalSizeClass(regular: false)
         assertHittable(show)
         selectDestination("Search")
@@ -598,8 +599,10 @@ final class FoldContinuityUITests: HackersUITestCase {
         XCTAssertGreaterThan(result.frame.width, app.windows.firstMatch.frame.width * 0.75)
         assertHittable(show)
         attachScreenshot("Compact iPad Search")
-        selectDestination("You")
-        assertHittable(app.buttons["Sign In"])
+        selectDestination("History")
+        assertHasVisibleIntersection(app.staticTexts["No history yet"], in: app)
+        openSettings()
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
         selectDestination("Feed")
         tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]))
         assertHasVisibleIntersection(commentsList, in: app)
@@ -607,7 +610,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         assertHittable(show)
         requestHorizontalSizeClass(regular: true)
         assertHittable(feedMenu("Top"))
-        assertNotVisible(library, in: app)
+        assertNotVisible(bookmarks, in: app)
     }
 
     func testHistorySelectionSurvivesFoldingAStory() throws {
@@ -620,18 +623,16 @@ final class FoldContinuityUITests: HackersUITestCase {
         assertHasVisibleIntersection(commentsList, in: app)
         assertHittable(backButton).tap()
 
-        selectDestination("Library")
-        let picker = app.segmentedControls[AccessibilityIdentifier.Library.picker]
-        assertHittable(picker.buttons["History"]).tap()
-        let history = app.collectionViews[AccessibilityIdentifier.Library.historyList]
-        assertHittable(history, timeout: 8)
-        tapPost(assertHittable(history.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)]))
+        selectDestination("History")
+        let history = app.collectionViews[AccessibilityIdentifier.Feed.historyList]
+        let historyRow = history.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)]
+        tapPost(assertHittable(historyRow, timeout: 8))
         assertHasVisibleIntersection(commentsList, in: app)
         requestHorizontalSizeClass(regular: true)
         assertHasVisibleIntersection(history, in: app)
         setHorizontalSizeClass(regular: false)
         assertHittable(backButton).tap()
-        assertHittable(history)
+        assertHittable(historyRow)
         attachScreenshot("History after folding a discussion and going back")
     }
 

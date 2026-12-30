@@ -23,16 +23,17 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertFalse(feed.buttons["swiftlang"].exists)
 
         attachScreenshot("Feed destinations")
-        selectDestination("Library")
+        selectDestination("Bookmarks")
         assertHasVisibleIntersection(app.staticTexts["No bookmarks yet"], in: app)
-        selectDestination("You")
+        selectDestination("History")
+        assertHasVisibleIntersection(app.staticTexts["No history yet"], in: app)
+        openAccountMenu()
         let signIn = assertHittable(app.buttons["Sign In"])
-        attachScreenshot("You signed out")
+        attachScreenshot("Account menu signed out")
         signIn.tap()
         assertHittable(app.textFields[AccessibilityIdentifier.Login.username])
         assertHittable(app.buttons[AccessibilityIdentifier.Login.close]).tap()
-        let settingsButton = assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton])
-        settingsButton.tap()
+        openSettings()
 
         let settingsForm = app.collectionViews[AccessibilityIdentifier.Settings.form]
         assertFullyContained(settingsForm, in: app)
@@ -50,7 +51,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons["Show What's New"]).tap()
         assertHittable(app.buttons["Continue"]).tap()
         assertHittable(app.buttons["Close"]).tap()
-        assertHittable(settingsButton)
+        assertHittable(accountMenu)
         selectDestination("Feed")
         assertHasVisibleIntersection(age, in: feed)
         XCTAssertLessThan(age.frame.maxY, app.staticTexts["Swift 6.2 Released"].frame.minY)
@@ -67,18 +68,20 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     func testWidgetRoutingAndInAppBrowserDismissal() throws {
         // system.open can expose the incoming comments before the navigation
         // controller finishes replacing the browser or dismissing Settings.
-        func swipeBackFromLinkedDiscussion() throws {
+        func swipeBackFromLinkedDiscussion(_ capture: String) throws {
             XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
             let back = app.buttons.matching(
                 NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")
             ).firstMatch
             _ = try XCTUnwrap(waitForStableFrame(of: back, timeout: 5) { _ in back.isHittable })
+            assertFullyContained(back, in: app)
+            attachScreenshot(capture)
             edgeSwipeBack()
             assertHittable(feedMenu("Top"))
         }
 
         launchApp(linkBrowserMode: .customBrowser)
-        selectDestination("Library")
+        selectDestination("Bookmarks")
         let route = "com.weiranzhang.Hackers://widget?id=\(screenshotPostID)"
         XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: route + "&source=news&open=discussion")))
         assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID)])
@@ -99,14 +102,14 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
         XCTAssertFalse(browserView.exists)
 
-        try swipeBackFromLinkedDiscussion()
-        selectDestination("You")
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+        try swipeBackFromLinkedDiscussion("Discussion replacing widget article")
+        selectDestination("History")
+        openSettings()
         assertHittable(app.buttons[AccessibilityIdentifier.Settings.close])
         let item = "com.weiranzhang.Hackers://item?id=\(longCommentsPostID)"
         XCUIDevice.shared.system.open(try XCTUnwrap(URL(string: item)))
         assertHittable(app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstLongCommentID)])
-        try swipeBackFromLinkedDiscussion()
+        try swipeBackFromLinkedDiscussion("Item link dismissing Settings")
         attachScreenshot("Feed after item and widget links")
 
         // Verify widget deep links dismiss and replace an open In-App Browser (SFSafariViewController).
@@ -182,7 +185,6 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     func testSafariReaderSettingAndPresentation() throws {
         try launchSafariArticle(reader: false)
 
-        selectDestination("You")
         let (settings, picker) = openBrowserSettings()
         let reader = app.switches[AccessibilityIdentifier.Settings.safariReaderMode]
         scroll(settings, untilVisible: reader)
@@ -234,7 +236,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     }
 
     private func openBrowserSettings() -> (XCUIElement, XCUIElement) {
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+        openSettings()
         let settings = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
         let picker = app.buttons[AccessibilityIdentifier.Settings.linkBrowserMode]
         // Start beside the text-size slider on shorter screens.
@@ -337,44 +339,67 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertEqual(search.value as? String, "Migration")
     }
 
-    func testSignedInYouAndReplies() throws {
+    func testAccountMenuProfileAndReplies() throws {
         launchApp(configuration: .init(authenticated: true))
-        selectDestination("You")
+        // First sync is quiet. The fixture delivers new replies on the next refresh.
+        openAccountMenu()
+        assertHittable(app.buttons["Replies"]).tap()
         let tabs = app.segmentedControls["profile.history"]
         XCTAssertTrue(assertHittable(tabs.buttons["Replies"]).isSelected)
         assertHittable(app.buttons["reply.101"])
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
-        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
         assertHittable(tabs.buttons["Posts"]).tap()
         assertHittable(app.buttons["profile.item.\(screenshotPostID)"])
         assertHittable(tabs.buttons["Comments"]).tap()
         let target = UITestFixtureReference.laterScreenshotCommentID
         assertHittable(app.buttons["profile.item.\(target)"])
         assertHittable(tabs.buttons["Replies"]).tap()
+        assertHittable(app.buttons["reply.\(target)"])
+        assertHittable(app.buttons["Close Profile"]).tap()
+        let badge = app.buttons.matching(identifier: AccessibilityIdentifier.Feed.accountMenu)
+        assertHittable(badge.matching(NSPredicate(format: "value CONTAINS '2'")).firstMatch)
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.filtersButton])
+        attachScreenshot("Feed with unread replies")
+        openAccountMenu()
+        let profile = assertHittable(app.buttons["View Profile"])
+        XCTAssertTrue(profile.label.contains("ui-user"))
+        XCTAssertTrue(assertHittable(app.buttons["Replies"]).label.contains("2"))
+        attachScreenshot("Profile and Settings menu")
+        profile.tap()
+        XCTAssertTrue(assertHittable(tabs.buttons["Posts"]).isSelected)
+        attachScreenshot("Account profile")
+        assertHittable(app.buttons["Close Profile"]).tap()
+        openSettings()
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
+        openAccountMenu()
+        assertHittable(app.buttons["Replies"]).tap()
+        XCTAssertTrue(assertHittable(tabs.buttons["Replies"]).isSelected)
         let reply = assertHittable(app.buttons["reply.\(target)"])
-        let pad = UIDevice.current.userInterfaceIdiom == .pad
-        let badge = pad ? app.buttons["Show Sidebar"] : app.tabBars.buttons["You"]
         XCTAssertEqual(reply.value as? String, "Unread")
-        XCTAssertTrue((badge.value as? String)?.contains("2") == true)
-        attachScreenshot("You with two unread replies")
+        attachScreenshot("Profile showing Replies")
         reply.tap()
         let highlighted = assertHasVisibleIntersection(
             app.buttons[AccessibilityIdentifier.Comments.comment(target)], in: commentsList
         )
         XCTAssertTrue(highlighted.isSelected)
+        assertAbsent(tabs)
         attachScreenshot("Reply in context")
-        if !pad {
-            assertNotVisible(badge, in: app)
+        if UIDevice.current.userInterfaceIdiom != .pad {
             edgeSwipeBack()
         }
-        assertHittable(badge)
-        XCTAssertTrue((badge.value as? String)?.contains("1") == true)
+        assertHittable(badge.matching(NSPredicate(format: "value CONTAINS '1'")).firstMatch)
+        openAccountMenu()
+        assertHittable(app.buttons["Replies"]).tap()
         assertHittable(app.buttons["Reply options"]).tap()
         assertHittable(app.buttons["Mark All as Read"]).tap()
-        XCTAssertFalse((badge.value as? String)?.contains("1") == true)
-        selectDestination("Library")
+        assertHittable(app.buttons["Close Profile"]).tap()
+        XCTAssertFalse((assertHittable(accountMenu).value as? String)?.contains("1") == true)
+        selectDestination("Bookmarks")
         assertHasVisibleIntersection(app.staticTexts["No bookmarks yet"], in: app)
+        assertHittable(accountMenu)
         selectDestination("Search")
+        assertHittable(app.searchFields.firstMatch)
+        openSettings()
+        assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
         assertHittable(app.searchFields.firstMatch)
         selectDestination("Feed")
         assertHittable(feedMenu("Top"))
@@ -390,7 +415,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let pool = assertHittable(app.buttons["Pool"])
         XCTAssertLessThan(app.buttons["Active"].frame.midY, pool.frame.midY)
         XCTAssertLessThan(pool.frame.midY, app.buttons["Ask"].frame.midY)
-        XCTAssertFalse(app.buttons["Bookmarks"].exists)
+        XCTAssertFalse(app.buttons[AccessibilityIdentifier.Feed.category("bookmarks")].exists)
         attachScreenshot("Feed menu with Pool")
         let top = app.buttons["Top"]
         XCTAssertTrue(top.isSelected || top.value as? String == "1", "Only the current feed should be checked")
@@ -400,7 +425,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHasVisibleIntersection(feed.buttons[AccessibilityIdentifier.Feed.post(searchOnlyPostID)], in: feed)
         XCTAssertEqual(feed.buttons.matching(identifier: AccessibilityIdentifier.Feed.post(screenshotPostID)).count, 1)
 
-        selectDestination("Library")
+        selectDestination("Bookmarks")
         assertHasVisibleIntersection(app.staticTexts["No bookmarks yet"], in: app)
         selectDestination("Feed")
         assertHittable(feedMenu("Pool")).tap()
@@ -409,7 +434,6 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         // Tap-to-Open Article vs comment count in standard & compact layouts + Ask HN text post.
         let title = feed.staticTexts["Swift 6.2 Released"]
         let count = feed.buttons["202 comments"]
-        let settings = app.buttons[AccessibilityIdentifier.Feed.settingsButton]
         let form = app.collectionViews[AccessibilityIdentifier.Settings.form]
         let preference = app.buttons[AccessibilityIdentifier.Settings.tapToOpen]
         let compact = app.switches[AccessibilityIdentifier.Settings.compactFeed]
@@ -434,8 +458,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             checkDiscussion()
         }
 
-        selectDestination("You")
-        assertHittable(settings, timeout: 8).tap()
+        openSettings()
         assertHittable(close)
         scroll(form, untilVisible: preference, horizontalOffset: 0.08)
         assertHittable(preference).tap()
@@ -444,8 +467,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         selectDestination("Feed")
         checkArticleAndCount()
 
-        selectDestination("You")
-        assertHittable(settings).tap()
+        openSettings()
         assertHittable(close)
         scroll(form, untilVisible: compact, horizontalOffset: 0.08)
         assertHittable(compact).coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
@@ -472,9 +494,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let story = feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
         assertHittable(story).press(forDuration: 0.8)
         assertHittable(app.buttons["Save Bookmark"].firstMatch).tap()
-        selectDestination("Library")
-        assertHasVisibleIntersection(app.navigationBars["Library"], in: app)
-        attachScreenshot("Library with saved stories")
+        selectDestination("Bookmarks")
+        assertHasVisibleIntersection(app.navigationBars["Bookmarks"], in: app)
+        attachScreenshot("Bookmarks with saved stories")
         assertHittable(story)
         assertHittable(askRow)
         assertHittable(app.staticTexts["Swift 6.2 Released"]).tap()
@@ -520,13 +542,12 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
         XCTAssertEqual(readRow.value as? String, "read, dimmed")
 
-        // Bookmark the read story so we can verify Library keeps it visible and dimmed under Hide.
+        // Bookmark the read story so we can verify Bookmarks keeps it visible and dimmed under Hide.
         assertHittable(readRow).press(forDuration: 0.8)
         assertHittable(app.buttons["Save Bookmark"].firstMatch).tap()
 
         func setReadPostsMode(_ option: String, captureMenu: Bool = false) {
-            selectDestination("You")
-            assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+            openSettings()
             let form = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
             let picker = app.buttons[AccessibilityIdentifier.Settings.readPostsDisplay]
             scroll(form, untilVisible: picker, horizontalOffset: 0.08)
@@ -576,7 +597,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertEqual(newlyReadRow.value as? String, "read, dimmed")
 
         // Bookmarks keeps read posts visible and dimmed under Hide.
-        selectDestination("Library")
+        selectDestination("Bookmarks")
         let bookmarkedRow = assertHasVisibleIntersection(
             app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
             in: app
@@ -596,7 +617,8 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         XCTAssertEqual(searchRow.value as? String, "read, dimmed")
 
         // Profile Posts keeps read posts visible and dimmed under Hide.
-        selectDestination("You")
+        openAccountMenu()
+        assertHittable(app.buttons["View Profile"]).tap()
         let profileTabs = app.segmentedControls["profile.history"]
         assertHittable(profileTabs.buttons["Posts"]).tap()
         let profileRow = assertHasVisibleIntersection(
@@ -689,9 +711,10 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         attachScreenshot("Story context menu hide domain")
         hideDomainAction.tap()
 
-        assertAbsent(airlineRow)
+        // Check the state while Undo is available without waiting out the five-second toast.
         let undoButton = assertHittable(app.buttons[AccessibilityIdentifier.Toast.action])
-        assertHasVisibleIntersection(app.staticTexts["Hid stories from simpleflying.com"], in: app)
+        XCTAssertFalse(airlineRow.exists)
+        XCTAssertTrue(hasVisibleIntersection(app.staticTexts["Hid stories from simpleflying.com"], in: app))
         attachScreenshot("Hide domain undo toast")
         undoButton.tap()
         assertHasVisibleIntersection(airlineRow, in: feed, timeout: 8)
@@ -702,8 +725,10 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons["Jobs"]).tap()
         assertHasVisibleIntersection(jobRow, in: feed, timeout: 8)
 
-        // 3. Add "is hiring" and a pasted URL domain in Settings -> Feed -> Filters.
-        let filtersList = openFiltersSettings()
+        // 3. The feed shortcut and Settings must edit the same rules.
+        let filters = app.buttons[AccessibilityIdentifier.Feed.filtersButton]
+        assertHittable(filters).tap()
+        let filtersList = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Filters.list], in: app)
         addFilter(
             in: filtersList,
             buttonID: AccessibilityIdentifier.Filters.addPhrase,
@@ -721,7 +746,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             expectedRowID: AccessibilityIdentifier.Filters.domain("simpleflying.com")
         )
         attachScreenshot("Filters screen")
-        closeFiltersSettings()
+        assertHittable(app.buttons["Done"]).tap()
+        XCTAssertTrue((assertHittable(filters).value as? String)?.contains("2") == true)
+        attachScreenshot("Feed with two active filters")
 
         // 4. Jobs & Top hide matching stories while Search remains unaffected.
         selectDestination("Feed")
@@ -759,8 +786,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
     }
 
     private func openFiltersSettings() -> XCUIElement {
-        selectDestination("You")
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+        openSettings()
         let settingsForm = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
         let filtersRow = app.buttons[AccessibilityIdentifier.Settings.filters]
         scroll(settingsForm, untilVisible: filtersRow, horizontalOffset: 0.08)
@@ -827,10 +853,8 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             }
         }
 
-        selectDestination("Library")
-        let picker = app.segmentedControls[AccessibilityIdentifier.Library.picker]
-        assertHittable(picker.buttons["History"]).tap()
-        let historyList = app.collectionViews[AccessibilityIdentifier.Library.historyList]
+        selectDestination("History")
+        let historyList = app.collectionViews[AccessibilityIdentifier.Feed.historyList]
         assertFullyContained(historyList, in: app, timeout: 8)
         assertHasVisibleIntersection(app.staticTexts["Today"], in: app)
         let firstRow = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(firstStoryID)])
@@ -840,10 +864,8 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         app.terminate()
         launchApp(configuration: configuration, historyStorage: historyStorage)
-        selectDestination("Library")
-        let relaunchedPicker = app.segmentedControls[AccessibilityIdentifier.Library.picker]
-        assertHittable(relaunchedPicker.buttons["History"]).tap()
-        let relaunchedList = app.collectionViews[AccessibilityIdentifier.Library.historyList]
+        selectDestination("History")
+        let relaunchedList = app.collectionViews[AccessibilityIdentifier.Feed.historyList]
         assertFullyContained(relaunchedList, in: app, timeout: 8)
         let relaunchedFirst = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(firstStoryID)])
         let relaunchedSecond = assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(secondStoryID)])
@@ -887,8 +909,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(firstStoryID)])
         attachScreenshot("Browsing history after swipe removal")
 
-        selectDestination("You")
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+        openSettings()
         let form = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
         let clearHistory = app.buttons[AccessibilityIdentifier.Settings.clearHistory]
         scroll(form, untilVisible: clearHistory, horizontalOffset: 0.08)
@@ -898,9 +919,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(alert.buttons["Clear"]).tap()
         assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
 
-        selectDestination("Library")
-        let clearPicker = app.segmentedControls[AccessibilityIdentifier.Library.picker]
-        assertHittable(clearPicker.buttons["History"]).tap()
+        selectDestination("History")
         assertHasVisibleIntersection(app.staticTexts["No history yet"], in: app, timeout: 8)
         attachScreenshot("Browsing history cleared")
     }
@@ -930,11 +949,12 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         launchApp()
         let feed = app.collectionViews[AccessibilityIdentifier.Feed.list]
         assertFullyContained(feed, in: app, timeout: 8)
-        assertAbsent(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
 
         assertHittable(feedMenu("Top")).tap()
-        assertHittable(app.buttons["Best"]).tap()
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
+        let best = assertHittable(app.buttons["Best"])
+        XCTAssertFalse(rangeMenu.exists)
+        best.tap()
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.filtersButton])
         assertHasVisibleIntersection(
             feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
             in: feed
@@ -961,9 +981,10 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         assertHittable(feedMenu("Best")).tap()
         assertHittable(app.buttons["Top"]).tap()
-        assertAbsent(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
         assertHittable(feedMenu("Top")).tap()
-        assertHittable(app.buttons["Best"]).tap()
+        assertHittable(best)
+        XCTAssertFalse(rangeMenu.exists)
+        best.tap()
         assertHasVisibleIntersection(
             feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
             in: feed,
@@ -995,8 +1016,16 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         attachScreenshot("Best Month upvoted")
     }
 
+    private var rangeMenu: XCUIElement {
+        // UIKit can expose a title submenu by its visible label alone.
+        app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label == 'Range'", AccessibilityIdentifier.Feed.bestRangeMenu
+        )).firstMatch
+    }
+
     private func selectBestRange(_ identifier: String, label: String) {
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu]).tap()
+        assertHittable(feedMenu("Best")).tap()
+        assertHittable(rangeMenu).tap()
         let option = app.buttons.matching(
             NSPredicate(
                 format: "identifier == %@ OR label == %@",
@@ -1009,6 +1038,17 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 }
 
 extension HackersUITestCase {
+    var accountMenu: XCUIElement { app.buttons[AccessibilityIdentifier.Feed.accountMenu] }
+
+    func openAccountMenu() {
+        assertHittable(accountMenu).tap()
+    }
+
+    func openSettings() {
+        openAccountMenu()
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.settingsButton]).tap()
+    }
+
     // Safari runs outside the app and cannot use its in-process WebKit fixtures.
     func launchSafariArticle(route: UITestLaunchConfiguration.Route = .feed, longThread: Bool = false, reader: Bool = false) throws {
         try launchServedArticle(

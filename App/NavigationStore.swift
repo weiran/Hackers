@@ -21,15 +21,15 @@ enum NavigationDetailDestination: Hashable {
 }
 
 enum AppDestination: CaseIterable, Identifiable {
-    case feed, library, you, search
+    case feed, bookmarks, history, search
 
     var id: Self { self }
 
     var title: LocalizedStringKey {
         switch self {
         case .feed: "Feed"
-        case .library: "Library"
-        case .you: "You"
+        case .bookmarks: "Bookmarks"
+        case .history: "History"
         case .search: "Search"
         }
     }
@@ -37,11 +37,17 @@ enum AppDestination: CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .feed: "newspaper"
-        case .library: "books.vertical"
-        case .you: "person.crop.circle"
+        case .bookmarks: "bookmark"
+        case .history: "clock.arrow.circlepath"
         case .search: "magnifyingglass"
         }
     }
+}
+
+enum ListSheet: Identifiable, CaseIterable {
+    case profile, replies, filters
+
+    var id: Self { self }
 }
 
 /// Keep the four reading stacks alive independently of the current tab and window size.
@@ -50,8 +56,8 @@ enum AppDestination: CaseIterable, Identifiable {
 final class NavigationStore {
     let isPad: Bool
     let feed: ReadingNavigation
-    private let library: ReadingNavigation
-    private let you: ReadingNavigation
+    private let bookmarks: ReadingNavigation
+    private let history: ReadingNavigation
     private let search: ReadingNavigation
     var columnVisibility: NavigationSplitViewVisibility = .doubleColumn
     var showingWhatsNew = false
@@ -85,16 +91,16 @@ final class NavigationStore {
         self.dismissInAppBrowser = dismissInAppBrowser
         let column: NavigationSplitViewColumn = isPad ? .content : .sidebar
         feed = ReadingNavigation(listColumn: column)
-        library = ReadingNavigation(listColumn: column)
-        you = ReadingNavigation(listColumn: column)
+        bookmarks = ReadingNavigation(listColumn: column)
+        history = ReadingNavigation(listColumn: column)
         search = ReadingNavigation(listColumn: column)
     }
 
     func navigation(for destination: AppDestination) -> ReadingNavigation {
         switch destination {
         case .feed: feed
-        case .library: library
-        case .you: you
+        case .bookmarks: bookmarks
+        case .history: history
         case .search: search
         }
     }
@@ -144,6 +150,7 @@ final class NavigationStore {
 
         deepLinkTask?.cancel()
         showingWhatsNew = false
+        current.listSheet = nil
         current.showingSettings = false
         current.showingLogin = false
         current.safariURL = nil
@@ -191,6 +198,7 @@ final class ReadingNavigation: NavigationStoreProtocol, ProfileNavigation {
     @ObservationIgnored lazy var browserControllers = BrowserControllerCache()
     var showingLogin = false
     var showingSettings = false
+    var listSheet: ListSheet?
     var widgetRequest: NavigationStore.WidgetRequest?
     private let settingsProvider: () -> SettingsUseCase
     private let prefersAdaptiveDarkModeSafari: () -> Bool
@@ -243,6 +251,7 @@ final class ReadingNavigation: NavigationStoreProtocol, ProfileNavigation {
     }
 
     func clearSelection() {
+        listSheet = nil
         widgetRequest = nil
         selectedPost = nil
         selectedPostId = nil
@@ -280,6 +289,11 @@ final class ReadingNavigation: NavigationStoreProtocol, ProfileNavigation {
         }
     }
 
+    func showListSheet(_ sheet: ListSheet) {
+        widgetRequest = nil
+        listSheet = sheet
+    }
+
     func showLogin() {
         widgetRequest = nil
         showingLogin = true
@@ -315,6 +329,8 @@ final class ReadingNavigation: NavigationStoreProtocol, ProfileNavigation {
                 // column, so it doesn't cover the feed.
                 if prefersAdaptiveDarkModeSafari() {
                     guard usesSafariPresenter() else { return false }
+                    // On a folded Duo, Safari is presented beneath the account sheet.
+                    listSheet = nil
                     safariURL = url
                     return true
                 }
@@ -351,6 +367,7 @@ final class ReadingNavigation: NavigationStoreProtocol, ProfileNavigation {
     }
 
     private func showDetailRoot(_ destination: NavigationDetailDestination) {
+        listSheet = nil
         widgetRequest = nil
         detailPath.removeAll()
         safariURL = nil

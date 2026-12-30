@@ -29,8 +29,8 @@ struct MainContentView: View {
     private let whatsNewCoordinator: WhatsNewCoordinator
     @State private var settingsViewModel = SettingsViewModel()
     @State private var feedViewModel = FeedViewModel()
-    @State private var libraryViewModel = FeedViewModel(library: true)
-    @State private var libraryTab: LibraryTab = .bookmarks
+    @State private var bookmarksViewModel = FeedViewModel(bookmarksOnly: true)
+    @State private var filtersViewModel: FiltersViewModel
     @State private var historyViewModel: HistoryViewModel
     @State private var detailGeometry = DetailGeometry()
     @State private var readingSplitIDs: [AppDestination: UUID] = [:]
@@ -65,6 +65,9 @@ struct MainContentView: View {
             commentVotingStateProvider: container.getCommentVotingStateProvider(),
             authenticationUseCase: container.getAuthenticationUseCase()
         ))
+        _filtersViewModel = State(initialValue: FiltersViewModel(
+            storyFiltersController: container.makeStoryFiltersController()
+        ))
         _historyViewModel = State(initialValue: HistoryViewModel(
             historyController: container.makeHistoryController(),
             bookmarksController: container.makeBookmarksController()
@@ -76,7 +79,8 @@ struct MainContentView: View {
 
     var body: some View {
         @Bindable var current = navigationStore.current
-        let isPresentingModal = current.showingLogin || current.showingSettings || navigationStore.showingWhatsNew
+        let isPresentingModal = current.showingLogin || current.showingSettings
+            || current.listSheet != nil || navigationStore.showingWhatsNew
         Group {
             if navigationStore.isPad {
                 padNavigation
@@ -101,13 +105,38 @@ struct MainContentView: View {
             votingViewModel.navigationStore = navigationStore.current
         }
         .onChange(of: sessionService.username) { _, _ in
-            navigationStore.navigation(for: .you).clearSelection()
+            if current.listSheet != .filters { current.listSheet = nil }
         }
         .task(id: navigationStore.feed.widgetRequest) {
             guard let request = navigationStore.feed.widgetRequest else { return }
             await openWidgetPost(request)
         }
         .toastOverlay(toastPresenter, isActive: !isPresentingModal)
+        .sheet(item: $current.listSheet) { sheet in
+            NavigationStack {
+                switch sheet {
+                case .filters:
+                    FiltersView(viewModel: filtersViewModel)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done", systemImage: "checkmark") { current.listSheet = nil }
+                            }
+                        }
+                case .profile, .replies:
+                    if let username = sessionService.username, inbox.username == username {
+                        ProfileView(
+                            username: username, repository: profiles, feed: feedViewModel,
+                            voting: votingViewModel, navigation: current,
+                            accountTab: sheet == .replies ? .replies : .posts
+                        )
+                    } else {
+                        ProgressView()
+                    }
+                }
+            }
+            .textScaling(for: settingsViewModel.textSize)
+            .toastOverlay(toastPresenter)
+        }
         .sheet(isPresented: $current.showingLogin) {
             LoginView(
                 isAuthenticated: sessionService.authenticationState == .authenticated,
@@ -126,6 +155,7 @@ struct MainContentView: View {
         .sheet(isPresented: $current.showingSettings) {
             SettingsView(
                 viewModel: settingsViewModel,
+                filtersViewModel: filtersViewModel,
                 isAuthenticated: sessionService.authenticationState == .authenticated,
                 currentUsername: sessionService.username,
                 onLogin: { username, password in
@@ -167,7 +197,6 @@ private extension MainContentView {
                 } label: {
                     Label(place.title, systemImage: place.symbol)
                 }
-                .badge(place == .you ? unreadCount : 0)
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
@@ -190,21 +219,13 @@ private extension MainContentView {
         .environment(\.profileNavigation, reading)
     }
 
-    private var unreadBadgeDescription: Text {
-        switch unreadCount {
-        case 0: Text("")
-        case 1: Text("1 unread reply")
-        default: Text("\(unreadCount) unread replies")
-        }
-    }
-
     private var padNavigation: some View {
         @Bindable var reading = navigationStore.current
         return NavigationSplitView(
             columnVisibility: $navigationStore.columnVisibility,
             preferredCompactColumn: $reading.preferredCompactColumn
         ) {
-            DestinationSidebar(store: navigationStore, unreadCount: unreadCount)
+            DestinationSidebar(store: navigationStore)
                 .toolbar(removing: .sidebarToggle)
         } content: {
             primaryColumn(navigationStore.destination, reading: reading)
@@ -218,8 +239,6 @@ private extension MainContentView {
                                     navigationStore.showSidebar(compact: !isRegularWidth)
                                 }
                             }
-                            .badge(unreadCount)
-                            .accessibilityValue(unreadBadgeDescription)
                         }
                     }
                 }
@@ -243,16 +262,22 @@ private extension MainContentView {
                     navigationStore: reading, viewModel: feedViewModel, votingViewModel: votingViewModel,
                     isSidebar: isRegularWidth, whatsNewPanel: whatsNewPanel
                 )
-            case .library:
-                LibraryView(navigationStore: reading, viewModel: libraryViewModel,
-                            historyViewModel: historyViewModel, selection: $libraryTab,
-                            votingViewModel: votingViewModel, isSidebar: isRegularWidth)
-            case .you:
-                YouView(repository: profiles, feed: feedViewModel, voting: votingViewModel, navigation: reading)
+            case .bookmarks, .history:
+                SavedPostsView(
+                    navigationStore: reading, viewModel: bookmarksViewModel,
+                    historyViewModel: place == .history ? historyViewModel : nil,
+                    votingViewModel: votingViewModel, isSidebar: isRegularWidth
+                )
             case .search:
                 SearchView(navigationStore: reading, viewModel: feedViewModel,
                            votingViewModel: votingViewModel, isSidebar: isRegularWidth)
             }
+        }
+        .toolbar {
+            ReadingToolbar(
+                navigation: reading, username: sessionService.username,
+                unreadCount: unreadCount, filterCount: place == .feed ? filtersViewModel.totalCount : nil
+            )
         }
         .overlay(alignment: .trailing) {
             if isRegularWidth {
@@ -337,41 +362,6 @@ private extension MainContentView {
             return
         }
         feedViewModel.openPost(post, presentation: request.presentation, in: feed, isSidebar: isRegularWidth)
-    }
-}
-
-private struct DestinationSidebar: View {
-    let store: NavigationStore
-    let unreadCount: Int
-
-    var body: some View {
-        List(AppDestination.allCases) { place in
-            Button {
-                withAnimation { store.select(place) }
-            } label: {
-                Label {
-                    Text(place.title)
-                } icon: {
-                    Image(systemName: place.symbol).foregroundStyle(.tint)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .badge(place == .you ? unreadCount : 0)
-            .accessibilityAddTraits(store.destination == place ? .isSelected : [])
-            .listRowBackground(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(store.destination == place ? Color(uiColor: .tertiarySystemFill) : .clear)
-            )
-        }
-        .listStyle(.sidebar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Hide Sidebar", systemImage: "sidebar.left") {
-                    withAnimation { store.select(store.destination) }
-                }
-            }
-        }
     }
 }
 

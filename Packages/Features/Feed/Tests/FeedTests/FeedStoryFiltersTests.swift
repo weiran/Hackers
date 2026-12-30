@@ -160,7 +160,7 @@ struct FeedStoryFiltersTests {
             ),
             storyFiltersController: filtersController,
             searchUseCase: searchUseCase,
-            library: true
+            bookmarksOnly: true
         )
         await libraryVM.loadFeed()
         #expect(libraryVM.posts.map(\.id) == [42])
