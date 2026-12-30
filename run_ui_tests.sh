@@ -88,6 +88,7 @@ SHARD2_TESTS=(
 ADAPTIVE_TESTS=(
   FoldContinuityUITests/testFeedKeepsScrollPositionAcrossSizeClassChanges
   FoldContinuityUITests/testCommentsKeepScrollPositionAndScreenAcrossSizeClassChanges
+  FoldContinuityUITests/testLandscapeCommentsToolbarAcrossSizeClassChanges
   FoldContinuityUITests/testBrowserControlsSurviveSizeClassChanges
   FoldContinuityUITests/testBrowserHistorySurvivesSizeClassChanges
   FoldContinuityUITests/testReaderSurvivesSizeClassChanges
@@ -103,6 +104,7 @@ ADAPTIVE_TESTS=(
   FoldContinuityUITests/testWideBrowserSwitchesToCommentsAndPreservesPage
   FoldContinuityUITests/testWideSearchAndReturnToArticle
   FoldContinuityUITests/testIPadSidebarAndCompactNavigation
+  FoldContinuityUITests/testHistorySelectionSurvivesFoldingAStory
   FoldContinuityUITests/testSearchStoryKeepsPositionAcrossFolds
   FoldContinuityUITests/testBrowserControlsAdaptToVerticalBar
   FoldContinuityUITests/testArticleCommentsToggleIsOnlyOnDuo

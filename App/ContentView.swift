@@ -30,9 +30,10 @@ struct MainContentView: View {
     @State private var settingsViewModel = SettingsViewModel()
     @State private var feedViewModel = FeedViewModel()
     @State private var libraryViewModel = FeedViewModel(library: true)
+    @State private var libraryTab: LibraryTab = .bookmarks
     @State private var historyViewModel: HistoryViewModel
     @State private var detailGeometry = DetailGeometry()
-    @State private var compactBarID = UUID()
+    @State private var readingSplitIDs: [AppDestination: UUID] = [:]
     @State private var showWhatsNewPanel = false
 
     private var unreadCount: Int {
@@ -89,9 +90,12 @@ struct MainContentView: View {
         .accentColor(.accentColor)
         .onChange(of: isRegularWidth, initial: true) { wasRegular, isRegular in
             DeviceLayout.hasRegularWidthWindow = isRegular
-            guard DeviceLayout.isIPhoneDuo, wasRegular, !isRegular else { return }
-            if case .postBrowser = navigationStore.current.detailRoot { return }
-            compactBarID = UUID()
+            // UIKit shares the Duo's vertical bar between the split and tab controllers.
+            // Replace the split only while reading. Keep the list and inactive tabs
+            // mounted when folding the feed, and the pop gesture during link changes.
+            guard DeviceLayout.isIPhoneDuo, wasRegular != isRegular,
+                  current.preferredCompactColumn == .detail else { return }
+            readingSplitIDs[navigationStore.destination] = UUID()
         }
         .onChange(of: navigationStore.destination, initial: true) { _, _ in
             votingViewModel.navigationStore = navigationStore.current
@@ -181,6 +185,7 @@ private extension MainContentView {
             detailColumn(reading)
         }
         .navigationSplitViewStyle(.balanced)
+        .id(readingSplitIDs[place])
         .toolbarVisibility(hidesTabs ? .hidden : .automatic, for: .tabBar)
         .environment(\.profileNavigation, reading)
     }
@@ -240,7 +245,7 @@ private extension MainContentView {
                 )
             case .library:
                 LibraryView(navigationStore: reading, viewModel: libraryViewModel,
-                            historyViewModel: historyViewModel,
+                            historyViewModel: historyViewModel, selection: $libraryTab,
                             votingViewModel: votingViewModel, isSidebar: isRegularWidth)
             case .you:
                 YouView(repository: profiles, feed: feedViewModel, voting: votingViewModel, navigation: reading)
@@ -261,26 +266,11 @@ private extension MainContentView {
         }
     }
 
-    private enum DetailHost: Hashable {
-        case standard(UUID)
-        case browser(regular: Bool)
-    }
-
-    private func detailHost(for reading: ReadingNavigation) -> DetailHost {
-        // A widget can replace the compact browser with a discussion. Keep the
-        // navigation controller and its system pop gesture through that change.
-        if DeviceLayout.isIPhoneDuo, case .postBrowser = reading.detailRoot {
-            return .browser(regular: isRegularWidth)
-        }
-        return .standard(compactBarID)
-    }
-
     private func detailColumn(_ reading: ReadingNavigation) -> some View {
-        return ReadingDetail(
+        ReadingDetail(
             navigationStore: reading, feedViewModel: feedViewModel,
             votingViewModel: votingViewModel, profiles: profiles, isRegularWidth: isRegularWidth
         )
-        .id(detailHost(for: reading))
         .onGeometryChange(for: DetailGeometry.self, of: DetailGeometry.init) { geometry in
             // A folding window briefly reports a zero leading inset while rebuilding the bar.
             guard reading === navigationStore.current, isRegularWidth,

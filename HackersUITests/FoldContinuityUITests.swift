@@ -15,6 +15,17 @@ final class FoldContinuityUITests: HackersUITestCase {
     /// and a top bar) can still move it; anything more means the scroll position was lost.
     private let maxShift: CGFloat = 80
 
+    private var backButton: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+    }
+
+    private func setDuoOrientation(_ orientation: UIDeviceOrientation) {
+        guard isIPhoneDuoSimulator else { return }
+        let original = XCUIDevice.shared.orientation
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = original }
+        XCUIDevice.shared.orientation = orientation
+    }
+
     func testFeedKeepsScrollPositionAcrossSizeClassChanges() throws {
         launchApp(linkBrowserMode: .inAppBrowser)
         setHorizontalSizeClass(regular: false)
@@ -42,6 +53,7 @@ final class FoldContinuityUITests: HackersUITestCase {
     }
 
     func testCommentsKeepScrollPositionAndScreenAcrossSizeClassChanges() throws {
+        setDuoOrientation(.portrait)
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .inAppBrowser,
             route: .comments(postID: longCommentsPostID)
@@ -63,8 +75,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         }
         let reference = try XCTUnwrap(topVisibleElement(prefix: "comments.comment.", in: commentsList))
         attachScreenshot("Comments before unfold")
-        let back = app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
-        if isIPhoneDuoSimulator { assertHittable(back) }
+        if isIPhoneDuoSimulator { assertHittable(backButton) }
 
         for cycle in 1...3 {
             setHorizontalSizeClass(regular: true)
@@ -75,7 +86,7 @@ final class FoldContinuityUITests: HackersUITestCase {
             if isIPhoneDuoSimulator {
                 assertHittable(app.buttons["Share"])
                 assertHittable(app.buttons[AccessibilityIdentifier.Comments.nextCommentButton])
-                XCTAssertFalse(back.isHittable)
+                XCTAssertFalse(backButton.exists && backButton.isHittable)
             }
             XCTAssertLessThanOrEqual(
                 abs(unfolded.minY - reference.minY),
@@ -98,21 +109,48 @@ final class FoldContinuityUITests: HackersUITestCase {
         if isIPhoneDuoSimulator {
             assertHittable(app.buttons["Share"])
             assertHittable(app.buttons[AccessibilityIdentifier.Comments.nextCommentButton])
-            assertHittable(back)
+            assertHittable(backButton)
         }
     }
 
-    /// The persistent split detail must update the comments host when the bar changes axis;
-    /// otherwise it can retain a hidden navigation bar and blank toolbar item slots.
+    func testLandscapeCommentsToolbarAcrossSizeClassChanges() throws {
+        guard isIPhoneDuoSimulator else { throw XCTSkip("Requires an iPhone Duo") }
+        setDuoOrientation(.landscapeRight)
+        launchApp(configuration: UITestLaunchConfiguration(
+            browserMode: .inAppBrowser,
+            route: .comments(postID: longCommentsPostID)
+        ))
+        setHorizontalSizeClass(regular: false)
+        assertHittable(backButton)
+        let search = app.buttons["Search"].firstMatch
+        XCTAssertFalse(search.exists && search.isHittable)
+        for cycle in 1...3 {
+            setHorizontalSizeClass(regular: true)
+            if cycle == 1 { attachScreenshot("Landscape discussion at regular width") }
+            assertHittable(app.buttons["Share"])
+            assertHittable(app.buttons[AccessibilityIdentifier.Comments.nextCommentButton])
+            XCTAssertFalse(backButton.exists && backButton.isHittable)
+            XCTAssertTrue(search.exists)
+
+            setHorizontalSizeClass(regular: false)
+            assertHittable(app.buttons["Share"])
+            assertHittable(app.buttons[AccessibilityIdentifier.Comments.nextCommentButton])
+            assertHittable(backButton)
+            XCTAssertFalse(search.exists && search.isHittable)
+        }
+        attachScreenshot("Landscape discussion after three fold cycles")
+        backButton.tap()
+        assertHittable(feedMenu("Top"))
+        assertHittable(search)
+        attachScreenshot("Feed controls after returning from discussion")
+    }
+
     func testBrowserControlsSurviveSizeClassChanges() throws {
         guard isIPhoneDuoSimulator else {
             throw XCTSkip("Requires an iPhone Duo")
         }
         // Reproduce the vertical toolbar even when running this test in isolation.
-        let device = XCUIDevice.shared
-        let orientation = device.orientation
-        defer { device.orientation = orientation }
-        device.orientation = .landscapeRight
+        setDuoOrientation(.landscapeRight)
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,
             route: .story(postID: screenshotPostID, presentation: .expandedComments)
@@ -120,17 +158,22 @@ final class FoldContinuityUITests: HackersUITestCase {
         setHorizontalSizeClass(regular: false)
         assertHasVisibleIntersection(commentsList, in: app, timeout: 8)
         assertHittable(app.buttons["Show Article"])
+        attachScreenshot("Browser controls before unfolding")
 
         for cycle in 1...3 {
             setHorizontalSizeClass(regular: true)
             setHorizontalSizeClass(regular: false)
             if cycle == 1 { attachScreenshot("Browser controls after first fold cycle") }
             assertHittable(app.buttons["Show Article"])
-            assertHittable(
-                app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
-            )
+            assertHittable(app.buttons["Share"])
+            assertHittable(backButton)
         }
         attachScreenshot("Browser controls after three fold cycles")
+        app.buttons["Show Article"].tap()
+        assertFixtureArticleLoaded()
+        assertHittable(app.buttons["Show Comments"]).tap()
+        assertHasVisibleIntersection(commentsList, in: app)
+        assertHittable(app.buttons["Show Article"])
     }
 
     func testBrowserHistorySurvivesSizeClassChanges() throws {
@@ -156,10 +199,7 @@ final class FoldContinuityUITests: HackersUITestCase {
 
     func testReaderSurvivesSizeClassChanges() throws {
         // Leave enough height for Reader to stay in the toolbar instead of More.
-        let device = XCUIDevice.shared
-        let orientation = device.orientation
-        defer { if isIPhoneDuoSimulator { device.orientation = orientation } }
-        if isIPhoneDuoSimulator { device.orientation = .portrait }
+        setDuoOrientation(.portrait)
         try launchServedArticle(configuration: .init(
             browserMode: .customBrowser,
             route: .story(postID: screenshotPostID, presentation: .collapsedBrowser),
@@ -570,6 +610,31 @@ final class FoldContinuityUITests: HackersUITestCase {
         assertNotVisible(library, in: app)
     }
 
+    func testHistorySelectionSurvivesFoldingAStory() throws {
+        guard isIPhoneDuoSimulator else { throw XCTSkip("Requires an iPhone Duo") }
+        setDuoOrientation(.portrait)
+        launchApp(configuration: .init(browserMode: .inAppBrowser), historyStorage: UUID())
+        setHorizontalSizeClass(regular: false)
+        let post = app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)]
+        assertHittable(post.buttons["366 comments"], timeout: 8).tap()
+        assertHasVisibleIntersection(commentsList, in: app)
+        assertHittable(backButton).tap()
+
+        selectDestination("Library")
+        let picker = app.segmentedControls[AccessibilityIdentifier.Library.picker]
+        assertHittable(picker.buttons["History"]).tap()
+        let history = app.collectionViews[AccessibilityIdentifier.Library.historyList]
+        assertHittable(history, timeout: 8)
+        tapPost(assertHittable(history.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)]))
+        assertHasVisibleIntersection(commentsList, in: app)
+        requestHorizontalSizeClass(regular: true)
+        assertHasVisibleIntersection(history, in: app)
+        setHorizontalSizeClass(regular: false)
+        assertHittable(backButton).tap()
+        assertHittable(history)
+        attachScreenshot("History after folding a discussion and going back")
+    }
+
     func testSearchStoryKeepsPositionAcrossFolds() throws {
         guard isIPhoneDuoSimulator else { throw XCTSkip("Requires an iPhone Duo") }
         launchApp(linkBrowserMode: .inAppBrowser)
@@ -592,8 +657,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         attachScreenshot("Search discussion refolded")
         let row = try XCTUnwrap(waitForStableFrame(of: element(reference.identifier), timeout: 5) { _ in true })
         XCTAssertLessThanOrEqual(abs(row.minY - reference.minY), maxShift)
-        let back = app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'"))
-        assertHittable(back.firstMatch).tap()
+        assertHittable(backButton).tap()
         XCTAssertEqual(assertHittable(field).value as? String, "Cloudflare")
         attachScreenshot("Search restored after folding")
     }
@@ -702,12 +766,7 @@ final class FoldContinuityUITests: HackersUITestCase {
     }
 
     func testBrowserControlsAdaptToVerticalBar() throws {
-        let device = XCUIDevice.shared
-        let orientation = device.orientation
-        defer { device.orientation = orientation }
-        if isIPhoneDuoSimulator {
-            device.orientation = .landscapeRight
-        }
+        setDuoOrientation(.landscapeRight)
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .customBrowser,
             route: .story(postID: screenshotPostID, presentation: .collapsedBrowser)
@@ -728,7 +787,7 @@ final class FoldContinuityUITests: HackersUITestCase {
         }
         let leading = assertHittable(
             isIPhoneDuoSimulator
-                ? app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+                ? backButton
                 : app.buttons["Close"]
         )
         if isIPhoneDuoSimulator {

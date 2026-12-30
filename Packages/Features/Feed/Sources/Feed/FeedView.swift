@@ -146,18 +146,20 @@ public struct LibraryView<Store: NavigationStoreProtocol>: View {
     private let historyViewModel: HistoryViewModel
     private let votingViewModel: VotingViewModel
     private let isSidebar: Bool
-    @State private var selection: LibraryTab = .bookmarks
+    @Binding private var selection: LibraryTab
 
     public init(
         navigationStore: Store,
         viewModel: FeedViewModel,
         historyViewModel: HistoryViewModel,
+        selection: Binding<LibraryTab>,
         votingViewModel: VotingViewModel,
         isSidebar: Bool
     ) {
         self.navigationStore = navigationStore
         self.viewModel = viewModel
         self.historyViewModel = historyViewModel
+        self._selection = selection
         self.votingViewModel = votingViewModel
         self.isSidebar = isSidebar
     }
@@ -227,7 +229,7 @@ public struct LibraryView<Store: NavigationStoreProtocol>: View {
     }
 }
 
-private enum LibraryTab: Hashable {
+public enum LibraryTab: Hashable, Sendable {
     case bookmarks
     case history
 }
