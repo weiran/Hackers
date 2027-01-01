@@ -32,7 +32,7 @@ public struct WhatsNewData: Sendable {
                 ),
                 WhatsNewItem(
                     title: "Feed filters",
-                    subtitle: "Tap Filters in Feed to hide phrases or domains. You can hide read posts in Settings.",
+                    subtitle: "Tap the feed title and choose Story Filters to hide phrases or domains.",
                     systemImage: "line.3.horizontal.decrease.circle"
                 ),
                 WhatsNewItem(

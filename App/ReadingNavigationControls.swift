@@ -5,7 +5,6 @@ struct ReadingToolbar: ToolbarContent {
     let navigation: ReadingNavigation
     let username: String?
     let unreadCount: Int
-    let filterCount: Int?
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -47,32 +46,6 @@ struct ReadingToolbar: ToolbarContent {
             .accessibilityLabel("Profile and Settings")
             .accessibilityValue(unreadDescription)
             .accessibilityIdentifier(AccessibilityIdentifier.Feed.accountMenu)
-        }
-        if let filterCount {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    navigation.showListSheet(.filters)
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "line.3.horizontal.decrease")
-                        Text("Filters")
-                        if filterCount > 0 {
-                            Text(filterCount, format: .number)
-                                .font(.caption.bold())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 5)
-                                .frame(minWidth: 19, minHeight: 19)
-                                .background(Color.accentColor, in: Capsule())
-                        }
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(filterCount > 0 ? Color.accentColor : .primary)
-                    .fixedSize()
-                }
-                .accessibilityLabel("Story Filters")
-                .accessibilityValue(filterCount == 1 ? Text("1 active rule") : Text("\(filterCount) active rules"))
-                .accessibilityIdentifier(AccessibilityIdentifier.Feed.filtersButton)
-            }
         }
     }
 

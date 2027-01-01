@@ -11,16 +11,21 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
     private let votingViewModel: VotingViewModel
     private let isSidebar: Bool
     private let whatsNewPanel: WhatsNewPanel?
+    private let filterCount: Int
+    private let showFilters: () -> Void
 
     public init(
         navigationStore: Store, viewModel: FeedViewModel, votingViewModel: VotingViewModel,
-        isSidebar: Bool, whatsNewPanel: WhatsNewPanel? = nil
+        isSidebar: Bool, whatsNewPanel: WhatsNewPanel? = nil,
+        filterCount: Int, showFilters: @escaping () -> Void
     ) {
         self.navigationStore = navigationStore
         self.viewModel = viewModel
         self.votingViewModel = votingViewModel
         self.isSidebar = isSidebar
         self.whatsNewPanel = whatsNewPanel
+        self.filterCount = filterCount
+        self.showFilters = showFilters
     }
 
     public var body: some View {
@@ -62,6 +67,13 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                 feedOptions([.news, .newest, .best, .active, .pool])
                 Divider()
                 feedOptions([.ask, .show, .jobs])
+                Divider()
+                Button(
+                    filterCount > 0 ? "Story Filters (\(filterCount))" : "Story Filters",
+                    systemImage: "line.3.horizontal.decrease",
+                    action: showFilters
+                )
+                .accessibilityIdentifier(AccessibilityIdentifier.Feed.filtersButton)
             }
         }
     }

@@ -357,7 +357,6 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons["Close Profile"]).tap()
         let badge = app.buttons.matching(identifier: AccessibilityIdentifier.Feed.accountMenu)
         assertHittable(badge.matching(NSPredicate(format: "value CONTAINS '2'")).firstMatch)
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.filtersButton])
         attachScreenshot("Feed with unread replies")
         openAccountMenu()
         let profile = assertHittable(app.buttons["View Profile"])
@@ -720,13 +719,19 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHasVisibleIntersection(airlineRow, in: feed, timeout: 8)
         assertAbsent(undoButton)
 
-        // 2. Jobs feed shows the "is hiring" story before filtering.
+        // 2. Filters belongs below the last category, outside the navigation bar.
+        let filters = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Story Filters'")).firstMatch
+        XCTAssertFalse(filters.exists)
+        attachScreenshot("Feed before opening menu")
         assertHittable(feedMenu("Top")).tap()
-        assertHittable(app.buttons["Jobs"]).tap()
+        let jobs = assertHittable(app.buttons["Jobs"])
+        XCTAssertGreaterThan(assertHittable(filters).frame.minY, jobs.frame.maxY)
+        attachScreenshot("Feed menu with Story Filters")
+        jobs.tap()
         assertHasVisibleIntersection(jobRow, in: feed, timeout: 8)
 
-        // 3. The feed shortcut and Settings must edit the same rules.
-        let filters = app.buttons[AccessibilityIdentifier.Feed.filtersButton]
+        // 3. The feed menu and Settings must edit the same rules.
+        assertHittable(feedMenu("Jobs")).tap()
         assertHittable(filters).tap()
         let filtersList = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Filters.list], in: app)
         addFilter(
@@ -747,8 +752,6 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
         attachScreenshot("Filters screen")
         assertHittable(app.buttons["Done"]).tap()
-        XCTAssertTrue((assertHittable(filters).value as? String)?.contains("2") == true)
-        attachScreenshot("Feed with two active filters")
 
         // 4. Jobs & Top hide matching stories while Search remains unaffected.
         selectDestination("Feed")
@@ -756,6 +759,8 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHasVisibleIntersection(app.staticTexts["No Stories to Show"], in: app, timeout: 8)
 
         assertHittable(feedMenu("Jobs")).tap()
+        XCTAssertTrue(assertHittable(filters).label.contains("2"))
+        attachScreenshot("Feed menu with two active filters")
         assertHittable(app.buttons["Top"]).tap()
         assertHasVisibleIntersection(swiftRow, in: feed, timeout: 8)
         assertAbsent(airlineRow)
@@ -763,7 +768,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         selectDestination("Search")
         let searchField = assertHittable(app.searchFields.firstMatch)
         searchField.tap()
-        searchField.typeText("United Airlines")
+        searchField.typeText("United Airlines\n")
         let searchResults = app.collectionViews[AccessibilityIdentifier.Feed.searchResults]
         assertHasVisibleIntersection(
             searchResults.buttons[AccessibilityIdentifier.Feed.post(airlinePostID)],
@@ -954,7 +959,6 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         let best = assertHittable(app.buttons["Best"])
         XCTAssertFalse(rangeMenu.exists)
         best.tap()
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.filtersButton])
         assertHasVisibleIntersection(
             feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
             in: feed

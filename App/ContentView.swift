@@ -260,8 +260,11 @@ private extension MainContentView {
             case .feed:
                 FeedView(
                     navigationStore: reading, viewModel: feedViewModel, votingViewModel: votingViewModel,
-                    isSidebar: isRegularWidth, whatsNewPanel: whatsNewPanel
-                )
+                    isSidebar: isRegularWidth, whatsNewPanel: whatsNewPanel,
+                    filterCount: filtersViewModel.totalCount
+                ) {
+                    reading.showListSheet(.filters)
+                }
             case .bookmarks, .history:
                 SavedPostsView(
                     navigationStore: reading, viewModel: bookmarksViewModel,
@@ -276,7 +279,7 @@ private extension MainContentView {
         .toolbar {
             ReadingToolbar(
                 navigation: reading, username: sessionService.username,
-                unreadCount: unreadCount, filterCount: place == .feed ? filtersViewModel.totalCount : nil
+                unreadCount: unreadCount
             )
         }
         .overlay(alignment: .trailing) {
