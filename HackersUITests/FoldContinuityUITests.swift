@@ -275,6 +275,10 @@ final class FoldContinuityUITests: HackersUITestCase {
         XCTAssertTrue(assertHittable(collapsed).label.contains("Draft survives"))
         collapsed.tap()
         XCTAssertTrue((assertHittable(editor).value as? String)?.contains("Draft survives a display transfer") == true)
+        attachScreenshot("Reopened draft after folding")
+        assertHittable(app.buttons[AccessibilityIdentifier.Comments.composerCancel]).tap()
+        waitForNonExistence(app.keyboards.firstMatch, timeout: 5)
+        XCTAssertFalse(assertHittable(collapsed).label.contains("Draft survives"))
     }
 
     func testIPadKeepsCommentsAcrossBackgroundAndRotation() throws {

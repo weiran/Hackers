@@ -32,21 +32,16 @@ struct CommentComposerView: View {
         static let expandedEditorBottomInset: CGFloat = 4
     }
 
-    @Bindable var model: CommentComposerModel
+    let model: CommentComposerModel
     let onSubmit: () -> Void
 
     @FocusState private var isEditorFocused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         composerSurface
     }
 
-    /// One persistent glass surface hosts one persistent content stack: no
-    /// subtree ever structurally replaces another, every dimension tween is a
-    /// plain number (paddings, the action row height, opacities). That keeps
-    /// the Liquid Glass capsule tracking a smoothly interpolated frame so
-    /// expanding stretches the pill into the editor card instead of snapping.
+    /// Keep the editor and glass surface in place as the bottom bar expands.
     private var composerSurface: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let username = model.replyUsername {
@@ -85,7 +80,6 @@ struct CommentComposerView: View {
                 : (model.isExpanded ? Metrics.cardTopPadding : Metrics.cardVerticalPadding)
         )
         .padding(.bottom, model.isExpanded ? Metrics.cardVerticalPadding : 0)
-        .animation(ComposerMotion.animation(isReducedMotion: reduceMotion), value: model.isExpanded)
         // Without this the glass renderer blends/cross-fades the surface
         // across state changes instead of visibly reshaping it; .identity
         // makes the capsule track the interpolated frame directly.
@@ -100,7 +94,7 @@ struct CommentComposerView: View {
             // accessible name and tap target without affecting layout.
             if !model.isExpanded {
                 Button {
-                    expandFromCollapsed()
+                    model.expand()
                 } label: {
                     Color.clear
                         .contentShape(Rectangle())
@@ -113,34 +107,12 @@ struct CommentComposerView: View {
                 .transition(.opacity)
             }
         }
-        .onChange(of: model.presentation) { _, presentation in
-            if presentation == .expanded {
-                // Focus lands with the expansion so the keyboard and the
-                // capsule growth travel together.
-                Task { @MainActor in
-                    await Task.yield()
-                    guard model.isExpanded else { return }
-                    isEditorFocused = true
-                }
-            } else {
-                // External comment interactions collapse the model directly.
-                // Resign focus here as well so the keyboard follows that
-                // state change instead of leaving a detached editor focused.
-                isEditorFocused = false
-            }
+        .onChange(of: model.isExpanded, initial: true) { _, expanded in
+            isEditorFocused = expanded
         }
         .onChange(of: isEditorFocused) { _, focused in
-            // Losing focus collapses the composer while keeping the draft,
-            // except while a submission is in flight.
             if !focused, model.isExpanded {
-                withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-                    model.collapsePreservingDraft()
-                }
-            }
-        }
-        .onAppear {
-            if model.isExpanded {
-                isEditorFocused = true
+                model.collapsePreservingDraft()
             }
         }
     }
@@ -152,26 +124,18 @@ struct CommentComposerView: View {
         // the field nor its placeholder jumps between states.
         ZStack(alignment: model.isExpanded ? .topLeading : .leading) {
             if model.text.isEmpty {
-                if model.isExpanded {
-                    Text("Add a comment…")
-                        .scaledFont(.callout)
-                        .foregroundStyle(Color.primary.opacity(0.72))
-                        .padding(.top, Metrics.editorTopPadding)
-                        .padding(.horizontal, Metrics.editorHorizontalPadding)
-                        .allowsHitTesting(false)
-                } else {
-                    HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    if !model.isExpanded {
                         Image(systemName: "message")
-                            .scaledFont(.callout)
                             .accessibilityLabel("Add comment icon")
-
-                        Text("Add a comment…")
-                            .scaledFont(.callout)
                     }
-                        .foregroundStyle(Color.primary.opacity(0.72))
-                        .padding(.horizontal, Metrics.editorHorizontalPadding)
-                        .allowsHitTesting(false)
+                    Text("Add a comment…")
                 }
+                .scaledFont(.callout)
+                .foregroundStyle(Color.primary.opacity(0.72))
+                .padding(.top, model.isExpanded ? Metrics.editorTopPadding : 0)
+                .padding(.horizontal, Metrics.editorHorizontalPadding)
+                .allowsHitTesting(false)
             }
 
             TextField(
@@ -231,10 +195,7 @@ struct CommentComposerView: View {
 
     private var cancelButton: some View {
         Button {
-            isEditorFocused = false
-            withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-                model.cancel()
-            }
+            model.cancel()
         } label: {
             Image(systemName: "xmark")
                 .font(.system(size: 15, weight: .semibold))
@@ -279,14 +240,5 @@ struct CommentComposerView: View {
         // collapse after a successful post and never resigns.
         isEditorFocused = false
         onSubmit()
-    }
-
-    /// Tapped-pill expansion: the growth spring and the keyboard slide run
-    /// together in one motion.
-    private func expandFromCollapsed() {
-        withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-            model.expand()
-        }
-        isEditorFocused = true
     }
 }

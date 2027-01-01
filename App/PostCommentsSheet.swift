@@ -39,11 +39,6 @@ struct PostCommentsSheet: View {
     @State private var presentation: PostCommentsSheetPresentation
     @State private var collapsedHeight: CGFloat = initialCollapsedHeight
     @State private var controlsHeight: CGFloat = 0
-    @State private var keyboardHeight: CGFloat = 0
-    // The keyboard reports its target frame once, ahead of the slide; this is
-    // the transaction the viewport resize rides so it tracks the system
-    // keyboard instead of snapping to its final height.
-    @State private var keyboardResizeAnimation = Animation.easeInOut(duration: 0.25)
     @State private var expandedTitleVisibility = CommentsHeaderTitleVisibility()
     @State private var toolbarGeometry = CommentsToolbarGeometry()
 
@@ -88,13 +83,9 @@ struct PostCommentsSheet: View {
         GeometryReader { proxy in
             let safeInsets = resolvedSafeAreaInsets(for: proxy)
             let containerSize = resolvedContainerSize(for: proxy)
-            let keyboardAdjustedContainerSize = adjustedContainerSize(
-                containerSize,
-                keyboardHeight: keyboardHeight
-            )
             let layout = PostCommentsSheetLayout(
                 safeInsets: safeInsets,
-                containerSize: keyboardAdjustedContainerSize,
+                containerSize: containerSize,
                 commentsHorizontalInsets: (
                     usesVerticalBrowserControls ? 0 : proxy.safeAreaInsets.leading,
                     usesVerticalBrowserControls ? 0 : proxy.safeAreaInsets.trailing
@@ -105,20 +96,7 @@ struct PostCommentsSheet: View {
                 isExpanded: presentation.isExpanded,
                 expandedChromeHeight: expandedChromeHeight
             )
-            // Keep the sheet's occluding surface at the full container height
-            // while the inner comments viewport makes room for the keyboard.
-            // Otherwise the browser underneath can become visible between the
-            // sheet's new bottom edge and the keyboard during its animation.
-            let sheetContainerSize = CGSize(
-                width: layout.containerSize.width,
-                height: presentation.isExpanded ? containerSize.height : layout.containerSize.height
-            )
             let showsExpandedPresentation = viewModel.post != nil
-            let commentsBottomSafeInset = if presentation.isExpanded, keyboardHeight > 0 {
-                0 as CGFloat
-            } else {
-                safeInsets.bottom
-            }
 
             ZStack(alignment: .topLeading) {
                 Color.clear.allowsHitTesting(false)
@@ -148,9 +126,9 @@ struct PostCommentsSheet: View {
                 sheetContent(
                     layout: layout,
                     showsExpandedPresentation: showsExpandedPresentation,
-                    commentsBottomSafeInset: commentsBottomSafeInset
+                    commentsBottomSafeInset: max(safeInsets.bottom, proxy.safeAreaInsets.bottom)
                 )
-                .frame(width: sheetContainerSize.width, height: sheetContainerSize.height, alignment: .top)
+                .frame(width: containerSize.width, height: containerSize.height, alignment: .top)
                 .background(sheetShape(expansionProgress: layout.expansionProgress).fill(AppColors.background))
                 .clipShape(sheetShape(expansionProgress: layout.expansionProgress))
                 .shadow(
@@ -162,11 +140,6 @@ struct PostCommentsSheet: View {
                 .offset(y: layout.alignedTop)
             }
             .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
-            // Extend the sheet through the top and horizontal container
-            // insets. The sheet also owns the keyboard adjustment below:
-            // keeping the outer geometry stable prevents SwiftUI's keyboard
-            // safe-area resize from being applied a second time while the
-            // keyboard is animating in.
             .ignoresSafeArea(edges: usesVerticalBrowserControls ? [.top] : [.top, .leading, .trailing])
             .overlay {
                 ExpandedCommentsTopDragHitArea(
@@ -221,16 +194,6 @@ struct PostCommentsSheet: View {
                 DispatchQueue.main.async { @MainActor in
                     updateBrowserObscuredBottomInset()
                 }
-            }
-            .onReceive(
-                NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)
-            ) { notification in
-                keyboardResizeAnimation = keyboardAnimation(from: notification)
-                updateKeyboardHeight(keyboardHeight(for: notification))
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { notification in
-                keyboardResizeAnimation = keyboardAnimation(from: notification)
-                updateKeyboardHeight(0)
             }
         }
         .tint(AppColors.appTintColor)
@@ -353,15 +316,9 @@ struct PostCommentsSheet: View {
             }
         )
         .equatable()
-        // The embedded sheet spans the full window, so its hosted comments
-        // view does not inherit the system bottom safe area. Mirror that inset
-        // here; when the keyboard is present, the viewport already ends at its
-        // top edge and needs no additional spacing.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear
-                .frame(height: bottomSafeInset)
-                .allowsHitTesting(false)
-        }
+        // The sheet covers the window. Only its contents follow the system's
+        // bottom safe area, including the keyboard as it appears and disappears.
+        .safeAreaPadding(.bottom, bottomSafeInset)
         .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
         .onScrollPhaseChange { oldPhase, newPhase, context in
             let offsetY = context.geometry.contentOffset.y + context.geometry.contentInsets.top
@@ -532,46 +489,6 @@ private extension PostCommentsSheet {
                 ? collapsedHeight
                 : PostCommentsSheetMetrics.browserObscuredBottomInset(controlsHeight: controlsHeight)
         )
-    }
-
-    private func adjustedContainerSize(_ containerSize: CGSize, keyboardHeight: CGFloat) -> CGSize {
-        guard isExpanded, keyboardHeight > 0 else { return containerSize }
-        return CGSize(
-            width: containerSize.width,
-            height: max(containerSize.height - keyboardHeight, 0)
-        )
-    }
-
-    private func keyboardHeight(for notification: Notification) -> CGFloat {
-        guard let keyboardFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
-            return 0
-        }
-
-        let window = PresentationContextProvider.shared.keyWindow
-        let frameInWindow = window?.convert(keyboardFrame, from: nil) ?? keyboardFrame
-        let windowBottom = window?.bounds.maxY ?? keyboardFrame.maxY
-        return max(0, windowBottom - frameInWindow.minY)
-    }
-
-    private func keyboardAnimation(from notification: Notification) -> Animation {
-        if reduceMotion {
-            return .easeInOut(duration: 0.1)
-        }
-        // Mirror ComposerMotion.animation so the composer capsule grows on
-        // the same curve the viewport rides, keeping it visually glued to
-        // the keyboard's leading edge throughout the slide.
-        return .easeInOut(duration: 0.25)
-    }
-
-    private func updateKeyboardHeight(_ newHeight: CGFloat) {
-        let resolvedHeight = newHeight.isFinite ? max(newHeight, 0) : 0
-        guard abs(keyboardHeight - resolvedHeight) > 0.5 else { return }
-        // Animate the resize so the comments viewport (and the floating
-        // composer with it) tracks the keyboard slide instead of jumping to
-        // its final height in a single frame and masking the morph.
-        withAnimation(keyboardResizeAnimation) {
-            keyboardHeight = resolvedHeight
-        }
     }
 
     private func resolvedSafeAreaInsets(for proxy: GeometryProxy) -> UIEdgeInsets {

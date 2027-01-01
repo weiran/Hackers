@@ -9,7 +9,6 @@
 import Domain
 import Foundation
 import Observation
-import SwiftUI
 
 public enum CommentComposerTarget: Equatable, Sendable {
     case story
@@ -175,23 +174,5 @@ public final class CommentComposerModel {
     /// failed to find the comment.
     func outcomeUnknownStillUnresolved() {
         alert = .outcomeUnknown
-    }
-}
-
-/// The transaction animation every composer expansion/collapse must run in,
-/// so the glass capsule tweens between its pill and card shapes no matter
-/// which caller mutated the presentation. Callers supply their Reduce Motion
-/// environment value; the composer view uses the same helper.
-enum ComposerMotion {
-    /// Shared motion curve for the composer capsule growth AND the keyboard
-    /// viewport resize (mirrored in the app target's sheet). Identical curves
-    /// let the capsule read as glued to the keyboard's top edge while it
-    /// grows, matching message-bar-style input accessories.
-    static func animation(isReducedMotion: Bool) -> Animation {
-        if isReducedMotion {
-            .easeInOut(duration: 0.2)
-        } else {
-            .easeInOut(duration: 0.25)
-        }
     }
 }

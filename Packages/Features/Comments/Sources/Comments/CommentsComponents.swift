@@ -40,14 +40,6 @@ private enum CommentsScrollTarget: Hashable {
     }
 }
 
-private struct BottomControlsHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
 struct CommentsContentView: View {
     // Keep Share and Next in the same native bar as the Duo changes orientation.
     private var usesDuoToolbar: Bool {
@@ -75,13 +67,11 @@ struct CommentsContentView: View {
     let highlightedCommentID: Int?
     let canComment: Bool
     let composer: CommentComposerModel
-    @Binding var replyScrollTarget: Int?
     let onReply: (Int, String) -> Void
     let onSubmitComposerDraft: () -> Void
     let restoredCommentID: () -> Int?
     let onTopCommentChange: (Int?) -> Void
     @State private var visibleCommentTarget = VisibleCommentTarget()
-    @State private var bottomControlsHeight: CGFloat = 0
     @State private var viewportHeight: CGFloat = 0
     @Namespace private var commentStackSpace
     @State private var alignedThreadID: Int?
@@ -122,8 +112,7 @@ struct CommentsContentView: View {
     private func content(for post: Post) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollViewReader { proxy in
-                ZStack(alignment: .bottom) {
-                    ScrollView { commentStack(for: post) }
+                ScrollView { commentStack(for: post) }
                     .scrollPosition($threadPosition)
                     .onScrollGeometryChange(for: CGFloat.self, of: { $0.containerSize.height }, action: { _, height in
                         viewportHeight = height
@@ -166,75 +155,58 @@ struct CommentsContentView: View {
                         commentScrollTopSafeAreaInset
                     }
                     .safeAreaInset(edge: .bottom, spacing: 0) {
-                        if bottomControlsHeight > 0 {
-                            Color.clear
-                                .frame(height: bottomControlsHeight)
-                                .allowsHitTesting(false)
-                        }
+                        bottomBar
                     }
-                    bottomBar(using: proxy)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .toolbar { nextCommentToolbar(using: proxy) }
-                .onPreferenceChange(BottomControlsHeightKey.self) { height in
-                    bottomControlsHeight = height
-                }
-                .onChange(of: pendingCommentID) { _, _ in
-                    scrollToPendingComment(using: proxy)
-                }
-                .onChange(of: viewModel.visibleRevision) { _, _ in
-                    restoreScrollAnchor(using: proxy)
-                    scrollToPendingComment(using: proxy)
-                    scrollToReplyTarget(using: proxy)
-                }
-                .onChange(of: replyScrollTarget) { _, _ in
-                    scrollToReplyTarget(using: proxy)
-                }
-                .onAppear {
-                    restoreScrollAnchor(using: proxy)
-                    // Cached threads can already contain the target before visibleRevision changes.
-                    scrollToPendingComment(using: proxy)
-                }
-                .task(id: viewModel.visibleRevision) {
-                    await CommentTextCache.prewarm(
-                        comments: viewModel.visibleComments.prefix(30),
-                        textScaling: textScaling,
-                        chunkSize: 5
-                    )
-                }
+                    .toolbar { nextCommentToolbar }
+                    .onChange(of: viewModel.visibleRevision, initial: true) { _, _ in
+                        restoreScrollAnchor(using: proxy)
+                    }
+                    .task(id: availableTargetID) {
+                        guard let id = availableTargetID else { return }
+                        // Let focus and the new scroll targets commit before the scroll starts.
+                        await Task.yield()
+                        guard !Task.isCancelled, pendingCommentID == id else { return }
+                        scrollToComment(withID: id)
+                    }
+                    .task(id: viewModel.visibleRevision) {
+                        await CommentTextCache.prewarm(
+                            comments: viewModel.visibleComments.prefix(30),
+                            textScaling: textScaling,
+                            chunkSize: 5
+                        )
+                    }
             }
         }
     }
 
-    private func bottomBar(using proxy: ScrollViewProxy) -> some View {
+    // Wait for the requested row to join the scroll target layout. A new request
+    // replaces the previous one, and a consumed request cannot replay on a refresh.
+    private var availableTargetID: Int? {
+        guard let pendingCommentID else { return nil }
+        return viewModel.visibleComment(withID: pendingCommentID)?.id
+    }
+
+    private var bottomBar: some View {
         CommentsBottomBar(
             canComment: canComment,
             composer: composer,
             showsNextCommentButton: viewModel.showNextCommentButton && !usesDuoToolbar,
             hasNextComment: visibleCommentTarget.hasNextComment,
-            onNextComment: { scrollToNextComment(using: proxy) },
-            onNextThread: { scrollToNextThread(using: proxy) },
+            onNextComment: scrollToNextComment,
+            onNextThread: scrollToNextThread,
             onSubmit: onSubmitComposerDraft
         )
         .frame(maxWidth: .infinity)
-        .background(
-            GeometryReader { controlsProxy in
-                Color.clear.preference(
-                    key: BottomControlsHeightKey.self,
-                    value: controlsProxy.size.height
-                )
-            }
-        )
     }
 
     @ToolbarContentBuilder
-    private func nextCommentToolbar(using proxy: ScrollViewProxy) -> some ToolbarContent {
+    private var nextCommentToolbar: some ToolbarContent {
         if #available(iOS 27.1, *), usesDuoToolbar, viewModel.showNextCommentButton, !composer.isExpanded {
             ToolbarItem(id: "comments.next", placement: .topBarTrailing) {
                 NextCommentButton(
                     isEnabled: visibleCommentTarget.hasNextComment,
-                    onNextComment: { scrollToNextComment(using: proxy) },
-                    onNextThread: { scrollToNextThread(using: proxy) },
+                    onNextComment: scrollToNextComment,
+                    onNextThread: scrollToNextThread,
                     inToolbar: true
                 )
             }
@@ -347,57 +319,21 @@ private extension CommentsContentView {
         }
     }
 
-    private func scrollToPendingComment(using proxy: ScrollViewProxy) {
-        guard let targetID = pendingCommentID else { return }
-        guard viewModel.visibleComments.contains(where: { $0.id == targetID }) else { return }
-
-        scrollToComment(withID: targetID, using: proxy)
-
-        // The row may not have been laid out yet when visibleRevision changes.
-        // Repeat once after the list has committed the inserted row.
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))
-            guard viewModel.visibleComments.contains(where: { $0.id == targetID }) else { return }
-            withAnimation(.easeInOut(duration: 0.3)) {
-                proxy.scrollTo(CommentsScrollTarget.comment(targetID), anchor: .commentTop)
-            }
-        }
-    }
-
-    /// Scrolls the reply target to the top of the viewport once visible, then
-    /// issues one corrective scroll after the keyboard settles.
-    private func scrollToReplyTarget(using proxy: ScrollViewProxy) {
-        guard let targetID = replyScrollTarget else { return }
-        guard viewModel.visibleComments.contains(where: { $0.id == targetID }) else { return }
-
-        withAnimation(.easeInOut(duration: 0.3)) {
-            proxy.scrollTo(CommentsScrollTarget.comment(targetID), anchor: .commentTop)
-        }
-        replyScrollTarget = nil
-
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))
-            withAnimation(.easeInOut(duration: 0.3)) {
-                proxy.scrollTo(CommentsScrollTarget.comment(targetID), anchor: .commentTop)
-            }
-        }
-    }
-
-    private func scrollToNextComment(using proxy: ScrollViewProxy) {
+    private func scrollToNextComment() {
         guard let targetID = viewModel.nextVisibleCommentID(after: visibleCommentTarget.topCommentID) else { return }
-        scrollToComment(withID: targetID, using: proxy)
+        scrollToComment(withID: targetID)
     }
 
-    private func scrollToNextThread(using proxy: ScrollViewProxy) {
+    private func scrollToNextThread() {
         guard let targetID = viewModel.nextVisibleThreadID(after: visibleCommentTarget.topCommentID) else { return }
-        scrollToComment(withID: targetID, using: proxy)
+        scrollToComment(withID: targetID)
     }
 
-    private func scrollToComment(withID targetID: Int, using proxy: ScrollViewProxy) {
-        withAnimation(.easeInOut(duration: 0.3)) {
-            proxy.scrollTo(CommentsScrollTarget.comment(targetID), anchor: .commentTop)
-        }
+    private func scrollToComment(withID targetID: Int) {
         pendingCommentID = nil
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+            threadPosition.scrollTo(id: CommentsScrollTarget.comment(targetID), anchor: .commentTop)
+        }
     }
 
     private func toggleComment(_ id: Int, alignToTop: Bool = false) {
@@ -449,9 +385,7 @@ private extension CommentsContentView {
 
     private func dismissComposerForInteraction() {
         guard composer.isExpanded else { return }
-        withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-            composer.collapsePreservingDraft()
-        }
+        composer.collapsePreservingDraft()
     }
 
     private func upvoteComment(withID commentID: Int, in post: Post) {
@@ -636,7 +570,8 @@ private struct CommentSwipeActionsContainerModifier: ViewModifier {
 /// a system `bottomBar` toolbar item.
 private struct CommentsBottomBar: View {
     let canComment: Bool
-    @Bindable var composer: CommentComposerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let composer: CommentComposerModel
     let showsNextCommentButton: Bool
     let hasNextComment: Bool
     let onNextComment: () -> Void
@@ -668,7 +603,8 @@ private struct CommentsBottomBar: View {
             // the requested 24pt physical screen margin; the expanded editor
             // remains on its keyboard-safe baseline.
             .offset(y: composer.isExpanded ? 0 : 10)
-            .animation(.easeInOut(duration: 0.2), value: composer.isExpanded)
+            // One transaction reshapes the glass, moves its margins and hides Next.
+            .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: composer.isExpanded)
         }
     }
 
@@ -676,11 +612,9 @@ private struct CommentsBottomBar: View {
         canComment || showsNextCommentButton
     }
 
-        private var showsNextButton: Bool {
-            // Keep the control in the row from the moment the panel appears. It
-            // remains disabled until the first visible target is known.
-            !composer.isExpanded && showsNextCommentButton
-        }
+    private var showsNextButton: Bool {
+        !composer.isExpanded && showsNextCommentButton
+    }
 }
 
 private struct NextCommentButton: View {

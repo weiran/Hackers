@@ -249,6 +249,7 @@ struct PostLinkBrowserView: View {
                 obscuredBottomInset: browserObscuredBottomInset,
                 controller: browserController
             )
+            .ignoresSafeArea(.keyboard, edges: .bottom)
 
             if showingCommentsPane {
                 PostCommentsSheet(
@@ -268,7 +269,6 @@ struct PostLinkBrowserView: View {
                 .transition(.move(edge: .bottom))
             }
         }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AccessibilityIdentifier.Browser.view)
         .modifier(AdaptiveBrowserControls())

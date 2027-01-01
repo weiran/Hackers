@@ -39,7 +39,6 @@ public struct CommentsView<Store: NavigationStoreProtocol>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.appRuntimePolicy) private var appRuntimePolicy
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(SessionService.self) private var sessionService
     private let showsPostHeader: Bool
     private let allowsRefresh: Bool
@@ -62,7 +61,6 @@ public struct CommentsView<Store: NavigationStoreProtocol>: View {
     @State private var titleVisibility: CommentsHeaderTitleVisibility
     private let highlightedCommentID: Int?
     @State private var pendingCommentID: Int?
-    @State private var replyScrollTarget: Int?
     @State private var composer: CommentComposerModel
 }
 
@@ -207,7 +205,6 @@ public extension CommentsView {
                     highlightedCommentID: highlightedCommentID,
                     canComment: canComment,
                     composer: composer,
-                    replyScrollTarget: $replyScrollTarget,
                     onReply: handleReplyActivation(commentID:author:),
                     onSubmitComposerDraft: {
                         Task { await submitComposerDraft() }
@@ -313,15 +310,11 @@ public extension CommentsView {
         }
         .onChange(of: canComment) { _, available in
             guard !available else { return }
-            withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-                composer.collapsePreservingDraft()
-            }
+            composer.collapsePreservingDraft()
         }
         .onChange(of: isInteractionEnabled) { _, enabled in
             guard !enabled else { return }
-            withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-                composer.collapsePreservingDraft()
-            }
+            composer.collapsePreservingDraft()
         }
     }
 }
@@ -435,9 +428,7 @@ extension CommentsView {
             if let inserted = viewModel.insertSubmittedComment(submitted) {
                 pendingCommentID = inserted.id
             }
-            withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-                composer.postingSucceeded()
-            }
+            composer.postingSucceeded()
         case let .unconfirmed(attempt):
             composer.postingBecameUnconfirmed(attempt: attempt)
         }
@@ -463,9 +454,7 @@ extension CommentsView {
                 if let inserted = viewModel.insertSubmittedComment(submitted) {
                     pendingCommentID = inserted.id
                 }
-                withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-                    composer.outcomeUnknownResolved()
-                }
+                composer.outcomeUnknownResolved()
             } else {
                 composer.outcomeUnknownStillUnresolved()
             }
@@ -478,9 +467,7 @@ extension CommentsView {
         // Draft and target stay in the composer; the gate hides all commenting
         // UI while logged out. If the same comments view survives a re-login,
         // the preserved collapsed draft reappears.
-        withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-            composer.sessionDidExpire()
-        }
+        composer.sessionDidExpire()
         let container = DependencyContainer.shared
         try? await container.getAuthenticationUseCase().logout()
         NotificationCenter.default.post(name: .userDidLogout, object: nil)
@@ -491,18 +478,9 @@ extension CommentsView {
 
     private func handleReplyActivation(commentID: Int, author: String) {
         guard canComment, !composer.isPosting else { return }
-        withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-            composer.activateReply(commentID: commentID, author: author)
-        }
-        presentReplyTarget(commentID: commentID)
-    }
-
-    private func presentReplyTarget(commentID: Int) {
+        composer.activateReply(commentID: commentID, author: author)
         _ = viewModel.revealComment(withId: commentID)
-        replyScrollTarget = commentID
-        withAnimation(ComposerMotion.animation(isReducedMotion: reduceMotion)) {
-            composer.expand()
-        }
+        pendingCommentID = commentID
     }
 
     // MARK: - Composer alerts

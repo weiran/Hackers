@@ -21,10 +21,18 @@ final class CommentingUITests: HackersUITestCase {
         app.buttons.matching(identifier: AccessibilityIdentifier.Comments.reply(commentID)).firstMatch
     }
 
-    private func submittedCommentRow() -> XCUIElement {
-        app.buttons
-            .matching(identifier: AccessibilityIdentifier.Comments.comment(UITestFixtureReference.submittedCommentID))
-            .firstMatch
+    private func commentRow(_ id: Int) -> XCUIElement {
+        app.buttons.matching(identifier: AccessibilityIdentifier.Comments.comment(id)).firstMatch
+    }
+
+    private func assertScrolledToComment(_ row: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let bar = app.navigationBars.firstMatch
+        let top = bar.exists ? max(commentsList.frame.minY, bar.frame.maxY) : commentsList.frame.minY
+        guard waitForStableFrame(of: row, timeout: 5, condition: { abs($0.minY - top) <= 8 }) != nil else {
+            addVisibilityFailureDiagnostics(for: row, in: commentsList)
+            return XCTFail("Expected the requested comment just below \(top), got \(row.frame)", file: file, line: line)
+        }
+        assertHittable(row, file: file, line: line)
     }
 
     private func openComposer(expectedPreview: String? = nil) -> XCUIElement {
@@ -71,11 +79,14 @@ final class CommentingUITests: HackersUITestCase {
         // 1. Reply targeting focuses editor, exposes target above keyboard, and survives collapse/reopen.
         let reply = replyButton(commentID: UITestFixtureReference.firstScreenshotCommentID)
         scroll(commentsList, untilVisible: reply)
+        attachScreenshot("Before replying")
         assertHittable(reply).tap()
 
         let replyLabel = app.staticTexts[AccessibilityIdentifier.Comments.composerReplyLabel]
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20))
         XCTAssertTrue(replyLabel.label.contains("manakov_dev"))
+        assertScrolledToComment(commentRow(UITestFixtureReference.firstScreenshotCommentID))
+        attachScreenshot("Reply target above composer")
         composerEditor.typeText("First line\nSecond line")
         XCTAssertTrue(
             (composerEditor.value as? String)?.contains("First line\nSecond line") == true,
@@ -83,29 +94,34 @@ final class CommentingUITests: HackersUITestCase {
         )
         assertPostingControlsAboveKeyboard()
 
-        let targetRow = app.buttons
-            .matching(identifier: AccessibilityIdentifier.Comments.comment(UITestFixtureReference.firstScreenshotCommentID))
-            .firstMatch
-        assertHittable(targetRow).tap()
+        // Switching targets with the keyboard already open must scroll without
+        // waiting for a keyboard notification or discarding the draft.
+        let secondID = UITestFixtureReference.secondReplyTargetCommentID
+        assertHittable(replyButton(commentID: secondID)).tap()
+        let targetRow = commentRow(secondID)
+        assertScrolledToComment(targetRow)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(replyLabel.label.contains("lexicality"))
+        targetRow.tap()
         waitForNonExistence(app.keyboards.firstMatch, timeout: 10)
         XCTAssertTrue(composerCollapsed.label.contains("First line"))
-        XCTAssertTrue(replyLabel.label.contains("manakov_dev"), "Collapsing should keep the reply target")
+        XCTAssertTrue(replyLabel.label.contains("lexicality"), "Collapsing should keep the reply target")
+        attachScreenshot("Collapsed reply draft")
 
         // 2. Reopen preserves full draft and posting inserts the server-confirmed comment.
         let reopened = openComposer(expectedPreview: "First line")
         XCTAssertTrue((reopened.value as? String)?.contains("First line\nSecond line") == true)
-        assertPostingControlsAboveKeyboard().tap()
+        let post = assertPostingControlsAboveKeyboard()
+        attachScreenshot("Reopened multiline draft")
+        post.tap()
 
         XCTAssertTrue(
             composerCollapsed.waitForExistence(timeout: 10),
             "The composer should collapse after a successful post"
         )
         waitForNonExistence(app.keyboards.firstMatch, timeout: 5)
-        let submittedRow = submittedCommentRow()
-        scroll(commentsList, untilVisible: submittedRow, maxDrags: 30)
-        XCTAssertTrue(
-            submittedRow.waitForExistence(timeout: 10),
-            "The server-confirmed comment should be inserted into the tree"
-        )
+        // Scrolling the test to this row would mask a missing or premature app scroll.
+        assertScrolledToComment(commentRow(UITestFixtureReference.submittedCommentID))
+        attachScreenshot("Submitted comment in context")
     }
 }
