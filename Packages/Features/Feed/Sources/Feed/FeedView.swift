@@ -56,7 +56,11 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
         }
         .task { await viewModel.loadFeed() }
         .navigationTitle(viewModel.postType.displayName)
-        .navigationSubtitle(viewModel.postType == .best ? viewModel.bestRange.displayName : "")
+        .modifier(
+            OptionalNavigationSubtitle(
+                subtitle: viewModel.postType.subtitle(forBestRange: viewModel.bestRange)
+            )
+        )
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarTitleMenu {
@@ -127,12 +131,25 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
     }
 }
 
+private struct OptionalNavigationSubtitle: ViewModifier {
+    let subtitle: String?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let subtitle {
+            content.navigationSubtitle(subtitle)
+        } else {
+            content
+        }
+    }
+}
+
 private struct BestRangeMenu: View {
     let viewModel: FeedViewModel
 
     var body: some View {
         Menu("Range", systemImage: "calendar") {
-            ForEach(BestRange.allCases, id: \.self) { range in
+            ForEach(BestRange.pickerOrder, id: \.self) { range in
                 Button {
                     Task { await viewModel.changeBestRange(range) }
                 } label: {
