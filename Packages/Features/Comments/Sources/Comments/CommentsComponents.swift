@@ -56,8 +56,6 @@ struct CommentsContentView: View {
     let handleLinkTap: () -> Void
     let updateTitleVisibility: ((Bool) -> Void)?
     let presentationState: CommentsPresentationState
-    let postHeaderMatchedGeometryNamespace: Namespace.ID?
-    let isPostHeaderMatchedGeometrySource: Bool
     let titleVisibility: CommentsHeaderTitleVisibility
     let onPostHeaderDragChanged: ((DragGesture.Value) -> Void)?
     let onPostHeaderDragEnded: ((DragGesture.Value) -> Void)?
@@ -518,8 +516,6 @@ private extension CommentsContentView {
             post: post,
             votingViewModel: votingViewModel,
             showThumbnails: viewModel.showThumbnails,
-            matchedGeometryNamespace: postHeaderMatchedGeometryNamespace,
-            isMatchedGeometrySource: isPostHeaderMatchedGeometrySource,
             onLinkTap: { handleLinkTap() },
             onPostUpdated: { updatedPost in
                 viewModel.applyPostVoteOutcome(from: updatedPost)
@@ -671,8 +667,6 @@ struct PostHeader: View {
     let post: Post
     let votingViewModel: VotingViewModel
     let showThumbnails: Bool
-    let matchedGeometryNamespace: Namespace.ID?
-    let isMatchedGeometrySource: Bool
     let onLinkTap: () -> Void
     let onPostUpdated: @MainActor @Sendable (Post) -> Void
     let onBookmarkToggle: @Sendable () async -> Bool
@@ -687,9 +681,7 @@ struct PostHeader: View {
                 onThumbnailTap: { onLinkTap() },
                 onUpvoteTap: { await handleUpvote() },
                 onUnvoteTap: { await handleUnvote() },
-                onBookmarkTap: { await onBookmarkToggle() },
-                matchedGeometryNamespace: matchedGeometryNamespace,
-                isMatchedGeometrySource: isMatchedGeometrySource
+                onBookmarkTap: { await onBookmarkToggle() }
             )
             .contentShape(Rectangle())
         }

@@ -45,8 +45,6 @@ public struct CommentsView<Store: NavigationStoreProtocol>: View {
     private let showsToolbar: Bool
     private let controlsNavigationBarVisibility: Bool
     private let presentationState: CommentsPresentationState
-    private let postHeaderMatchedGeometryNamespace: Namespace.ID?
-    private let isPostHeaderMatchedGeometrySource: Bool
     private let titleVisible: Binding<Bool>?
     private let toolbarGeometry: CommentsToolbarGeometry?
     private let isInteractionEnabled: Bool
@@ -75,8 +73,6 @@ public extension CommentsView {
         showsToolbar: Bool = true,
         controlsNavigationBarVisibility: Bool = true,
         presentationState: CommentsPresentationState = .standard,
-        postHeaderMatchedGeometryNamespace: Namespace.ID? = nil,
-        isPostHeaderMatchedGeometrySource: Bool = true,
         headerTitleVisibility: CommentsHeaderTitleVisibility? = nil,
         toolbarGeometry: CommentsToolbarGeometry? = nil,
         titleVisible: Binding<Bool>? = nil,
@@ -96,8 +92,6 @@ public extension CommentsView {
         self.showsToolbar = showsToolbar
         self.controlsNavigationBarVisibility = controlsNavigationBarVisibility
         self.presentationState = presentationState
-        self.postHeaderMatchedGeometryNamespace = postHeaderMatchedGeometryNamespace
-        self.isPostHeaderMatchedGeometrySource = isPostHeaderMatchedGeometrySource
         self.titleVisible = titleVisible
         self.toolbarGeometry = toolbarGeometry
         self.isInteractionEnabled = isInteractionEnabled
@@ -137,8 +131,6 @@ public extension CommentsView {
         showsToolbar: Bool = true,
         controlsNavigationBarVisibility: Bool = true,
         presentationState: CommentsPresentationState = .standard,
-        postHeaderMatchedGeometryNamespace: Namespace.ID? = nil,
-        isPostHeaderMatchedGeometrySource: Bool = true,
         headerTitleVisibility: CommentsHeaderTitleVisibility? = nil,
         toolbarGeometry: CommentsToolbarGeometry? = nil,
         titleVisible: Binding<Bool>? = nil,
@@ -161,8 +153,6 @@ public extension CommentsView {
             showsToolbar: showsToolbar,
             controlsNavigationBarVisibility: controlsNavigationBarVisibility,
             presentationState: presentationState,
-            postHeaderMatchedGeometryNamespace: postHeaderMatchedGeometryNamespace,
-            isPostHeaderMatchedGeometrySource: isPostHeaderMatchedGeometrySource,
             headerTitleVisibility: headerTitleVisibility,
             toolbarGeometry: toolbarGeometry,
             titleVisible: titleVisible,
@@ -194,8 +184,6 @@ public extension CommentsView {
                     handleLinkTap: handleLinkTap,
                     updateTitleVisibility: { titleVisible?.wrappedValue = $0 },
                     presentationState: presentationState,
-                    postHeaderMatchedGeometryNamespace: postHeaderMatchedGeometryNamespace,
-                    isPostHeaderMatchedGeometrySource: isPostHeaderMatchedGeometrySource,
                     titleVisibility: titleVisibility,
                     onPostHeaderDragChanged: onPostHeaderDragChanged,
                     onPostHeaderDragEnded: onPostHeaderDragEnded,
