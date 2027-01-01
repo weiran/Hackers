@@ -4,6 +4,7 @@ public enum AccessibilityIdentifier {
         public static let searchResults = "search.results"
         public static let accountMenu = "feed.account.menu"
         public static let filtersButton = "feed.filters"
+        public static let manageFilters = "feed.manageFilters"
         public static let historyList = "history.list"
         public static let settingsButton = "settings.button"
         public static let searchSortMenu = "search.sort.menu"

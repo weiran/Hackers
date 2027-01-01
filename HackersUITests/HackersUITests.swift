@@ -763,6 +763,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertAbsent(jobRow)
         assertHasVisibleIntersection(app.staticTexts["No Stories to Show"], in: app, timeout: 8)
 
+        assertHittable(app.buttons[AccessibilityIdentifier.Feed.manageFilters]).tap()
+        assertFullyContained(filtersList, in: app)
+        assertHittable(app.buttons["Done"]).tap()
         assertHittable(feedMenu("Jobs")).tap()
         XCTAssertTrue(assertHittable(filters).label.contains("2"))
         attachScreenshot("Feed menu with two active filters")
@@ -964,13 +967,13 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertHittable(app.buttons["Best"]).tap()
         assertHittable(feedMenu("Best"))
         assertHasVisibleIntersection(app.staticTexts["Last 2 days"], in: app)
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
         assertHasVisibleIntersection(
             feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
             in: feed
         )
 
-        assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu]).tap()
+        assertHittable(feedMenu("Best")).tap()
+        assertHittable(rangeMenu).tap()
         let dayOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("day")])
         let twoDaysOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("default")])
         let weekOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("week")])
@@ -1004,9 +1007,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         assertHittable(feedMenu("Best")).tap()
         assertHittable(app.buttons["Top"]).tap()
-        assertAbsent(app.buttons[AccessibilityIdentifier.Feed.bestRangeMenu])
         assertAbsent(app.staticTexts["Last year"])
         assertHittable(feedMenu("Top")).tap()
+        XCTAssertFalse(rangeMenu.exists)
         assertHittable(app.buttons["Best"]).tap()
         assertHittable(feedMenu("Best"))
         assertHasVisibleIntersection(app.staticTexts["Last 2 days"], in: app)
@@ -1023,7 +1026,7 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertFullyContained(feed, in: app, timeout: 8)
         assertHittable(feedMenu("Top")).tap()
         assertHittable(app.buttons["Best"]).tap()
-        selectBestRange("month", label: "Month")
+        selectBestRange("month", label: "Last month")
 
         let monthPost = feed.buttons[AccessibilityIdentifier.Feed.post(UITestFixtureReference.bestMonthFirstPostID)]
         assertHasVisibleIntersection(monthPost, in: feed, timeout: 8)

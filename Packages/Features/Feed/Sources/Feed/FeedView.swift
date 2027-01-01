@@ -56,11 +56,7 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
         }
         .task { await viewModel.loadFeed() }
         .navigationTitle(viewModel.postType.displayName)
-        .modifier(
-            OptionalNavigationSubtitle(
-                subtitle: viewModel.postType.subtitle(forBestRange: viewModel.bestRange)
-            )
-        )
+        .navigationSubtitle(viewModel.postType.subtitle(forBestRange: viewModel.bestRange) ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarTitleMenu {
@@ -108,6 +104,13 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                 Label("No Stories to Show", systemImage: "line.3.horizontal.decrease.circle")
             } description: {
                 Text("All loaded stories are hidden by your filters.")
+            } actions: {
+                Button("Manage Filters") {
+                    showFilters()
+                }
+                .buttonStyle(.borderless)
+                .fontWeight(.semibold)
+                .accessibilityIdentifier(AccessibilityIdentifier.Feed.manageFilters)
             }
             .containerRelativeFrame([.horizontal, .vertical])
         }
@@ -127,19 +130,6 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
             }
             .menuActionDismissBehavior(.enabled)
             .accessibilityIdentifier(AccessibilityIdentifier.Feed.category(type.rawValue))
-        }
-    }
-}
-
-private struct OptionalNavigationSubtitle: ViewModifier {
-    let subtitle: String?
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if let subtitle {
-            content.navigationSubtitle(subtitle)
-        } else {
-            content
         }
     }
 }
