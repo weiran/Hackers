@@ -550,21 +550,26 @@ final class FeedAndSettingsUITests: HackersUITestCase {
             let form = assertFullyContained(app.collectionViews[AccessibilityIdentifier.Settings.form], in: app)
             let picker = app.buttons[AccessibilityIdentifier.Settings.readPostsDisplay]
             scroll(form, untilVisible: picker, horizontalOffset: 0.08)
-            assertHittable(picker).tap()
+            assertHittable(picker)
+            XCTAssertTrue(
+                picker.label.contains("Opened Posts"),
+                "Expected Opened Posts row label, got: \(picker.label)"
+            )
+            picker.tap()
             if captureMenu {
-                assertHittable(app.buttons["Hide"])
-                attachScreenshot("Read Posts settings menu")
+                assertHittable(app.buttons["Hide on Refresh"])
+                attachScreenshot("Opened Posts settings menu")
             }
             assertHittable(app.buttons[option]).tap()
             let selection = NSPredicate(format: "value == %@ OR label CONTAINS %@", option, option)
             let updated = app.buttons.matching(identifier: AccessibilityIdentifier.Settings.readPostsDisplay)
                 .matching(selection).firstMatch
-            XCTAssertTrue(updated.waitForExistence(timeout: 10), "Expected Read Posts selection: \(option)")
+            XCTAssertTrue(updated.waitForExistence(timeout: 10), "Expected Opened Posts selection: \(option)")
             assertHittable(app.buttons[AccessibilityIdentifier.Settings.close]).tap()
         }
 
-        // Switch to Show: read story stays visible and undimmed.
-        setReadPostsMode("Show")
+        // Switch to Show Normally: read story stays visible and undimmed.
+        setReadPostsMode("Show Normally")
         selectDestination("Feed")
         let undimmedRow = assertHasVisibleIntersection(
             feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)],
@@ -572,8 +577,8 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         )
         XCTAssertEqual(undimmedRow.value as? String, "read")
 
-        // Switch to Hide: already-read story is hidden from Feed.
-        setReadPostsMode("Hide", captureMenu: true)
+        // Switch to Hide on Refresh: already-read story is hidden from Feed.
+        setReadPostsMode("Hide on Refresh", captureMenu: true)
         selectDestination("Feed")
         assertAbsent(feed.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8)
 

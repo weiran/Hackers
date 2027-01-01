@@ -47,9 +47,9 @@ public enum ReadPostsDisplay: String, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .show: "Show"
+        case .show: "Show Normally"
         case .dim: "Dim"
-        case .hide: "Hide"
+        case .hide: "Hide on Refresh"
         }
     }
 
