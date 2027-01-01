@@ -57,14 +57,11 @@ struct CommentsContentView: View {
         return false
     }
 
-    private static let commentCollapseAnimation = Animation.easeInOut(duration: 0.3)
-
     @Environment(\.textScaling) private var textScaling
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(SessionService.self) private var sessionService
     let showsPostHeader: Bool
     let handleLinkTap: () -> Void
-    let toggleCommentVisibility: (Int) -> Comment?
     let updateTitleVisibility: ((Bool) -> Void)?
     let presentationState: CommentsPresentationState
     let postHeaderMatchedGeometryNamespace: Namespace.ID?
@@ -86,8 +83,9 @@ struct CommentsContentView: View {
     @State private var visibleCommentTarget = VisibleCommentTarget()
     @State private var bottomControlsHeight: CGFloat = 0
     @State private var viewportHeight: CGFloat = 0
-    @State private var threadBottomPadding: CGFloat = 0
-    @State private var pendingThreadID: Int?
+    @Namespace private var commentStackSpace
+    @State private var alignedThreadID: Int?
+    @State private var alignedThreadTop: CGFloat?
     @State private var threadPosition = ScrollPosition(idType: CommentsScrollTarget.self)
     @State private var needsScrollRestoration = true
     @State private var resizeAnchorID: Int?
@@ -105,24 +103,20 @@ struct CommentsContentView: View {
         presentationState.commentScrollTopInset
     }
 
+    private var minimumStackHeight: CGFloat? {
+        guard let alignedThreadID, viewModel.isCommentCollapsed(withID: alignedThreadID),
+              let alignedThreadTop else { return nil }
+        return alignedThreadTop + viewportHeight
+    }
+
     private func commentStack(for post: Post) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             postHeaderSection(for: post)
             commentsSection(for: post)
         }
         .scrollTargetLayout()
-        .padding(.bottom, threadBottomPadding)
-    }
-
-    // Keep only the space visible below the final comment when scrolling settles
-    // or when the reader takes over an in-flight scroll.
-    private func trimThreadPadding(from _: ScrollPhase, to phase: ScrollPhase, context: ScrollPhaseChangeContext) {
-        guard pendingThreadID == nil, threadBottomPadding > 0,
-              phase == .idle || phase == .tracking else { return }
-        let geometry = context.geometry
-        let bottom = geometry.contentOffset.y + geometry.contentInsets.top + geometry.containerSize.height
-        let unused = max(0, geometry.contentSize.height - bottom)
-        threadBottomPadding = max(0, threadBottomPadding - unused)
+        .coordinateSpace(.named(commentStackSpace))
+        .frame(minHeight: minimumStackHeight, alignment: .top)
     }
 
     private func content(for post: Post) -> some View {
@@ -134,12 +128,6 @@ struct CommentsContentView: View {
                     .onScrollGeometryChange(for: CGFloat.self, of: { $0.containerSize.height }, action: { _, height in
                         viewportHeight = height
                     })
-                    // A different thread can produce the same content height.
-                    // Observe the requested ID in the new layout, not just its size.
-                    .onScrollGeometryChange(for: Int?.self, of: { geometry in
-                        geometry.contentSize.height > 0 ? pendingThreadID : nil
-                    }, action: alignPendingThread)
-                    .onScrollPhaseChange(trimThreadPadding)
                     .onScrollTargetVisibilityChange(
                         idType: CommentsScrollTarget.self,
                         threshold: 0.1
@@ -412,18 +400,27 @@ private extension CommentsContentView {
         pendingCommentID = nil
     }
 
-    private func toggleCommentVisibilityWithNativeAnimation(commentID: Int) {
-        withAnimation(Self.commentCollapseAnimation) {
-            pendingThreadID = nil
-            threadBottomPadding = 0
-            _ = toggleCommentVisibility(commentID)
+    private func toggleComment(_ id: Int, alignToTop: Bool = false) {
+        var transaction = Transaction(animation: reduceMotion ? nil : .smooth(duration: 0.32))
+        // Only the selected heading should position the list as the branch changes size.
+        transaction.scrollContentOffsetAdjustmentBehavior = .disabled
+        withTransaction(transaction) {
+            guard let updated = viewModel.toggleCommentVisibility(withID: id) else { return }
+            let collapsed = updated.visibility == .compact
+            alignedThreadID = alignToTop && collapsed ? id : nil
+            alignedThreadTop = nil
+            if collapsed || alignToTop {
+                // A tap only needs to reveal a scrolled-off heading. A swipe always
+                // brings the root to the top, including at the end of a discussion.
+                threadPosition.scrollTo(id: CommentsScrollTarget.comment(id), anchor: alignToTop ? .commentTop : nil)
+            }
         }
     }
 
     private func commentRow(for state: CommentRowState, in post: Post) -> some View {
         CommentRow(
             state: state, isHighlighted: state.id == highlightedCommentID,
-            onToggle: { toggleCommentVisibilityWithNativeAnimation(commentID: state.id) },
+            onToggle: { toggleComment(state.id) },
             onUpvote: { upvoteComment(withID: state.id, in: post) },
             onUnvote: { unvoteComment(withID: state.id, in: post) },
             onCopy: { copyComment(withID: state.id) },
@@ -433,41 +430,20 @@ private extension CommentsContentView {
         )
         .if(viewModel.swipeCollapseThreads) { row in
             row.swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                Button {
-                    dismissComposerForInteraction()
-                    collapseThread(for: state)
-                } label: {
-                    Label(
-                        state.visibility == .visible ? "Collapse" : "Expand",
-                        systemImage: state.visibility == .visible ? "minus.circle" : "plus.circle"
-                    )
+                if let root = viewModel.threadRoot(forCommentID: state.id) {
+                    Button {
+                        dismissComposerForInteraction()
+                        toggleComment(root.id, alignToTop: true)
+                    } label: {
+                        let expands = root.visibility == .compact
+                        Label(
+                            expands ? "Expand" : "Collapse",
+                            systemImage: expands ? "plus.circle" : "minus.circle"
+                        )
+                    }
+                    .accessibilityIdentifier(AccessibilityIdentifier.Comments.collapseThreadAction(state.id))
                 }
-                .accessibilityIdentifier(AccessibilityIdentifier.Comments.collapseThreadAction(state.id))
             }
-        }
-    }
-
-    /// Swipe-to-collapse keeps the pre-scroll-view-migration behaviour: collapsing any
-    /// row hides its whole thread from the level-0 root, not just that row's subtree.
-    private func collapseThread(for state: CommentRowState) {
-        guard let comment = viewModel.comment(withID: state.id) else { return }
-        // Reserve the full range without animating its height. Otherwise a scroll
-        // near the end can be clamped to the previous content bounds.
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        transaction.scrollContentOffsetAdjustmentBehavior = .disabled
-        withTransaction(transaction) {
-            guard let root = viewModel.hideCommentBranch(comment) else { return }
-            threadBottomPadding = viewModel.isCommentCollapsed(withID: root.id) ? viewportHeight : 0
-            pendingThreadID = root.id
-        }
-    }
-
-    private func alignPendingThread(from _: Int?, to id: Int?) {
-        guard let id, id == pendingThreadID else { return }
-        pendingThreadID = nil
-        withAnimation(Self.commentCollapseAnimation) {
-            threadPosition.scrollTo(id: CommentsScrollTarget.comment(id), anchor: .commentTop)
         }
     }
 
@@ -503,13 +479,12 @@ private extension CommentsContentView {
     }
 
     private func rowState(for comment: Comment) -> CommentRowState {
-        let isCollapsed = viewModel.isCommentCollapsed(withID: comment.id)
-        return CommentRowState(
+        CommentRowState(
             id: comment.id,
             author: comment.by,
             age: comment.age,
             level: comment.level,
-            visibility: isCollapsed ? .compact : .visible,
+            visibility: comment.visibility,
             isPostAuthor: comment.by == viewModel.post?.by,
             isUpvoted: comment.upvoted,
             isVoting: votingViewModel.votingState(for: comment).isVoting,
@@ -518,17 +493,10 @@ private extension CommentsContentView {
             canUnvote: comment.voteLinks?.unvote != nil,
             canReply: canComment && comment.id > 0,
             isCommentSubmissionInProgress: composer.isPosting,
-            styledText: isCollapsed && !comment.isFlagged
+            styledText: comment.visibility == .compact && !comment.isFlagged
                 ? nil
                 : CommentTextCache.styledText(for: comment, textScaling: textScaling)
         )
-    }
-
-    @ViewBuilder
-    private func commentSeparator(isVisible: Bool) -> some View {
-        if isVisible {
-            Divider()
-        }
     }
 
     @ViewBuilder
@@ -537,9 +505,18 @@ private extension CommentsContentView {
         in post: Post,
         showsSeparator: Bool
     ) -> some View {
+        let stackSpace = state.id == alignedThreadID ? commentStackSpace : nil
         VStack(alignment: .leading, spacing: 0) {
+            if showsSeparator { Divider() }
             commentRow(for: state, in: post)
-            commentSeparator(isVisible: showsSeparator)
+        }
+        // Always leave one viewport from the swiped heading to the end of
+        // the list. Its position in the stack is independent of the folding replies.
+        .onGeometryChange(for: CGFloat?.self) { geometry in
+            guard let stackSpace else { return nil }
+            return geometry.frame(in: .named(stackSpace)).minY
+        } action: { _, top in
+            if let top { alignedThreadTop = top }
         }
         .onGeometryChange(for: Bool.self) { geometry in
             // The returning title bar can cover the first 80 points on Duo.
@@ -556,18 +533,20 @@ private extension CommentsContentView {
             if visibleCommentTarget.topCommentID == state.id { saveReadingPosition() }
         }
         .id(CommentsScrollTarget.comment(state.id))
+        // Keep later rows above the branch as it opens and closes. Its replies
+        // change the visible indices, but never the original discussion order.
+        .zIndex(Double(viewModel.originalIndex(ofCommentID: state.id) ?? 0))
         .transition(.opacity)
     }
 
     @ViewBuilder
     private func commentsRows(for post: Post) -> some View {
-        let visibleComments = viewModel.visibleComments
-        ForEach(visibleComments, id: \.id) { comment in
+        ForEach(viewModel.visibleComments) { comment in
             let state = rowState(for: comment)
             commentRowGroup(
                 for: state,
                 in: post,
-                showsSeparator: viewModel.showsRootSeparator(afterCommentID: state.id)
+                showsSeparator: viewModel.showsRootSeparator(beforeCommentID: state.id)
             )
         }
     }

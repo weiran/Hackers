@@ -81,6 +81,7 @@ SHARD2_TESTS=(
   NavigationAndCommentsUITests/testReaderModeLifecycleAndNavigation
   NavigationAndCommentsUITests/testPageHistorySwipesStartAtScreenEdgeInLandscape
   NavigationAndCommentsUITests/testSwipeToCollapseThread
+  NavigationAndCommentsUITests/testNestedCommentAndThreadCollapse
   NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
   CommentingUITests/testComposerReplyDraftAndPosting
 )

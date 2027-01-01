@@ -127,8 +127,8 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(longCommentsPostID)], timeout: 8))
         let list = assertHasVisibleIntersection(commentsList, in: app)
 
-        let rootComment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleRootCommentID)]
-        let childComment = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.collapsibleChildCommentID)]
+        let rootComment = commentRow(UITestFixtureReference.collapsibleRootCommentID)
+        let childComment = commentRow(UITestFixtureReference.collapsibleChildCommentID)
         scroll(list, untilVisible: rootComment)
         guard let swipeFrame = positionCommentForSwipe(rootComment, in: list) else {
             addVisibilityFailureDiagnostics(for: rootComment, in: list)
@@ -136,7 +136,7 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
             return
         }
         XCTAssertTrue(childComment.exists)
-        swipeToCollapse(rootComment, id: UITestFixtureReference.collapsibleRootCommentID)
+        swipeThread(rootComment, id: UITestFixtureReference.collapsibleRootCommentID)
         waitForNonExistence(childComment, timeout: 2)
         assertHasVisibleIntersection(rootComment, in: list)
         assertThreadAtTop(rootComment, in: list)
@@ -147,10 +147,10 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         tapPost(assertHittable(app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)], timeout: 8))
         let nearEndList = assertHasVisibleIntersection(commentsList, in: app)
         let id = UITestFixtureReference.laterScreenshotCommentID
-        let endRoot = app.buttons[AccessibilityIdentifier.Comments.comment(id)]
+        let endRoot = commentRow(id)
         scroll(nearEndList, untilVisible: endRoot)
         let expanded = try XCTUnwrap(positionCommentForSwipe(endRoot, in: nearEndList))
-        swipeToCollapse(endRoot, id: id)
+        swipeThread(endRoot, id: id)
         assertThreadAtTop(endRoot, in: nearEndList)
         XCTAssertLessThan(endRoot.frame.height, expanded.height)
         nearEndList.swipeUp()
@@ -161,6 +161,43 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         assertHittable(endRoot)
     }
 
+    func testNestedCommentAndThreadCollapse() throws {
+        launchApp(configuration: .init(browserMode: .inAppBrowser, route: .comments(postID: screenshotPostID)))
+        let list = assertHasVisibleIntersection(commentsList, in: app)
+        let root = commentRow(UITestFixtureReference.secondReplyTargetCommentID)
+        let replyID = UITestFixtureReference.firstNestedReplyID
+        let reply = commentRow(replyID)
+        let sibling = commentRow(UITestFixtureReference.secondNestedReplyID)
+
+        // A tap folds the body and both replies in place. The same heading opens them again.
+        let original = assertHittable(root).frame
+        let expandedReply = assertHittable(reply).frame
+        root.tap()
+        waitForNonExistence(reply, timeout: 3)
+        waitForNonExistence(sibling, timeout: 3)
+        XCTAssertEqual(root.frame.minY, original.minY, accuracy: 2)
+        XCTAssertLessThan(root.frame.height, original.height)
+        XCTAssertEqual(root.value as? String, "Collapsed")
+        root.tap()
+        XCTAssertEqual(assertHittable(reply).frame.minY, expandedReply.minY, accuracy: 2)
+        XCTAssertNotEqual(root.value as? String, "Collapsed")
+        XCTAssertEqual(root.frame.minY, original.minY, accuracy: 2)
+
+        // A swipe always acts on the thread, even when this reply is already compact.
+        reply.tap()
+        let compact = try XCTUnwrap(waitForStableFrame(of: reply, timeout: 3) { $0.height < expandedReply.height })
+        XCTAssertEqual(compact.minY, expandedReply.minY, accuracy: 2)
+        assertHittable(sibling)
+        swipeThread(reply, id: replyID)
+        waitForNonExistence(sibling, timeout: 3)
+        assertThreadAtTop(root, in: list)
+        root.tap()
+        XCTAssertEqual(assertHittable(reply).frame.height, compact.height, accuracy: 2)
+        assertHittable(sibling)
+        reply.tap()
+        XCTAssertNotNil(waitForStableFrame(of: reply, timeout: 3) { abs($0.height - expandedReply.height) <= 2 })
+    }
+
     func testSwipingDeepReplyReturnsToOffscreenThreadRoot() throws {
         launchApp(configuration: UITestLaunchConfiguration(
             browserMode: .inAppBrowser,
@@ -168,17 +205,32 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
             fixtureProfile: .stress
         ))
         let list = assertHasVisibleIntersection(commentsList, in: app)
-        let root = app.buttons[
-            AccessibilityIdentifier.Comments.comment(UITestFixtureReference.largeCollapsibleRootCommentID)
-        ]
-        let reply = app.buttons[AccessibilityIdentifier.Comments.comment(UITestFixtureReference.largeDeepReplyID)]
+        let root = commentRow(UITestFixtureReference.largeCollapsibleRootCommentID)
+        let reply = commentRow(UITestFixtureReference.largeDeepReplyID)
         scroll(list, untilVisible: reply)
         _ = try XCTUnwrap(positionCommentForSwipe(reply, in: list))
         XCTAssertFalse(hasVisibleIntersection(root, in: list))
 
-        swipeToCollapse(reply, id: UITestFixtureReference.largeDeepReplyID)
+        swipeThread(reply, id: UITestFixtureReference.largeDeepReplyID)
         waitForNonExistence(reply, timeout: 3)
         assertThreadAtTop(root, in: list)
+
+        // Read past the heading and tap the remaining body. The compact row must
+        // stay reachable instead of skipping past the start of the next thread.
+        let compact = root.frame
+        swipeThread(root, id: UITestFixtureReference.largeCollapsibleRootCommentID, action: "Expand")
+        let expanded = try XCTUnwrap(waitForStableFrame(of: root, timeout: 3) { $0.height > compact.height })
+        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -expanded.height / 2)),
+            withVelocity: .slow, thenHoldForDuration: 0.1
+        )
+        let clipped = try XCTUnwrap(waitForStableFrame(of: root, timeout: 3) {
+            $0.minY + compact.height < compact.minY && $0.maxY > compact.minY + 20
+        })
+        tapAbsolutePoint(x: clipped.midX, y: (compact.minY + clipped.maxY) / 2)
+        assertThreadAtTop(root, in: list)
+        XCTAssertEqual(root.frame.height, compact.height, accuracy: 2)
     }
 
     // MARK: - Helpers
@@ -283,8 +335,14 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'"))
         assertHittable(back.firstMatch).tap()
     }
+}
 
-    private func assertThreadAtTop(_ root: XCUIElement, in list: XCUIElement) {
+private extension NavigationAndCommentsUITests {
+    func commentRow(_ id: Int) -> XCUIElement {
+        app.buttons[AccessibilityIdentifier.Comments.comment(id)]
+    }
+
+    func assertThreadAtTop(_ root: XCUIElement, in list: XCUIElement) {
         let bar = app.navigationBars.firstMatch
         let contentTop = bar.exists ? max(list.frame.minY, bar.frame.maxY) : list.frame.minY
         guard waitForStableFrame(of: root, timeout: 10, condition: { abs($0.minY - contentTop) <= 8 }) != nil else {
@@ -294,7 +352,7 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
         assertHittable(root)
     }
 
-    private func swipeToCollapse(_ comment: XCUIElement, id: Int) {
+    func swipeThread(_ comment: XCUIElement, id: Int, action: String = "Collapse") {
         comment.coordinate(withNormalizedOffset: CGVector(dx: 0.80, dy: 0.5))
             .press(
                 forDuration: 0.1,
@@ -302,11 +360,12 @@ final class NavigationAndCommentsUITests: HackersUITestCase {
                 withVelocity: .slow,
                 thenHoldForDuration: 0.2
             )
-        let collapseButton = app.buttons[AccessibilityIdentifier.Comments.collapseThreadAction(id)]
-        assertHittable(collapseButton).tap()
+        let button = app.buttons[AccessibilityIdentifier.Comments.collapseThreadAction(id)]
+        XCTAssertEqual(assertHittable(button).label, action)
+        button.tap()
     }
 
-    private func positionCommentForSwipe(_ comment: XCUIElement, in list: XCUIElement) -> CGRect? {
+    func positionCommentForSwipe(_ comment: XCUIElement, in list: XCUIElement) -> CGRect? {
         let listFrame = list.frame
         let navigationBar = app.navigationBars.firstMatch
         let minimumTop = listFrame.minY + 140

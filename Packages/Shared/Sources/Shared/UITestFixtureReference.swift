@@ -21,6 +21,8 @@ public enum UITestFixtureReference {
     public static let collapsibleChildCommentID = 48_349_298
     public static let firstScreenshotCommentID = 48_354_262
     public static let secondReplyTargetCommentID = 48_353_305
+    public static let firstNestedReplyID = 48_353_877
+    public static let secondNestedReplyID = 48_353_928
 
     /// Deterministic server-assigned id for comments submitted through the
     /// UI-test fixture use case.

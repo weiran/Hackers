@@ -59,6 +59,7 @@ struct CommentRow: View {
             .accessibilityIdentifier(AccessibilityIdentifier.Comments.comment(state.id))
             .accessibilityAddTraits(.isButton)
             .accessibilityAddTraits(isHighlighted ? .isSelected : [])
+            .accessibilityValue("Collapsed", isEnabled: state.visibility == .compact)
             .accessibilityHint(state.visibility == .visible ? "Tap to collapse" : "Tap to expand")
             .accessibilityAction(.default, handleToggle)
             .if(hasProfile) { row in
@@ -202,18 +203,25 @@ struct CommentRow: View {
                     inlineReplyControl
                 }
                 Spacer(minLength: 12)
+                if state.visibility == .compact {
+                    Image(systemName: "plus.circle")
+                        .scaledFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
                 Text(abbreviatedAge(state.age))
                     .scaledFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .accessibilityLabel(state.age)
             }
-            commentText
-                .transaction { transaction in
-                    transaction.disablesAnimations = true
-                }
+            if let styledText = state.styledText {
+                Text(styledText)
+                    .foregroundStyle(.primary)
+                    .padding(.top, 8)
+                    .transition(.opacity)
+            }
         }
-        .clipped()
     }
 
     /// Reply must stay available even when the row has no vote control; the
@@ -278,18 +286,6 @@ struct CommentRow: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier(AccessibilityIdentifier.Comments.vote(state.id))
     }
-
-    private var commentText: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let styledText = state.styledText {
-                Text(styledText)
-                    .foregroundStyle(.primary)
-                    .padding(.top, 8)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
-    }
 }
 
 private extension VoteButtonStyle {
@@ -319,36 +315,6 @@ private struct ThreadRailStack: View {
         .frame(width: CGFloat(count) * lineWidth + CGFloat(max(count - 1, 0)) * spacing)
         .frame(maxHeight: .infinity)
         .accessibilityHidden(true)
-    }
-}
-
-private struct CommentTopRevealModifier: ViewModifier {
-    var progress: CGFloat
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(progress)
-            .mask(alignment: .top) {
-                GeometryReader { geometry in
-                    Rectangle()
-                        .frame(height: max(0, geometry.size.height * progress))
-                        .frame(maxWidth: .infinity, alignment: .top)
-                }
-            }
-    }
-}
-
-extension AnyTransition {
-    static var commentTopReveal: AnyTransition {
-        .modifier(
-            active: CommentTopRevealModifier(progress: 0),
-            identity: CommentTopRevealModifier(progress: 1)
-        )
     }
 }
 

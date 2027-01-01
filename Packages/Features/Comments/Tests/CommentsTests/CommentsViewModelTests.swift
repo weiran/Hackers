@@ -611,37 +611,28 @@ struct CommentsViewModelTests {
             #expect(sut.toggleCommentVisibility(withID: 999) == nil)
         }
 
-        @Test("Hide comment branch collapses entire tree")
-        @MainActor
-        func hideCommentBranch() async {
-            // Given - Set up mock with comment hierarchy
+        @Test("A swipe targets the visible root and a hidden reply can't reopen it")
+        func swipeTargetsVisibleThreadRoot() async {
             let rootComment = createTestComment(id: 1, level: 0)
             let childComment1 = createTestComment(id: 2, level: 1)
             let childComment2 = createTestComment(id: 3, level: 2)
-
-            let testPostWithComments = createPostWithComments(comments: [rootComment, childComment1, childComment2])
-            mockPostUseCase.mockPost = testPostWithComments
-
-            // Load comments
+            mockPostUseCase.mockPost = createPostWithComments(comments: [rootComment, childComment1, childComment2])
             await sut.loadComments()
 
-            // Verify initial state
-            #expect(sut.comments.count == 3)
-            let loadedChild2 = sut.comments.first(where: { $0.id == 3 })!
+            #expect(sut.threadRoot(forCommentID: 3) == rootComment)
+            sut.toggleCommentVisibility(withID: 1)
+            #expect(sut.visibleComments.map(\.id) == [1])
+            #expect(sut.threadRoot(forCommentID: 1)?.visibility == .compact)
+            #expect(sut.threadRoot(forCommentID: 3) == nil)
+            #expect(sut.threadRoot(forCommentID: 999) == nil)
+            #expect(sut.comment(withID: 2) == childComment1)
+            #expect(sut.comment(withID: 3) == childComment2)
 
-            // When
-            let collapsedRoot = sut.hideCommentBranch(loadedChild2)
-
-            // Then
-            let loadedRoot = sut.comments.first(where: { $0.id == 1 })!
-            let loadedChild1 = sut.comments.first(where: { $0.id == 2 })!
-
-            #expect(collapsedRoot?.id == loadedRoot.id)
-            #expect(loadedRoot.visibility == Domain.CommentVisibilityType.compact)
-            #expect(loadedChild1.visibility == Domain.CommentVisibilityType.visible)
-            #expect(loadedChild2.visibility == Domain.CommentVisibilityType.visible)
-            #expect(sut.isCommentCollapsed(withID: loadedRoot.id))
-            #expect(sut.visibleComments.count == 1)
+            await sut.refreshComments()
+            #expect(sut.threadRoot(forCommentID: 1)?.visibility == .compact)
+            #expect(sut.visibleComments.map(\.id) == [1])
+            sut.toggleCommentVisibility(withID: 1)
+            #expect(sut.visibleComments == [rootComment, childComment1, childComment2])
         }
 
         @Test("Reveal comment shows hidden ancestors")
@@ -717,9 +708,8 @@ struct CommentsViewModelTests {
             #expect(sut.nextVisibleThreadID(after: 3) == nil)
         }
 
-        @Test("Root separator follows visible adjacency")
-        @MainActor
-        func rootSeparatorFollowsVisibleAdjacency() async {
+        @Test("The separator stays with the following thread as replies disappear")
+        func rootSeparatorStaysWithFollowingThread() async {
             let firstRoot = createTestComment(id: 1, level: 0)
             let child = createTestComment(id: 2, level: 1)
             let secondRoot = createTestComment(id: 3, level: 0)
@@ -727,16 +717,19 @@ struct CommentsViewModelTests {
 
             await sut.loadComments()
 
-            #expect(!sut.showsRootSeparator(afterCommentID: 1))
-            #expect(sut.showsRootSeparator(afterCommentID: 2))
-            #expect(!sut.showsRootSeparator(afterCommentID: 3))
-            #expect(!sut.showsRootSeparator(afterCommentID: 999))
+            #expect(!sut.showsRootSeparator(beforeCommentID: 1))
+            #expect(!sut.showsRootSeparator(beforeCommentID: 2))
+            #expect(sut.showsRootSeparator(beforeCommentID: 3))
+            #expect(!sut.showsRootSeparator(beforeCommentID: 999))
+            let position = sut.originalIndex(ofCommentID: 3)
+            #expect(position == 2)
 
             sut.toggleCommentVisibility(withID: 1)
 
             #expect(sut.visibleComments.map(\.id) == [1, 3])
-            #expect(sut.showsRootSeparator(afterCommentID: 1))
-            #expect(!sut.showsRootSeparator(afterCommentID: 3))
+            #expect(!sut.showsRootSeparator(beforeCommentID: 1))
+            #expect(sut.showsRootSeparator(beforeCommentID: 3))
+            #expect(sut.originalIndex(ofCommentID: 3) == position)
         }
     }
 

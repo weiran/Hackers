@@ -47,7 +47,6 @@ public final class CommentsViewModel: @unchecked Sendable {
     private var visibleIndexByID: [Int: Int] = [:]
     private var visibleSignature: [VisibleCommentSignature] = []
     private let collapsedThreads: CollapsedThreadsStore?
-    private var collapsedCommentIDs: Set<Int> = []
 
     private var allComments: [Comment]
     public var comments: [Comment] { allComments }
@@ -201,11 +200,13 @@ extension CommentsViewModel {
         var updatedPost = reconciledPost(fetched)
         updatedPost.isBookmarked = bookmarksController.isBookmarked(fetched.id)
         var comments = updatedPost.comments ?? []
-        if let choices {
-            collapsedCommentIDs.removeAll(keepingCapacity: true)
-            for index in comments.indices {
-                guard let collapsed = choices[comments[index].id] else { continue }
-                comments[index] = comments[index].withVisibility(collapsed ? .compact : .visible)
+        for index in comments.indices {
+            let comment = comments[index]
+            if let collapsed = choices?[comment.id] {
+                comments[index] = comment.withVisibility(collapsed ? .compact : .visible)
+            } else if choices == nil, isCommentCollapsed(withID: comment.id) {
+                // Without a history store, carry local folds across a refresh.
+                comments[index] = comment.withVisibility(.compact)
             }
         }
         allComments = comments
@@ -268,7 +269,6 @@ extension CommentsViewModel {
     public func revealComment(withId id: Int) -> Bool {
         guard let index = indexByID[id] else { return false }
         let targetComment = allComments[index]
-        collapsedCommentIDs.remove(targetComment.id)
         allComments[index] = targetComment.withVisibility(.visible)
 
         if targetComment.level > 0 {
@@ -289,14 +289,7 @@ extension CommentsViewModel {
     public func toggleCommentVisibility(withID id: Int) -> Comment? {
         guard let index = indexByID[id] else { return nil }
         let comment = allComments[index]
-        let updated: Comment
-        if collapsedCommentIDs.contains(comment.id) {
-            collapsedCommentIDs.remove(comment.id)
-            updated = comment.withVisibility(.visible)
-        } else {
-            collapsedCommentIDs.insert(comment.id)
-            updated = comment.withVisibility(.compact)
-        }
+        let updated = comment.withVisibility(comment.visibility == .compact ? .visible : .compact)
         allComments[index] = updated
         collapsedThreads?.setCollapsed(updated.visibility == .compact, commentID: id, storyID: post?.id ?? postID)
 
@@ -349,16 +342,19 @@ extension CommentsViewModel {
 
     @MainActor
     public func isCommentCollapsed(withID id: Int) -> Bool {
-        collapsedCommentIDs.contains(id)
+        comment(withID: id)?.visibility == .compact
     }
 
-    @MainActor
-    @discardableResult
-    public func hideCommentBranch(_ comment: Comment) -> Comment? {
-        guard let rootComment = visibleRootComment(of: comment) else { return nil }
+    func threadRoot(forCommentID id: Int) -> Comment? {
+        guard var root = visibleComment(withID: id) else { return nil }
+        while let parent = parentIndexByID[root.id] {
+            root = allComments[parent]
+        }
+        return root
+    }
 
-        toggleCommentVisibility(rootComment)
-        return rootComment
+    func originalIndex(ofCommentID id: Int) -> Int? {
+        indexByID[id]
     }
 
     @MainActor
@@ -378,14 +374,9 @@ extension CommentsViewModel {
         nextVisibleCommentID(after: commentID) != nil
     }
 
-    @MainActor
-    public func showsRootSeparator(afterCommentID commentID: Int) -> Bool {
-        guard let index = visibleIndexByID[commentID] else { return false }
-
-        let nextIndex = visibleComments.index(after: index)
-        guard nextIndex < visibleComments.endIndex else { return false }
-
-        return visibleComments[nextIndex].level == 0
+    func showsRootSeparator(beforeCommentID id: Int) -> Bool {
+        guard let index = visibleIndexByID[id], index != visibleComments.startIndex else { return false }
+        return visibleComments[index].level == 0
     }
 
     @MainActor
@@ -430,18 +421,14 @@ private extension CommentsViewModel {
         indexByID = [:]
         parentIndexByID = [:]
 
-        var validCommentIDs = Set<Int>()
         var stack: [(index: Int, level: Int)] = []
         // Normalize visibility in one pass and publish at most one array update.
         var updated = allComments
         var didUpdate = false
         for index in updated.indices {
             let comment = updated[index]
-            validCommentIDs.insert(comment.id)
             indexByID[comment.id] = index
-            if comment.visibility == .compact {
-                collapsedCommentIDs.insert(comment.id)
-            } else if comment.visibility == .hidden {
+            if comment.visibility == .hidden {
                 updated[index] = comment.withVisibility(.visible)
                 didUpdate = true
             }
@@ -458,7 +445,6 @@ private extension CommentsViewModel {
         }
 
         if didUpdate { allComments = updated }
-        collapsedCommentIDs.formIntersection(validCommentIDs)
     }
 
     func updateVisibleComments() {
@@ -482,16 +468,13 @@ private extension CommentsViewModel {
 
             updatedComments.append(comment)
 
-            if collapsedCommentIDs.contains(comment.id) {
+            if comment.visibility == .compact {
                 hiddenUntilLevel = comment.level
             }
         }
 
         let updatedSignature = updatedComments.map { comment in
-            VisibleCommentSignature(
-                id: comment.id,
-                visibility: collapsedCommentIDs.contains(comment.id) ? .compact : .visible
-            )
+            VisibleCommentSignature(id: comment.id, visibility: comment.visibility)
         }
 
         if !forceRevisionBump, updatedSignature == visibleSignature {
@@ -505,24 +488,12 @@ private extension CommentsViewModel {
         visibleRevision += 1
     }
 
-    func visibleRootComment(of comment: Comment) -> Comment? {
-        guard let commentIndex = indexByID[comment.id] else { return nil }
-
-        for index in (0 ... commentIndex).reversed()
-            where comments[index].level == 0 {
-            return comments[index]
-        }
-
-        return nil
-    }
-
     func ensureAncestorVisibility(forCommentAt index: Int) {
         // Mutate a local copy and assign once for the same reason as rebuildCommentIndexes.
         var updated = allComments
         var currentCommentID = updated[index].id
         while let parentIndex = parentIndexByID[currentCommentID] {
             let parent = updated[parentIndex]
-            collapsedCommentIDs.remove(parent.id)
             updated[parentIndex] = parent.withVisibility(.visible)
             currentCommentID = parent.id
         }
@@ -615,7 +586,6 @@ extension CommentsViewModel {
 
             // Reveal the parent so the reply is visible; unrelated collapse
             // state is preserved.
-            collapsedCommentIDs.remove(parent.id)
             if parent.visibility == .compact {
                 updated[parentIndex] = parent.withVisibility(.visible)
             }

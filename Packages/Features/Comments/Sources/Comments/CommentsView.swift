@@ -194,7 +194,6 @@ public extension CommentsView {
                 CommentsContentView(
                     showsPostHeader: showsPostHeader,
                     handleLinkTap: handleLinkTap,
-                    toggleCommentVisibility: toggleCommentVisibility,
                     updateTitleVisibility: { titleVisible?.wrappedValue = $0 },
                     presentationState: presentationState,
                     postHeaderMatchedGeometryNamespace: postHeaderMatchedGeometryNamespace,
@@ -380,11 +379,6 @@ private extension CommentsView {
         }
         return true
     }
-
-    private func toggleCommentVisibility(withID commentID: Int) -> Comment? {
-        viewModel.toggleCommentVisibility(withID: commentID)
-    }
-
 }
 
 enum CommentsLinkNavigator {
