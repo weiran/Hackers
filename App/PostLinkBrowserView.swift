@@ -41,7 +41,7 @@ struct NavigationBackSwipe: UIViewControllerRepresentable {
     }
 
     static func dismantleUIViewController(_ viewController: ProbeViewController, coordinator: Coordinator) {
-        coordinator.restore()
+        coordinator.dismantle()
         viewController.onLifecycle = nil
     }
 
@@ -68,6 +68,7 @@ struct NavigationBackSwipe: UIViewControllerRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var isEnabled: Bool
         private let worksWithHiddenBar: Bool
+        private var isDismantled = false
         private weak var navigationController: UINavigationController?
         private weak var edgeGesture: UIGestureRecognizer?
         private weak var contentGesture: UIGestureRecognizer?
@@ -80,7 +81,8 @@ struct NavigationBackSwipe: UIViewControllerRepresentable {
         }
 
         func installIfPossible(from viewController: UIViewController) {
-            guard let navigationController = viewController.nearestNavigationController else { return }
+            // A queued update can outlive dismantling while the probe still has a parent.
+            guard !isDismantled, let navigationController = viewController.nearestNavigationController else { return }
             // A browser covered by a pushed screen must not change that screen's gestures.
             if viewController.viewIfLoaded?.window != nil {
                 navigationController.interactivePopGestureRecognizer?.isEnabled = isEnabled
@@ -115,7 +117,8 @@ struct NavigationBackSwipe: UIViewControllerRepresentable {
             }
         }
 
-        func restore() {
+        func dismantle() {
+            isDismantled = true
             // The navigation controller outlives the browser.
             navigationController?.interactivePopGestureRecognizer?.isEnabled = true
             navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = true
