@@ -205,6 +205,7 @@ private extension UIViewController {
 }
 
 struct PostLinkBrowserView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     private let navigationStore: ReadingNavigation
     let post: Post
@@ -351,7 +352,7 @@ struct PostLinkBrowserView: View {
         }
         .task {
             guard !showingCommentsPane else { return }
-            withAnimation(WebViewAnimations.panel) {
+            withAnimation(reduceMotion ? nil : .spring(SheetMotion.spring)) {
                 showingCommentsPane = true
             }
         }

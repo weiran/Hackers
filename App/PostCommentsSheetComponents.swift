@@ -141,43 +141,6 @@ struct BrowserControlsView: View {
     }
 }
 
-struct CollapsedBrowserControlsOverlay: View {
-    let isVisible: Bool
-    let fallbackURL: URL
-    let onDismiss: @MainActor () -> Void
-    @ObservedObject var controller: BrowserController
-
-    var body: some View {
-        ZStack {
-            BrowserControlsView(
-                fallbackURL: fallbackURL,
-                onDismiss: onDismiss,
-                controller: controller
-            )
-            .hidden()
-            .accessibilityHidden(true)
-
-            if isVisible {
-                BrowserControlsView(
-                    fallbackURL: fallbackURL,
-                    onDismiss: onDismiss,
-                    controller: controller
-                )
-                .transition(Self.visibilityTransition)
-            }
-        }
-        .animation(.easeInOut(duration: 0.3), value: isVisible)
-        .allowsHitTesting(isVisible)
-    }
-
-    private static var visibilityTransition: AnyTransition {
-        .asymmetric(
-            insertion: .opacity.combined(with: .offset(y: 20)),
-            removal: .opacity.combined(with: .offset(y: 20))
-        )
-    }
-}
-
 struct GlassCapsuleBackground: ViewModifier {
     func body(content: Content) -> some View {
         content.glassEffect(.regular.interactive(), in: .capsule)
@@ -231,6 +194,56 @@ private func browserControlLabel(for systemName: String) -> String {
     }
 }
 
+// Interpolate the sheet's travel before applying the fade curve. A tap and
+// a drag then reveal the same content at the same height.
+@Animatable
+struct SheetHeaderTransition: ViewModifier {
+    private var expansionProgress: CGFloat
+    private let travel: CGFloat
+    private let topInset: CGFloat
+
+    init(layout: PostCommentsSheetLayout) {
+        expansionProgress = layout.expansionProgress
+        travel = layout.collapsedTop - layout.expandedTop
+        topInset = layout.expandedCommentsTopInset
+    }
+
+    var summaryOpacity: CGFloat {
+        // Finish fading the summary before the first comments come into view.
+        let fraction = min(max(expansionProgress / 0.25, 0), 1)
+        return 1 - fraction * fraction * (3 - 2 * fraction)
+    }
+
+    var titleBackdropOpacity: CGFloat {
+        let distanceFromBar = (1 - expansionProgress) * travel
+        return min(max(distanceFromBar / 12, 0), 1)
+    }
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .top) {
+            // Scrolled comments can extend behind the system bar. Keep them
+            // clear of the travelling title until the bar takes over.
+            LinearGradient(
+                stops: [
+                    .init(color: AppColors.background, location: 0.75),
+                    .init(color: AppColors.background.opacity(0), location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: topInset + 12)
+            .opacity(titleBackdropOpacity)
+            .allowsHitTesting(false)
+
+            ZStack(alignment: .top) {
+                AppColors.background.allowsHitTesting(false)
+                content
+            }
+            .opacity(summaryOpacity)
+        }
+    }
+}
+
 struct CollapsedPostHeaderView: View {
     @Environment(\.colorScheme) private var colorScheme
     let post: Post
@@ -239,8 +252,6 @@ struct CollapsedPostHeaderView: View {
     let onUpvote: () -> Void
     let onExpand: () -> Void
     let disablesUpvote: Bool
-    let matchedGeometryNamespace: Namespace.ID?
-    let isMatchedGeometrySource: Bool
     private static let collapsedVerticalPadding: CGFloat = 2
     private static let collapsedHorizontalPadding: CGFloat = 20
     private static let collapsedThumbnailSize: CGFloat = 28
@@ -248,11 +259,6 @@ struct CollapsedPostHeaderView: View {
     var body: some View {
         HStack(spacing: 12) {
             ThumbnailView(url: post.url, isEnabled: true)
-                .postHeaderMatchedGeometry(
-                    PostHeaderMatchedGeometryElement.thumbnail(postID: post.id),
-                    namespace: matchedGeometryNamespace,
-                    isSource: isMatchedGeometrySource
-                )
                 .frame(width: Self.collapsedThumbnailSize, height: Self.collapsedThumbnailSize)
                 .clipShape(.rect(cornerRadius: min(16, Self.collapsedThumbnailSize * 0.3)))
 
@@ -260,27 +266,12 @@ struct CollapsedPostHeaderView: View {
                 .scaledFont(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .postHeaderMatchedGeometry(
-                    PostHeaderMatchedGeometryElement.domain(postID: post.id),
-                    namespace: matchedGeometryNamespace,
-                    isSource: isMatchedGeometrySource
-                )
 
             Spacer(minLength: 8)
 
             HStack(spacing: 8) {
                 upvoteButton
-                    .postHeaderMatchedGeometry(
-                        PostHeaderMatchedGeometryElement.upvote(postID: post.id),
-                        namespace: matchedGeometryNamespace,
-                        isSource: isMatchedGeometrySource
-                    )
                 commentsPill
-                    .postHeaderMatchedGeometry(
-                        PostHeaderMatchedGeometryElement.comments(postID: post.id),
-                        namespace: matchedGeometryNamespace,
-                        isSource: isMatchedGeometrySource
-                    )
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -342,21 +333,6 @@ struct CollapsedPostHeaderView: View {
     }
 }
 
-private extension View {
-    @ViewBuilder
-    func postHeaderMatchedGeometry(
-        _ id: String,
-        namespace: Namespace.ID?,
-        isSource: Bool
-    ) -> some View {
-        if let namespace {
-            matchedGeometryEffect(id: id, in: namespace, isSource: isSource)
-        } else {
-            self
-        }
-    }
-}
-
 struct CollapsedPostHeaderLoadingView: View {
     var body: some View {
         HStack(spacing: 12) {
@@ -394,12 +370,7 @@ struct CommentsSheetTopChrome: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let post: Post?
     let showThumbnails: Bool
-    /// Scroll/expansion-driven progress: keeps the handle hidden while the
-    /// real bar title is showing and fades it in as the sheet collapses.
-    let titleProgress: CGFloat
-    /// Expansion progress while the sheet is under the finger; drives the
-    /// capsule's travel from the bar title's frame down to the grab handle.
-    let morphProgress: CGFloat
+    let expansionProgress: CGFloat
     let isInteractiveMove: Bool
     let isBarTitleSuppressed: Bool
     /// Whether the comments are scrolled down far enough for the bar title
@@ -409,38 +380,21 @@ struct CommentsSheetTopChrome: View {
     let isBarTitleVisible: Bool
     let barTitleFrame: CGRect
     let containerWidth: CGFloat
-    let handleTopInset: CGFloat
-    let chromeAreaHeight: CGFloat
+    let handleCenterY: CGFloat
     let handleWidth: CGFloat
     let handleThickness: CGFloat
-    let navigationBarHeight: CGFloat
-
-    private var progress: CGFloat {
-        min(max(titleProgress, 0), 1)
-    }
-
-    private var dragProgress: CGFloat {
-        min(max(morphProgress, 0), 1)
-    }
 
     private var easedProgress: CGFloat {
-        progress * progress * (3 - (2 * progress))
-    }
-
-    private var easedDragProgress: CGFloat {
-        dragProgress * dragProgress * (3 - (2 * dragProgress))
+        let progress = min(max(expansionProgress, 0), 1)
+        return progress * progress * (3 - (2 * progress))
     }
 
     private var handleOpacity: CGFloat {
-        1 - titleContentProgress
+        isBarTitleVisible ? 1 - titleContentProgress : 1
     }
 
     private var titleContentProgress: CGFloat {
         min(max((easedProgress - 0.24) / 0.52, 0), 1)
-    }
-
-    private var dragTitleContentProgress: CGFloat {
-        min(max((easedDragProgress - 0.24) / 0.52, 0), 1)
     }
 
     /// The bar title's measured frame; while it is unavailable the capsule
@@ -450,11 +404,11 @@ struct CommentsSheetTopChrome: View {
     }
 
     private var morphWidth: CGFloat {
-        interpolate(from: handleWidth, to: barTitleSize.width, progress: easedDragProgress)
+        interpolate(from: handleWidth, to: barTitleSize.width, progress: easedProgress)
     }
 
     private var morphHeight: CGFloat {
-        interpolate(from: handleThickness, to: barTitleSize.height, progress: easedDragProgress)
+        interpolate(from: handleThickness, to: barTitleSize.height, progress: easedProgress)
     }
 
     /// Scale applied to the title content so it fits the morphing capsule.
@@ -465,74 +419,60 @@ struct CommentsSheetTopChrome: View {
         return min(morphHeight / barTitleSize.height, 1)
     }
 
-    private var handleVerticalOffset: CGFloat {
-        max((chromeAreaHeight - handleThickness) / 2, 0)
-    }
-
-    /// Offsets are relative to the capsule's laid-out position (centered
-    /// horizontally, padded to the chrome top), and the interpolation endpoints
-    /// are chrome-local, so the pill rides the sheet one-to-one during the
-    /// drag: it starts exactly on the bar pill and settles on the handle.
-    private var capsuleOffsetX: CGFloat {
-        (barTitleFrame.midX - containerWidth / 2) * easedDragProgress
-    }
-
-    private var capsuleOffsetY: CGFloat {
-        let desiredTop = interpolate(
-            from: handleVerticalOffset,
-            to: barTitleFrame.minY,
-            progress: easedDragProgress
+    /// The title and handle share a center as the capsule shrinks.
+    private var centerY: CGFloat {
+        guard isBarTitleVisible, !barTitleFrame.isEmpty else { return handleCenterY }
+        return interpolate(
+            from: PostCommentsSheetMetrics.handleAreaHeight / 2,
+            to: barTitleFrame.midY,
+            progress: expansionProgress
         )
-        return desiredTop - handleTopInset
+    }
+
+    private var capsuleOffsetX: CGFloat {
+        (barTitleFrame.midX - containerWidth / 2) * easedProgress
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             dragTitleCapsule
-                .padding(.top, handleTopInset)
-                .offset(x: capsuleOffsetX, y: capsuleOffsetY)
+                .offset(x: capsuleOffsetX, y: centerY - morphHeight / 2)
 
             grabHandle
-                .padding(.top, handleTopInset)
-                .offset(y: handleVerticalOffset)
+                .offset(y: centerY - handleThickness / 2)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: navigationBarHeight + handleTopInset, alignment: .top)
-        .animation(isInteractiveMove ? nil : chromeAnimation, value: progress)
-        .animation(isInteractiveMove ? nil : chromeAnimation, value: dragProgress)
+        .animation(isInteractiveMove || reduceMotion ? nil : WebViewAnimations.fast, value: isBarTitleVisible)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
 
-    /// Capsule shown only while the bar title is suppressed (drag or
-    /// collapse in flight) and the title pill it replaces was actually
-    /// showing: identical frame to the bar pill at handoff, so the swap
-    /// between the two layers is invisible.
+    /// Keep the capsule at the bar's measured frame even while the system
+    /// title is visible, so a tap has the same starting geometry as a drag.
     @ViewBuilder
     private var dragTitleCapsule: some View {
-        if isBarTitleSuppressed,
-           isBarTitleVisible,
-           barTitleSize.width > 1,
-           let post {
-            let glassSurfaceOpacity = min(max(easedDragProgress / 0.18, 0), 1)
-            if glassSurfaceOpacity > 0 {
-                ZStack {
-                    CommentsHeaderTitlePillContent(
-                        post: post,
-                        showThumbnails: showThumbnails,
-                        maximumWidth: barTitleSize.width
-                    )
-                        .frame(width: barTitleSize.width)
-                        .scaleEffect(contentScale, anchor: .center)
-                        .opacity(dragTitleContentProgress)
-                }
-                .frame(width: morphWidth, height: morphHeight)
-                .clipped()
-                .clipShape(.capsule)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .glassEffectTransition(.identity)
-                .opacity(glassSurfaceOpacity)
+        if isBarTitleVisible, barTitleSize.width > 1, let post {
+            let glassSurfaceOpacity = min(max(easedProgress / 0.18, 0), 1)
+            ZStack {
+                CommentsHeaderTitlePillContent(
+                    post: post,
+                    showThumbnails: showThumbnails,
+                    maximumWidth: barTitleSize.width
+                )
+                    .frame(width: barTitleSize.width)
+                    .scaleEffect(contentScale, anchor: .center)
+                    .opacity(titleContentProgress)
             }
+            .frame(width: morphWidth, height: morphHeight)
+            .clipped()
+            .clipShape(.capsule)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffectTransition(.identity)
+            .opacity(glassSurfaceOpacity)
+            .animation(nil) { capsule in
+                capsule.opacity(isBarTitleSuppressed ? 1 : 0)
+            }
+            .transition(.identity)
         }
     }
 
@@ -541,14 +481,6 @@ struct CommentsSheetTopChrome: View {
             .fill(.secondary.opacity(0.52))
             .frame(width: handleWidth, height: handleThickness)
             .opacity(handleOpacity)
-    }
-
-    private var chromeAnimation: Animation {
-        if reduceMotion {
-            .easeInOut(duration: 0.2)
-        } else {
-            .spring(response: 0.32, dampingFraction: 0.84, blendDuration: 0.05)
-        }
     }
 
     private func interpolate(from start: CGFloat, to end: CGFloat, progress: CGFloat) -> CGFloat {
@@ -567,9 +499,6 @@ struct StableCommentsHost: View, @preconcurrency Equatable {
     let scrollDisabled: Bool
     let viewModel: CommentsViewModel
     let votingViewModel: VotingViewModel
-    let postHeaderMatchedGeometryNamespace: Namespace.ID?
-    let isPostHeaderMatchedGeometryEnabled: Bool
-    let isPostHeaderMatchedGeometrySource: Bool
     let titleVisibility: CommentsHeaderTitleVisibility
     let toolbarGeometry: CommentsToolbarGeometry
     let showsToolbar: Bool
@@ -586,8 +515,6 @@ struct StableCommentsHost: View, @preconcurrency Equatable {
             && lhs.topContentInset == rhs.topContentInset
             && lhs.showsPostHeader == rhs.showsPostHeader
             && lhs.scrollDisabled == rhs.scrollDisabled
-            && lhs.isPostHeaderMatchedGeometryEnabled == rhs.isPostHeaderMatchedGeometryEnabled
-            && lhs.isPostHeaderMatchedGeometrySource == rhs.isPostHeaderMatchedGeometrySource
             && lhs.showsToolbar == rhs.showsToolbar
             && lhs.dragExpandedTop == rhs.dragExpandedTop
             && lhs.dragCollapsedTop == rhs.dragCollapsedTop
@@ -605,10 +532,6 @@ struct StableCommentsHost: View, @preconcurrency Equatable {
             showsToolbar: showsToolbar,
             controlsNavigationBarVisibility: !AdaptiveBrowserControls.usesNativeStoryToolbar,
             presentationState: .customBrowser(topContentInset: topContentInset),
-            postHeaderMatchedGeometryNamespace: isPostHeaderMatchedGeometryEnabled
-                ? postHeaderMatchedGeometryNamespace
-                : nil,
-            isPostHeaderMatchedGeometrySource: isPostHeaderMatchedGeometrySource,
             headerTitleVisibility: titleVisibility,
             toolbarGeometry: toolbarGeometry,
             isInteractionEnabled: !scrollDisabled,

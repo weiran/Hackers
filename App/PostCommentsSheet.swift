@@ -22,9 +22,7 @@ struct PostCommentsSheet: View {
     private static let expandedHandleHitTargetHeight: CGFloat = 44
     private static let expandedHandleHitTargetWidth: CGFloat = 160
     private static let navigationBarHeight: CGFloat = 44
-    private static let expandedContentSpacing: CGFloat = 8
     private static let expandedTopDragTrailingPassthroughWidth: CGFloat = 88
-    private static let sheetAnimationDuration: TimeInterval = WebViewAnimations.panelDuration
 
     let onDismiss: @MainActor () -> Void
     let onCollapsedHeightChange: @MainActor (CGFloat) -> Void
@@ -48,8 +46,6 @@ struct PostCommentsSheet: View {
     @State private var keyboardResizeAnimation = Animation.easeInOut(duration: 0.25)
     @State private var expandedTitleVisibility = CommentsHeaderTitleVisibility()
     @State private var toolbarGeometry = CommentsToolbarGeometry()
-    @State private var isPostHeaderMatchedGeometryEnabled = false
-    @Namespace private var postHeaderNamespace
 
     init(
         navigationStore: ReadingNavigation,
@@ -96,9 +92,6 @@ struct PostCommentsSheet: View {
                 containerSize,
                 keyboardHeight: keyboardHeight
             )
-            let expandedHandleAreaHeight = usesVerticalBrowserControls
-                ? Self.handleAreaHeight
-                : max(proxy.safeAreaInsets.top - safeInsets.top, Self.navigationBarHeight)
             let layout = PostCommentsSheetLayout(
                 safeInsets: safeInsets,
                 containerSize: keyboardAdjustedContainerSize,
@@ -110,7 +103,7 @@ struct PostCommentsSheet: View {
                 controlsHeight: controlsHeight,
                 dragTranslation: presentation.dragTranslation,
                 isExpanded: presentation.isExpanded,
-                expandedCommentsTopInset: expandedCommentsTopInset(handleTopInset:)
+                expandedChromeHeight: expandedChromeHeight
             )
             // Keep the sheet's occluding surface at the full container height
             // while the inner comments viewport makes room for the keyboard.
@@ -120,8 +113,6 @@ struct PostCommentsSheet: View {
                 width: layout.containerSize.width,
                 height: presentation.isExpanded ? containerSize.height : layout.containerSize.height
             )
-            let currentChromeAreaHeight = Self.handleAreaHeight
-                + ((expandedHandleAreaHeight - Self.handleAreaHeight) * layout.expansionProgress)
             let showsExpandedPresentation = viewModel.post != nil
             let commentsBottomSafeInset = if presentation.isExpanded, keyboardHeight > 0 {
                 0 as CGFloat
@@ -132,10 +123,30 @@ struct PostCommentsSheet: View {
             ZStack(alignment: .topLeading) {
                 Color.clear.allowsHitTesting(false)
 
+                // Keep the controls on the article as the opaque sheet slides over them.
+                if !AdaptiveBrowserControls.usesNativeStoryToolbar, isCollapsed || presentation.isInteractiveMove {
+                    BrowserControlsView(
+                        fallbackURL: fallbackURL,
+                        onDismiss: onDismiss,
+                        controller: browserController
+                    )
+                    .frame(width: layout.containerSize.width, alignment: .center)
+                    .offset(y: layout.controlsTop)
+                    .transition(.opacity)
+                    .allowsHitTesting(presentation.showsCollapsedControls)
+                    .accessibilityHidden(!presentation.showsCollapsedControls)
+                    .background(
+                        GeometryReader { controlsProxy in
+                            Color.clear.preference(
+                                key: ControlsHeightPreferenceKey.self,
+                                value: controlsProxy.size.height
+                            )
+                        }
+                    )
+                }
+
                 sheetContent(
                     layout: layout,
-                    isInteractiveMove: presentation.isInteractiveMove,
-                    chromeAreaHeight: currentChromeAreaHeight,
                     showsExpandedPresentation: showsExpandedPresentation,
                     commentsBottomSafeInset: commentsBottomSafeInset
                 )
@@ -149,25 +160,6 @@ struct PostCommentsSheet: View {
                     y: -5
                 )
                 .offset(y: layout.alignedTop)
-
-                if !AdaptiveBrowserControls.usesNativeStoryToolbar {
-                    CollapsedBrowserControlsOverlay(
-                        isVisible: presentation.showsCollapsedControls,
-                        fallbackURL: fallbackURL,
-                        onDismiss: onDismiss,
-                        controller: browserController
-                    )
-                    .frame(width: layout.containerSize.width, alignment: .center)
-                    .offset(y: layout.controlsTop)
-                    .background(
-                        GeometryReader { controlsProxy in
-                            Color.clear.preference(
-                                key: ControlsHeightPreferenceKey.self,
-                                value: controlsProxy.size.height
-                            )
-                        }
-                    )
-                }
             }
             .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
             // Extend the sheet through the top and horizontal container
@@ -188,43 +180,23 @@ struct PostCommentsSheet: View {
                         presentation.updateHandleDrag(translationHeight: max(0, translation.height))
                         toolbarGeometry.setBarTitleSuppressed(true)
                     },
-                    onDragEnded: { translation, predictedTranslationHeight, velocity in
-                        presentation.updateHandleDrag(
-                            translationHeight: max(0, translation.height, predictedTranslationHeight)
-                        )
-                        guard presentation.canEndHandleDrag() else {
-                            scheduleCollapsedUpvoteReenable()
-                            return
-                        }
+                    onDragEnded: { prediction, velocity in
                         settleSheet(
-                            predictedTranslation: predictedTranslationHeight,
+                            predictedTranslation: prediction,
                             releaseVelocity: velocity,
                             layout.expandedTop,
                             layout.collapsedTop
                         )
                     },
                     onDragCancelled: {
-                        animateSheet(WebViewAnimations.fast) {
-                            presentation.cancelHandleDrag()
-                        }
-                        scheduleCollapsedUpvoteReenable()
+                        animateSheet(SheetMotion(target: presentation.sheetState))
                     }
                 )
                 .frame(width: 0, height: 0)
             }
-            .animation(WebViewAnimations.fast, value: collapsedHeight)
+            .animation(reduceMotion ? nil : WebViewAnimations.fast, value: collapsedHeight)
             .onAppear {
                 DispatchQueue.main.async { @MainActor in
-                    // The comments page can be inserted inside a navigation
-                    // transition. Keep the initial post header static and
-                    // enable matched geometry only after that first frame;
-                    // subsequent collapsed/expanded sheet changes still use
-                    // the shared namespace for their intentional animation.
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) {
-                        isPostHeaderMatchedGeometryEnabled = true
-                    }
                     onMediaPlaybackSuspensionChange(presentation.isExpanded)
                     onCollapsedHeightChange(collapsedHeight)
                     updateBrowserObscuredBottomInset()
@@ -267,11 +239,7 @@ struct PostCommentsSheet: View {
         }
         .onChange(of: requestedExpanded) { _, shouldExpand in
             guard shouldExpand != isExpanded else { return }
-            if shouldExpand {
-                animateSheet { presentation.expand() }
-            } else {
-                collapseSheet()
-            }
+            animateSheet(SheetMotion(target: shouldExpand ? .expanded : .collapsed))
         }
         .onChange(of: isExpanded) { _, expanded in
             if requestedExpanded != expanded {
@@ -308,8 +276,6 @@ struct PostCommentsSheet: View {
 
     private func sheetContent(
         layout: PostCommentsSheetLayout,
-        isInteractiveMove: Bool,
-        chromeAreaHeight: CGFloat,
         showsExpandedPresentation: Bool,
         commentsBottomSafeInset: CGFloat
     ) -> some View {
@@ -320,20 +286,8 @@ struct PostCommentsSheet: View {
                     showsPostHeader: true,
                     bottomSafeInset: commentsBottomSafeInset
                 )
-                .overlay {
-                    if layout.contentFadeProgress < 0.01 {
-                        Rectangle()
-                            .fill(AppColors.background)
-                            .allowsHitTesting(false)
-                    } else if !isInteractiveMove, layout.contentFadeProgress < 1 {
-                        Rectangle()
-                            .fill(AppColors.background)
-                            .opacity(1 - layout.contentFadeProgress)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .allowsHitTesting(layout.contentFadeProgress >= 0.5)
-                .accessibilityHidden(layout.contentFadeProgress < 0.5)
+                .allowsHitTesting(isExpanded)
+                .accessibilityHidden(!isExpanded)
                 .simultaneousGesture(
                     sheetDragGesture(expandedTop: layout.expandedTop, collapsedTop: layout.collapsedTop)
                 )
@@ -344,20 +298,15 @@ struct PostCommentsSheet: View {
                     .frame(height: Self.handleAreaHeight + layout.handleTopInset)
 
                 collapsedHeader
-                    .allowsHitTesting(true)
                     .simultaneousGesture(
                         sheetDragGesture(expandedTop: layout.expandedTop, collapsedTop: layout.collapsedTop)
                     )
             }
-            .opacity(1 - layout.contentFadeProgress)
-            .allowsHitTesting(layout.contentFadeProgress < 0.5)
-            .accessibilityHidden(layout.contentFadeProgress >= 0.5)
+            .allowsHitTesting(isCollapsed)
+            .accessibilityHidden(!isCollapsed)
+            .modifier(SheetHeaderTransition(layout: layout))
 
-            sheetHandle(
-                layout: layout,
-                chromeAreaHeight: chromeAreaHeight,
-                toolbarGeometry: toolbarGeometry
-            )
+            sheetHandle(layout: layout)
         }
     }
 
@@ -377,12 +326,9 @@ struct PostCommentsSheet: View {
             scrollDisabled: !isExpanded || presentation.isInteractiveMove,
             viewModel: viewModel,
             votingViewModel: votingViewModel,
-            postHeaderMatchedGeometryNamespace: postHeaderNamespace,
-            isPostHeaderMatchedGeometryEnabled: isPostHeaderMatchedGeometryEnabled,
-            isPostHeaderMatchedGeometrySource: isExpanded,
             titleVisibility: expandedTitleVisibility,
             toolbarGeometry: toolbarGeometry,
-            showsToolbar: isExpanded,
+            showsToolbar: presentation.showsExpandedToolbar,
             dragExpandedTop: layout.expandedTop,
             dragCollapsedTop: layout.collapsedTop,
             onPostLinkTap: collapseSheet,
@@ -397,10 +343,7 @@ struct PostCommentsSheet: View {
                 }
             },
             onTitleDragEnded: { value in
-                guard presentation.canEndExpandedToolbarDrag() else {
-                    scheduleCollapsedUpvoteReenable()
-                    return
-                }
+                guard presentation.canEndExpandedToolbarDrag() else { return }
                 settleSheet(
                     predictedTranslation: value.predictedEndTranslation.height,
                     releaseVelocity: value.velocity.height,
@@ -446,39 +389,28 @@ struct PostCommentsSheet: View {
         usesVerticalBrowserControls ? Self.handleAreaHeight : Self.navigationBarHeight
     }
 
-    private func expandedCommentsTopInset(handleTopInset: CGFloat) -> CGFloat {
-        handleTopInset + expandedChromeHeight + Self.expandedContentSpacing
-    }
-
     private func expandedTopDragHitAreaHeight(handleTopInset: CGFloat) -> CGFloat {
-        handleTopInset + expandedChromeHeight + Self.expandedContentSpacing
+        handleTopInset + expandedChromeHeight + PostCommentsSheetMetrics.expandedContentSpacing
     }
 
-    private func sheetHandle(
-        layout: PostCommentsSheetLayout,
-        chromeAreaHeight: CGFloat,
-        toolbarGeometry: CommentsToolbarGeometry
-    ) -> some View {
+    private func sheetHandle(layout: PostCommentsSheetLayout) -> some View {
         let handleTopInset = layout.handleTopInset
-        let titleProgress = titleChromeProgress(contentFadeProgress: layout.contentFadeProgress)
+        let showsTitle = expandedTitleVisibility.isVisible && layout.expansionProgress > 0.5
         let handleHitTargetHeight = handleTopInset > 0 ? Self.expandedHandleHitTargetHeight : Self.handleAreaHeight
 
         return ZStack(alignment: .top) {
             CommentsSheetTopChrome(
                 post: viewModel.post,
                 showThumbnails: viewModel.showThumbnails,
-                titleProgress: titleProgress,
-                morphProgress: layout.contentFadeProgress,
+                expansionProgress: layout.expansionProgress,
                 isInteractiveMove: presentation.isInteractiveMove,
                 isBarTitleSuppressed: toolbarGeometry.isBarTitleSuppressed,
                 isBarTitleVisible: expandedTitleVisibility.isVisible,
                 barTitleFrame: toolbarGeometry.barTitleFrame,
                 containerWidth: layout.containerSize.width,
-                handleTopInset: handleTopInset,
-                chromeAreaHeight: chromeAreaHeight,
+                handleCenterY: layout.handleCenterY,
                 handleWidth: Self.handleWidth,
-                handleThickness: Self.handleThickness,
-                navigationBarHeight: expandedChromeHeight
+                handleThickness: Self.handleThickness
             )
 
             HStack {
@@ -494,11 +426,11 @@ struct PostCommentsSheet: View {
                             collapsedTop: layout.collapsedTop
                         )
                     )
-                    .allowsHitTesting(titleProgress <= 0.5)
+                    .allowsHitTesting(!showsTitle)
                     .accessibilityElement()
                     .accessibilityLabel("Comments sheet handle")
                     .accessibilityIdentifier(AccessibilityIdentifier.Browser.commentsSheetHandle)
-                    .accessibilityHidden(titleProgress > 0.5)
+                    .accessibilityHidden(showsTitle)
 
                 Spacer()
             }
@@ -508,19 +440,9 @@ struct PostCommentsSheet: View {
         .frame(height: expandedChromeHeight + handleTopInset, alignment: .top)
     }
 
-    private func titleChromeProgress(contentFadeProgress: CGFloat) -> CGFloat {
-        guard expandedTitleVisibility.isVisible else { return 0 }
-        return min(max(contentFadeProgress, 0), 1)
-    }
-
     private var collapsedHeader: some View {
         collapsedHeaderView(onExpand: {
-            animateSheet {
-                presentation.expand()
-                // The collapsed header expands the sheet directly, bypassing
-                // settleSheet(), so return title ownership to the system bar.
-                toolbarGeometry.setBarTitleSuppressed(false)
-            }
+            animateSheet(SheetMotion(target: .expanded))
         })
         .background(
             GeometryReader { proxy in
@@ -538,9 +460,7 @@ struct PostCommentsSheet: View {
                 isLoading: viewModel.isLoading,
                 onUpvote: { handleCollapsedUpvote(for: post) },
                 onExpand: onExpand,
-                disablesUpvote: presentation.suppressesCollapsedUpvote,
-                matchedGeometryNamespace: postHeaderNamespace,
-                isMatchedGeometrySource: isCollapsed
+                disablesUpvote: presentation.suppressesCollapsedUpvote
             )
         } else {
             CollapsedPostHeaderLoadingView()
@@ -568,18 +488,24 @@ struct PostCommentsSheet: View {
         }
     }
 
-    private func animateSheet(_ animation: Animation = WebViewAnimations.panel, _ updates: () -> Void) {
-        withAnimation(animation) {
-            updates()
+    private func animateSheet(_ motion: SheetMotion) {
+        withAnimation(motion.animation(reduceMotion: reduceMotion), completionCriteria: .logicallyComplete) {
+            presentation.settle(at: motion.target)
+            if presentation.isCollapsed {
+                toolbarGeometry.setBarTitleSuppressed(true)
+            }
+        } completion: {
+            presentation.finishSettling(at: motion.target)
+            // The travelling title and the system title should never be visible together.
+            if presentation.showsExpandedToolbar, !presentation.isInteractiveMove {
+                toolbarGeometry.setBarTitleSuppressed(false)
+            }
         }
     }
 
     private func collapseSheet() {
         guard isExpanded else { return }
-        animateSheet {
-            presentation.collapse()
-            toolbarGeometry.setBarTitleSuppressed(true)
-        }
+        animateSheet(SheetMotion(target: .collapsed))
     }
 }
 
@@ -696,10 +622,7 @@ private extension PostCommentsSheet {
                 guard presentation.canEndSheetDrag(
                     startX: value.startLocation.x,
                     systemBackGestureEdgeWidth: systemBackGestureEdgeWidth
-                ) else {
-                    scheduleCollapsedUpvoteReenable()
-                    return
-                }
+                ) else { return }
                 settleSheet(
                     predictedTranslation: value.predictedEndTranslation.height,
                     releaseVelocity: value.velocity.height,
@@ -716,16 +639,7 @@ private extension PostCommentsSheet {
                 toolbarGeometry.setBarTitleSuppressed(true)
             }
             .onEnded { value in
-                if !presentation.canEndHandleDrag() {
-                    let endTranslation = value.translation.height > 0
-                        ? value.translation.height
-                        : value.predictedEndTranslation.height
-                    presentation.updateHandleDrag(translationHeight: endTranslation)
-                }
-                guard presentation.canEndHandleDrag() else {
-                    scheduleCollapsedUpvoteReenable()
-                    return
-                }
+                guard presentation.isHandleDragActive else { return }
                 settleSheet(
                     predictedTranslation: value.predictedEndTranslation.height,
                     releaseVelocity: value.velocity.height,
@@ -746,36 +660,12 @@ private extension PostCommentsSheet {
         _ expandedTop: CGFloat,
         _ collapsedTop: CGFloat
     ) {
-        // Hand the sheet to the settle animation at the finger's release
-        // velocity so the gesture and animation velocities match at the
-        // handoff; a flick keeps flying while a slow release glides.
-        let baseTop = presentation.isExpanded ? expandedTop : collapsedTop
-        let releaseTop = min(max(baseTop + presentation.dragTranslation, expandedTop), collapsedTop)
-        let targetTop = presentation.targetState(
-            forPredictedTranslation: predictedTranslation,
+        animateSheet(presentation.release(
+            prediction: predictedTranslation,
+            velocity: releaseVelocity,
             expandedTop: expandedTop,
             collapsedTop: collapsedTop
-        ) == .expanded ? expandedTop : collapsedTop
-        withAnimation(Animation(SheetSettleAnimation(
-            velocity: releaseVelocity,
-            distance: targetTop - releaseTop
-        ))) {
-            presentation.settle(
-                predictedTranslation: predictedTranslation,
-                expandedTop: expandedTop,
-                collapsedTop: collapsedTop
-            )
-            // Once settled expanded the real bar title owns the top again;
-            // while collapsed the bar is hidden anyway.
-            toolbarGeometry.setBarTitleSuppressed(!presentation.isExpanded)
-        }
-        scheduleCollapsedUpvoteReenable()
-    }
-
-    private func scheduleCollapsedUpvoteReenable() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.sheetAnimationDuration) {
-            presentation.finishUpvoteSuppressionIfIdle()
-        }
+        ))
     }
 }
 
@@ -790,7 +680,7 @@ private struct ExpandedCommentsTopDragHitArea: UIViewRepresentable {
     let trailingPassthroughWidth: CGFloat
     let onTap: () -> Void
     let onDragChanged: (_ translation: CGSize) -> Void
-    let onDragEnded: (_ translation: CGSize, _ predictedTranslationHeight: CGFloat, _ velocity: CGFloat) -> Void
+    let onDragEnded: (_ predictedTranslationHeight: CGFloat, _ velocity: CGFloat) -> Void
     let onDragCancelled: () -> Void
 
     func makeUIView(context: Context) -> WindowAttachmentObserverView {
@@ -912,7 +802,7 @@ private struct ExpandedCommentsTopDragHitArea: UIViewRepresentable {
             switch recognizer.state {
             case .began:
                 hasActiveDrag = true
-                configuration.onDragChanged(.zero)
+                configuration.onDragChanged(recognizer.translation(in: view).size)
 
             case .changed:
                 guard hasActiveDrag else { return }
@@ -923,11 +813,7 @@ private struct ExpandedCommentsTopDragHitArea: UIViewRepresentable {
                 let translation = recognizer.translation(in: view)
                 let velocity = recognizer.velocity(in: view)
                 let predictedTranslationHeight = translation.y + (velocity.y * 0.2)
-                configuration.onDragEnded(
-                    translation.size,
-                    max(translation.y, predictedTranslationHeight),
-                    velocity.y
-                )
+                configuration.onDragEnded(predictedTranslationHeight, velocity.y)
                 hasActiveDrag = false
 
             case .cancelled, .failed:

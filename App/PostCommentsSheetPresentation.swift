@@ -14,6 +14,7 @@ enum PostCommentsSheetMetrics {
     static let collapsedBrowserControlsSpacing: CGFloat = 12
     static let collapsedBrowserControlsMargin: CGFloat = 24
     static let handleAreaHeight: CGFloat = 22
+    static let expandedContentSpacing: CGFloat = 8
     static let verticalDragBias: CGFloat = 1.2
 
     static var collapsedBrowserBottomInset: CGFloat {
@@ -30,7 +31,8 @@ enum PostCommentsSheetMetrics {
 }
 
 struct PostCommentsSheetPresentation {
-    var sheetState: SheetState
+    private(set) var sheetState: SheetState
+    private(set) var showsExpandedToolbar: Bool
     var dragTranslation: CGFloat = 0
     var isTrackingDrag = false
     var dragStartAllowsSheetDrag = false
@@ -51,25 +53,12 @@ struct PostCommentsSheetPresentation {
     }
 
     var showsCollapsedControls: Bool {
-        sheetState == .collapsed && !isTrackingDrag && !isHandleDragActive
+        isCollapsed && !isInteractiveMove
     }
 
     init(sheetState: SheetState) {
         self.sheetState = sheetState
-    }
-
-    mutating func expand() {
-        sheetState = .expanded
-    }
-
-    mutating func collapse() {
-        guard isExpanded else { return }
-        sheetState = .collapsed
-        dragTranslation = 0
-        isTrackingDrag = false
-        dragStartAllowsSheetDrag = false
-        scrollDragStartedFromSettledTop = false
-        isHandleDragActive = false
+        showsExpandedToolbar = sheetState == .expanded
     }
 
     mutating func updateScrollDragEligibility(
@@ -132,15 +121,6 @@ struct PostCommentsSheetPresentation {
         dragTranslation = translationHeight
     }
 
-    mutating func canEndHandleDrag() -> Bool {
-        isHandleDragActive
-    }
-
-    mutating func cancelHandleDrag() {
-        dragTranslation = 0
-        isHandleDragActive = false
-    }
-
     mutating func updateExpandedToolbarDrag(
         startX: CGFloat,
         translation: CGSize,
@@ -149,13 +129,10 @@ struct PostCommentsSheetPresentation {
         guard isExpanded, !isHandleDragActive else { return }
         guard startX > systemBackGestureEdgeWidth else { return }
 
-        let verticalMovement = abs(translation.height)
-        let horizontalMovement = abs(translation.width)
-        let isDownwardDrag = translation.height > 0
-        let isMostlyVertical = verticalMovement > horizontalMovement * PostCommentsSheetMetrics.verticalDragBias
-
-        guard isDownwardDrag, isMostlyVertical else { return }
         if !isTrackingDrag {
+            guard translation.height > abs(translation.width) * PostCommentsSheetMetrics.verticalDragBias else {
+                return
+            }
             isTrackingDrag = true
             dragStartAllowsSheetDrag = true
             suppressesCollapsedUpvote = true
@@ -171,30 +148,27 @@ struct PostCommentsSheetPresentation {
         return true
     }
 
-    func targetState(
-        forPredictedTranslation predictedTranslation: CGFloat,
+    func release(
+        prediction: CGFloat,
+        velocity: CGFloat,
         expandedTop: CGFloat,
         collapsedTop: CGFloat
-    ) -> SheetState {
+    ) -> SheetMotion {
         let baseTop = isExpanded ? expandedTop : collapsedTop
-        let predictedTop = baseTop + predictedTranslation
         let midpoint = (expandedTop + collapsedTop) / 2
-        return predictedTop <= midpoint ? .expanded : .collapsed
+        let target: SheetState = baseTop + prediction <= midpoint ? .expanded : .collapsed
+        // Prediction chooses the destination. The spring starts where the finger actually left the sheet.
+        let releaseTop = min(max(baseTop + dragTranslation, expandedTop), collapsedTop)
+        let targetTop = target == .expanded ? expandedTop : collapsedTop
+        return SheetMotion(target: target, velocity: velocity, distance: targetTop - releaseTop)
     }
 
-    mutating func settle(
-        predictedTranslation: CGFloat,
-        expandedTop: CGFloat,
-        collapsedTop: CGFloat
-    ) {
-        sheetState = targetState(
-            forPredictedTranslation: predictedTranslation,
-            expandedTop: expandedTop,
-            collapsedTop: collapsedTop
-        )
-        dragTranslation = 0
-        isTrackingDrag = false
-        dragStartAllowsSheetDrag = false
+    mutating func settle(at target: SheetState) {
+        sheetState = target
+        // Building the navigation bar at release can stall the spring's first frames.
+        // Keep the existing bar through an aborted pull and hide it as we close.
+        if isCollapsed { showsExpandedToolbar = false }
+        resetDragTracking()
         scrollDragStartedFromSettledTop = false
         isHandleDragActive = false
     }
@@ -205,8 +179,9 @@ struct PostCommentsSheetPresentation {
         dragTranslation = 0
     }
 
-    mutating func finishUpvoteSuppressionIfIdle() {
-        guard !isTrackingDrag, !isHandleDragActive else { return }
+    mutating func finishSettling(at target: SheetState) {
+        guard sheetState == target, !isInteractiveMove else { return }
+        showsExpandedToolbar = isExpanded
         suppressesCollapsedUpvote = false
     }
 }
@@ -220,8 +195,8 @@ struct PostCommentsSheetLayout {
     let controlsTop: CGFloat
     let expansionProgress: CGFloat
     let handleTopInset: CGFloat
+    let handleCenterY: CGFloat
     let expandedCommentsTopInset: CGFloat
-    let contentFadeProgress: CGFloat
 
     init(
         safeInsets: UIEdgeInsets,
@@ -231,7 +206,7 @@ struct PostCommentsSheetLayout {
         controlsHeight: CGFloat,
         dragTranslation: CGFloat,
         isExpanded: Bool,
-        expandedCommentsTopInset: (CGFloat) -> CGFloat
+        expandedChromeHeight: CGFloat
     ) {
         self.containerSize = containerSize
         commentsViewport = CGRect(
@@ -252,7 +227,7 @@ struct PostCommentsSheetLayout {
 
         let controlsOffset = max(controlsHeight, PostCommentsSheetMetrics.collapsedBrowserControlsHeight)
             + PostCommentsSheetMetrics.collapsedBrowserControlsSpacing
-        controlsTop = alignedTop - controlsOffset
+        controlsTop = collapsedTop - controlsOffset
 
         if collapsedTop > expandedTop {
             expansionProgress = 1 - ((alignedTop - expandedTop) / (collapsedTop - expandedTop))
@@ -260,73 +235,34 @@ struct PostCommentsSheetLayout {
             expansionProgress = isExpanded ? 1 : 0
         }
 
-        handleTopInset = safeInsets.top * min(max(expansionProgress, 0), 1)
-        self.expandedCommentsTopInset = expandedCommentsTopInset(safeInsets.top)
-        contentFadeProgress = min(max(expansionProgress, 0), 1)
+        // The navigation bar changes the proxy's safe area as it appears.
+        // Interpolate between fixed centers so the handle never jumps ahead.
+        let collapsedCenter = PostCommentsSheetMetrics.handleAreaHeight / 2
+        let expandedCenter = safeInsets.top + expandedChromeHeight / 2
+        handleCenterY = collapsedCenter + (expandedCenter - collapsedCenter) * expansionProgress
+        handleTopInset = safeInsets.top * expansionProgress
+        expandedCommentsTopInset = safeInsets.top + expandedChromeHeight
+            + PostCommentsSheetMetrics.expandedContentSpacing
     }
 }
 
-/// A settle animation that starts at the drag gesture's release velocity: the
-/// SwiftUI analog of UIKit's
-/// `UIView.animate(...usingSpringWithDamping:initialSpringVelocity:)`, which
-/// cannot drive this SwiftUI-owned layout directly. The sheet keeps the
-/// finger's speed through the release instead of restarting from rest, then
-/// glides the rest of the way on a critically damped spring (no overshoot).
-struct SheetSettleAnimation: CustomAnimation {
-    static let defaultStiffness: CGFloat = 32
-    static let maximumDuration: TimeInterval = 0.4
+struct SheetMotion {
+    static let spring = Spring.smooth(duration: 0.32)
 
-    /// Release velocity in progress units per second, normalized against the
-    /// remaining travel and clamped to `stiffness`, the threshold past which
-    /// a critically damped spring would overshoot its resting position.
-    private let initialVelocity: CGFloat
-    private let stiffness: CGFloat
+    let target: SheetState
+    let initialVelocity: Double
 
-    /// - Parameters:
-    ///   - velocity: Release velocity along the sheet's vertical axis in
-    ///     points per second (positive drives the sheet downward).
-    ///   - distance: Signed distance from the release position to the settle
-    ///     target in points (positive when the target is below).
-    init(velocity: CGFloat, distance: CGFloat, stiffness: CGFloat = Self.defaultStiffness) {
-        self.stiffness = stiffness
-        var normalizedVelocity: CGFloat = 0
-        if abs(distance) > 0.5 {
-            normalizedVelocity = min(max(velocity / distance, 0), stiffness)
-            if !normalizedVelocity.isFinite {
-                normalizedVelocity = 0
-            }
-        }
-        initialVelocity = normalizedVelocity
+    init(target: SheetState, velocity: CGFloat = 0, distance: CGFloat = 0) {
+        self.target = target
+        // A critically damped spring overshoots if it starts faster than its
+        // natural frequency in units of the remaining distance per second.
+        let limit = sqrt(Self.spring.stiffness / Self.spring.mass)
+        let normalized = abs(distance) > 0.5 ? velocity / distance : 0
+        initialVelocity = normalized.isFinite ? min(max(normalized, 0), limit) : 0
     }
 
-    var duration: TimeInterval {
-        Self.maximumDuration
-    }
-
-    func animate<V: VectorArithmetic>(
-        value: V,
-        time: TimeInterval,
-        context: inout AnimationContext<V>
-    ) -> V? {
-        guard time >= 0, time < duration else { return nil }
-        let progress = Self.progress(
-            at: time,
-            stiffness: stiffness,
-            initialVelocity: initialVelocity
-        )
-        var scaledValue = value
-        scaledValue.scale(by: progress)
-        return scaledValue
-    }
-
-    /// Closed-form critically damped spring:
-    /// `x(t) = 1 - (1 + (ω - v₀)·t)·e^(-ωt)` with `x(0) = 0`, `x'(0) = v₀`.
-    static func progress(
-        at time: TimeInterval,
-        stiffness: CGFloat,
-        initialVelocity: CGFloat
-    ) -> CGFloat {
-        let elapsed = CGFloat(time)
-        return 1 - (1 + (stiffness - initialVelocity) * elapsed) * exp(-stiffness * elapsed)
+    func animation(reduceMotion: Bool) -> Animation? {
+        guard !reduceMotion else { return nil }
+        return .interpolatingSpring(Self.spring, initialVelocity: initialVelocity)
     }
 }

@@ -15,6 +15,12 @@ import SwiftUI
 import UIKit
 import WebKit
 
+enum BrowserViewport {
+    case native
+    case fullBleed
+    case behindComments
+}
+
 @MainActor
 final class BrowserController: ObservableObject {
     @Published var currentURL: URL?
@@ -50,7 +56,8 @@ final class BrowserController: ObservableObject {
     private var mediaPlaybackSuspensionUpdateInFlight = false
     private var pendingMediaPlaybackAction: (() -> Void)?
     private var bottomChromeInset: CGFloat = 0
-    private var usesNativeViewport = false
+    private var viewport: BrowserViewport = .fullBleed
+    private let defaultInsetAdjustment: UIScrollView.ContentInsetAdjustmentBehavior
     private var usesVerticalToolbar = false
     var hasConfiguredObscuredInsets = false
 
@@ -74,6 +81,7 @@ final class BrowserController: ObservableObject {
         )
         let browserWebView = ChromeAwareWebView(frame: .zero, configuration: configuration)
         webView = browserWebView
+        defaultInsetAdjustment = browserWebView.scrollView.contentInsetAdjustmentBehavior
         pageView = BrowserPageView(page: browserWebView)
         webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.topEdgeEffect.isHidden = true
@@ -203,15 +211,16 @@ final class BrowserController: ObservableObject {
 
     func applyBottomChromeInset(
         _ bottomInset: CGFloat,
-        usesNativeViewport: Bool = false,
+        viewport: BrowserViewport,
         usesVerticalToolbar: Bool = false
     ) {
         self.usesVerticalToolbar = usesVerticalToolbar
-        if self.usesNativeViewport != usesNativeViewport {
-            self.usesNativeViewport = usesNativeViewport
-            if usesNativeViewport && hasConfiguredObscuredInsets {
+        if self.viewport != viewport {
+            self.viewport = viewport
+            if viewport == .native && hasConfiguredObscuredInsets {
                 for webView in webViews {
                     webView.obscuredContentInsets = .zero
+                    webView.scrollView.contentInsetAdjustmentBehavior = defaultInsetAdjustment
                     webView.scrollView.contentInset = .zero
                     webView.scrollView.verticalScrollIndicatorInsets = .zero
                 }
@@ -226,7 +235,7 @@ final class BrowserController: ObservableObject {
     }
 
     func updateChromeInsets() {
-        guard let window = pageView.window, !usesNativeViewport || usesVerticalToolbar else { return }
+        guard let window = pageView.window, viewport != .native || usesVerticalToolbar else { return }
         // A vertical toolbar leaves the top unobscured. Keep native sizing and
         // scrolling, but exclude the navigation container's inherited top inset.
         let obscuredInsets = UIEdgeInsets(
@@ -239,29 +248,36 @@ final class BrowserController: ObservableObject {
             if !hasConfiguredObscuredInsets || webView.obscuredContentInsets != obscuredInsets {
                 webView.obscuredContentInsets = obscuredInsets
             }
-            if !usesNativeViewport {
-                applyScrollViewBottomInset(bottomChromeInset, to: webView.scrollView)
+            if viewport != .native {
+                applyScrollViewInsets(obscuredInsets, to: webView.scrollView)
             }
         }
         hasConfiguredObscuredInsets = true
     }
 
-    private func applyScrollViewBottomInset(_ bottomInset: CGFloat, to scrollView: UIScrollView) {
+    private func applyScrollViewInsets(_ obscuredInsets: UIEdgeInsets, to scrollView: UIScrollView) {
+        // The comments bar appears over the page. Its changing safe area must not
+        // scroll the article or Reader while the sheet moves.
+        let adjustment = viewport == .behindComments ? .never : defaultInsetAdjustment
+        if scrollView.contentInsetAdjustmentBehavior != adjustment {
+            scrollView.contentInsetAdjustmentBehavior = adjustment
+        }
+        let topInset = viewport == .behindComments ? obscuredInsets.top : 0
         let automaticBottomInset = max(
             scrollView.adjustedContentInset.bottom - scrollView.contentInset.bottom,
             0
         )
-        let inset = max(bottomInset - automaticBottomInset, 0)
-
-        if abs(scrollView.contentInset.bottom - inset) > 0.5 {
-            var contentInset = scrollView.contentInset
-            contentInset.bottom = inset
+        let bottomInset = max(bottomChromeInset - automaticBottomInset, 0)
+        var contentInset = scrollView.contentInset
+        if abs(contentInset.top - topInset) > 0.5 || abs(contentInset.bottom - bottomInset) > 0.5 {
+            contentInset.top = topInset
+            contentInset.bottom = bottomInset
             scrollView.contentInset = contentInset
         }
 
-        if abs(scrollView.verticalScrollIndicatorInsets.bottom - inset) > 0.5 {
+        if abs(scrollView.verticalScrollIndicatorInsets.bottom - bottomInset) > 0.5 {
             var indicatorInsets = scrollView.verticalScrollIndicatorInsets
-            indicatorInsets.bottom = inset
+            indicatorInsets.bottom = bottomInset
             scrollView.verticalScrollIndicatorInsets = indicatorInsets
         }
     }
@@ -410,8 +426,6 @@ private final class BrowserNavigationDelegate: NSObject, WKNavigationDelegate {
 enum WebViewAnimations {
     static let standard = Animation.easeInOut(duration: 0.25)
     static let fast = Animation.easeInOut(duration: 0.2)
-    static let panelDuration: TimeInterval = 0.30
-    static let panel = Animation.timingCurve(0.22, 1.0, 0.36, 1.0, duration: panelDuration)
     static let revealDelay: TimeInterval = 0.15
 }
 
@@ -484,6 +498,11 @@ struct EmbeddedWebView: View {
         usesStandardTopToolbar || (isPadLayout && showsToolbar)
     }
 
+    private var viewport: BrowserViewport {
+        if usesSystemBrowserLayout { return .native }
+        return showsToolbar || AdaptiveBrowserControls.usesNativeStoryToolbar ? .fullBleed : .behindComments
+    }
+
     private var extendedBrowserContent: some View {
         GeometryReader { proxy in
             content
@@ -554,7 +573,7 @@ struct EmbeddedWebView: View {
                     url: url,
                     article: article,
                     obscuredBottomInset: obscuredBottomInset,
-                    usesNativeViewport: usesSystemBrowserLayout,
+                    viewport: viewport,
                     usesVerticalToolbar: verticalControlsEdge != nil
                 )
             } else {
@@ -573,7 +592,7 @@ struct EmbeddedWebView: View {
             controller: controller,
             url: url,
             obscuredBottomInset: obscuredBottomInset,
-            usesNativeViewport: usesSystemBrowserLayout,
+            viewport: viewport,
             usesVerticalToolbar: verticalControlsEdge != nil
         )
     }
@@ -744,7 +763,7 @@ private struct BrowserWebView: UIViewRepresentable {
     let controller: BrowserController
     let url: URL
     let obscuredBottomInset: CGFloat
-    let usesNativeViewport: Bool
+    let viewport: BrowserViewport
     let usesVerticalToolbar: Bool
 
     func makeCoordinator() -> Coordinator {
@@ -754,7 +773,11 @@ private struct BrowserWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> BrowserContainerView {
         context.coordinator.requestedURL = url
         controller.setReloadOverride(nil)
-        controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
+        controller.applyBottomChromeInset(
+            obscuredBottomInset,
+            viewport: viewport,
+            usesVerticalToolbar: usesVerticalToolbar
+        )
         if controller.currentURL == nil {
             context.coordinator.scheduleLoad(controller: controller, url: url)
         }
@@ -763,7 +786,11 @@ private struct BrowserWebView: UIViewRepresentable {
 
     func updateUIView(_ container: BrowserContainerView, context: Context) {
         controller.setReloadOverride(nil)
-        controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
+        controller.applyBottomChromeInset(
+            obscuredBottomInset,
+            viewport: viewport,
+            usesVerticalToolbar: usesVerticalToolbar
+        )
         guard context.coordinator.requestedURL != url else { return }
         context.coordinator.requestedURL = url
         context.coordinator.scheduleLoad(controller: controller, url: url)
@@ -795,7 +822,7 @@ private struct UITestArticleView: UIViewRepresentable {
     let url: URL
     let article: UITestArticleContent
     let obscuredBottomInset: CGFloat
-    let usesNativeViewport: Bool
+    let viewport: BrowserViewport
     let usesVerticalToolbar: Bool
 
     func makeCoordinator() -> Coordinator {
@@ -804,7 +831,11 @@ private struct UITestArticleView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> BrowserContainerView {
         let webView = controller.webView
-        controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
+        controller.applyBottomChromeInset(
+            obscuredBottomInset,
+            viewport: viewport,
+            usesVerticalToolbar: usesVerticalToolbar
+        )
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
@@ -823,7 +854,11 @@ private struct UITestArticleView: UIViewRepresentable {
     }
 
     func updateUIView(_ container: BrowserContainerView, context: Context) {
-        controller.applyBottomChromeInset(obscuredBottomInset, usesNativeViewport: usesNativeViewport, usesVerticalToolbar: usesVerticalToolbar)
+        controller.applyBottomChromeInset(
+            obscuredBottomInset,
+            viewport: viewport,
+            usesVerticalToolbar: usesVerticalToolbar
+        )
         guard context.coordinator.loadedArticle != article
             || context.coordinator.loadedURL != url else { return }
         let coordinator = context.coordinator

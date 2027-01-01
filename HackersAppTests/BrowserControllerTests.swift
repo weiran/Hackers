@@ -60,6 +60,39 @@ struct BrowserControllerTests {
         #expect(customReloadCount == 1)
     }
 
+    @Test("The comments navigation bar cannot shift the article underneath the sheet")
+    func commentsToolbarDoesNotChangeArticleInset() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let controller = BrowserController()
+        let scroll = controller.webView.scrollView
+        let originalAdjustment = scroll.contentInsetAdjustmentBehavior
+        controller.applyBottomChromeInset(80, viewport: .behindComments)
+        host.view.addSubview(controller.pageView)
+        controller.pageView.frame = host.view.bounds
+        window.layoutIfNeeded()
+        let top = window.safeAreaInsets.top
+        #expect(await waitUntil { scroll.adjustedContentInset.top == top })
+
+        host.additionalSafeAreaInsets.top = 54
+        window.layoutIfNeeded()
+        #expect(controller.webView.safeAreaInsets.top == top + 54)
+        #expect(scroll.adjustedContentInset.top == top)
+        #expect(scroll.adjustedContentInset.bottom == 80)
+
+        // A cached page that moves to a wide layout must follow the native bar again.
+        controller.applyBottomChromeInset(0, viewport: .native)
+        window.layoutIfNeeded()
+        #expect(scroll.contentInsetAdjustmentBehavior == originalAdjustment)
+        #expect(scroll.contentInset == .zero)
+        #expect(scroll.adjustedContentInset.top == top + 54)
+    }
+
     @Test("Media playback suspension completes before loading HTML and toggles cleanly")
     func mediaPlaybackSuspensionSequencesLoads() async throws {
         let controller = BrowserController(mediaPlaybackSuspended: true)
