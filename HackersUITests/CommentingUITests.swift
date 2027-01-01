@@ -123,5 +123,20 @@ final class CommentingUITests: HackersUITestCase {
         // Scrolling the test to this row would mask a missing or premature app scroll.
         assertScrolledToComment(commentRow(UITestFixtureReference.submittedCommentID))
         attachScreenshot("Submitted comment in context")
+
+        // Next should advance from the newly inserted row.
+        assertHittable(nextCommentButton).tap()
+        assertScrolledToComment(commentRow(UITestFixtureReference.firstNestedReplyID))
+
+        // This comment cannot reach the top until the keyboard reduces the visible height.
+        let nearEnd = UITestFixtureReference.laterScreenshotCommentID
+        commentsList.swipeUp(velocity: .fast)
+        scroll(commentsList, untilVisible: replyButton(commentID: nearEnd))
+        assertHittable(replyButton(commentID: nearEnd)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        assertScrolledToComment(commentRow(nearEnd))
+        attachScreenshot("Reply near the end of the discussion")
+        assertHittable(app.buttons[AccessibilityIdentifier.Comments.composerCancel]).tap()
+        waitForNonExistence(app.keyboards.firstMatch, timeout: 5)
     }
 }
