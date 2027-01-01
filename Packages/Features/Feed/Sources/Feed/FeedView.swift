@@ -69,7 +69,7 @@ public struct FeedView<Store: NavigationStoreProtocol>: View {
                 feedOptions([.ask, .show, .jobs])
                 Divider()
                 Button(
-                    filterCount > 0 ? "Story Filters (\(filterCount))" : "Story Filters",
+                    filterCount > 0 ? "Filters (\(filterCount))" : "Filters",
                     systemImage: "line.3.horizontal.decrease",
                     action: showFilters
                 )

@@ -720,13 +720,13 @@ final class FeedAndSettingsUITests: HackersUITestCase {
         assertAbsent(undoButton)
 
         // 2. Filters belongs below the last category, outside the navigation bar.
-        let filters = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Story Filters'")).firstMatch
+        let filters = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Filters'")).firstMatch
         XCTAssertFalse(filters.exists)
         attachScreenshot("Feed before opening menu")
         assertHittable(feedMenu("Top")).tap()
         let jobs = assertHittable(app.buttons["Jobs"])
         XCTAssertGreaterThan(assertHittable(filters).frame.minY, jobs.frame.maxY)
-        attachScreenshot("Feed menu with Story Filters")
+        attachScreenshot("Feed menu with Filters")
         jobs.tap()
         assertHasVisibleIntersection(jobRow, in: feed, timeout: 8)
 
