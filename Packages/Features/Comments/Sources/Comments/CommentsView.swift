@@ -51,6 +51,7 @@ public struct CommentsView<Store: NavigationStoreProtocol>: View {
     private let titleVisible: Binding<Bool>?
     private let toolbarGeometry: CommentsToolbarGeometry?
     private let isInteractionEnabled: Bool
+    private let recordsResolvedLinkVisit: Bool
     private let onPostLinkTap: (() -> Void)?
     private let onTitleDragChanged: ((DragGesture.Value) -> Void)?
     private let onTitleDragEnded: ((DragGesture.Value) -> Void)?
@@ -59,6 +60,7 @@ public struct CommentsView<Store: NavigationStoreProtocol>: View {
     @State private var viewModel: CommentsViewModel
     @State private var votingViewModel: VotingViewModel
     @State private var titleVisibility: CommentsHeaderTitleVisibility
+    private let highlightedCommentID: Int?
     @State private var pendingCommentID: Int?
     @State private var replyScrollTarget: Int?
     @State private var composer: CommentComposerModel
@@ -81,6 +83,7 @@ public extension CommentsView {
         toolbarGeometry: CommentsToolbarGeometry? = nil,
         titleVisible: Binding<Bool>? = nil,
         isInteractionEnabled: Bool = true,
+        recordsResolvedLinkVisit: Bool = false,
         onPostLinkTap: (() -> Void)? = nil,
         onTitleDragChanged: ((DragGesture.Value) -> Void)? = nil,
         onTitleDragEnded: ((DragGesture.Value) -> Void)? = nil,
@@ -100,6 +103,7 @@ public extension CommentsView {
         self.titleVisible = titleVisible
         self.toolbarGeometry = toolbarGeometry
         self.isInteractionEnabled = isInteractionEnabled
+        self.recordsResolvedLinkVisit = recordsResolvedLinkVisit
         self.onPostLinkTap = onPostLinkTap
         self.onTitleDragChanged = onTitleDragChanged
         self.onTitleDragEnded = onTitleDragEnded
@@ -107,7 +111,10 @@ public extension CommentsView {
         self.onPostHeaderDragEnded = onPostHeaderDragEnded
         _titleVisibility = State(initialValue: headerTitleVisibility ?? CommentsHeaderTitleVisibility())
         let initialTargetID = targetCommentID ?? (initialPost == nil && viewModel == nil ? postID : nil)
-        _pendingCommentID = State(initialValue: initialTargetID)
+        highlightedCommentID = targetCommentID
+        // A fold can reconstruct the detail after the reader has scrolled past the reply.
+        let restoring = navigationStore.commentScrollAnchor(for: postID) != nil
+        _pendingCommentID = State(initialValue: restoring ? nil : initialTargetID)
         let resolvedViewModel = viewModel ?? CommentsViewModel(postID: postID, initialPost: initialPost)
         _viewModel = State(initialValue: resolvedViewModel)
         _composer = State(initialValue: resolvedViewModel.composer)
@@ -198,6 +205,7 @@ public extension CommentsView {
                     viewModel: viewModel,
                     votingViewModel: votingViewModel,
                     pendingCommentID: $pendingCommentID,
+                    highlightedCommentID: highlightedCommentID,
                     canComment: canComment,
                     composer: composer,
                     replyScrollTarget: $replyScrollTarget,
@@ -252,6 +260,9 @@ public extension CommentsView {
             }
             await viewModel.loadComments(ensuringCommentID: pendingCommentID)
             guard !Task.isCancelled else { return }
+            if recordsResolvedLinkVisit {
+                await viewModel.recordResolvedLinkVisit()
+            }
             if let targetID = pendingCommentID {
                 _ = viewModel.revealComment(withId: targetID)
             }

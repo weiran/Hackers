@@ -557,7 +557,7 @@ struct CommentsSheetTopChrome: View {
 }
 
 struct StableCommentsHost: View, @preconcurrency Equatable {
-    let navigationStore: NavigationStore
+    let navigationStore: ReadingNavigation
     /// Make the bar axis part of equality. The persistent split-view detail can otherwise
     /// skip this host during a display transfer and leave the navigation bar hidden.
     let usesVerticalBrowserControls: Bool
@@ -597,7 +597,7 @@ struct StableCommentsHost: View, @preconcurrency Equatable {
     }
 
     var body: some View {
-        CommentsView<NavigationStore>(
+        CommentsView<ReadingNavigation>(
             navigationStore: navigationStore,
             postID: postID,
             showsPostHeader: showsPostHeader,

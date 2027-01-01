@@ -17,35 +17,59 @@ import SwiftUI
 public final class FeedViewModel: @unchecked Sendable {
     public var isLoadingMore = false
     public private(set) var paginationError: Error?
-    public var postType: Domain.PostType = .news
+    public private(set) var postType: Domain.PostType = .news
+    public private(set) var bestRange: BestRange = .default
 
-    private var postIds: Set<Int> = Set()
-    private var pageIndex = 1
-    private var lastPostId = 0
+    private var paginator = FeedPaginator()
     private var feedGeneration = 0
+    private var fetchedFeedPosts: [Domain.Post] = []
+    private var hiddenByReadPostIDs: Set<Int> = []
+    private var isShowingReadPostsOverride = false
 
     private let postUseCase: any PostUseCase
     private let voteUseCase: any VoteUseCase
     private let bookmarksController: BookmarksController
     private let readStatusController: ReadStatusController
+    private let storyFiltersController: StoryFiltersController
     private let searchUseCase: any SearchUseCase
+    private let historyController: HistoryController
     private let feedLoader: LoadingStateManager<[Domain.Post]>
     private var settingsUseCase: any SettingsUseCase
     private var settingsCancellable: AnyCancellable?
     private var bookmarksObservation: AnyCancellable?
     private var readStatusObservation: AnyCancellable?
+    private var storyFiltersObservation: AnyCancellable?
+    private var settingsReloadTask: Task<Void, Never>?
+    private var filterBackfillTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var rememberFeedCategorySetting: Bool
     private var searchResultIds: Set<Int> = Set()
     private let searchHitsPerPage = 20
 
+    private var pageFetcher: FeedPageFetcher {
+        FeedPageFetcher(
+            postUseCase: postUseCase,
+            searchUseCase: searchUseCase,
+            searchHitsPerPage: searchHitsPerPage
+        )
+    }
+
     public var posts: [Domain.Post] { feedLoader.data }
     public var isLoading: Bool { feedLoader.isLoading }
     public var error: Error? { feedLoader.error }
+    public var isAllCaughtUp: Bool {
+        posts.isEmpty && error == nil && fetchedFeedPosts.contains {
+            hiddenByReadPostIDs.contains($0.id) && !storyFiltersController.matches($0)
+        }
+    }
+    public var isAllFilteredOut: Bool {
+        posts.isEmpty && error == nil && !fetchedFeedPosts.isEmpty && !isAllCaughtUp
+    }
     public var showThumbnails: Bool
     private var tapToOpen: TapToOpen
     public var compactFeedDesign: Bool
-    public var dimReadPosts: Bool
+    public var readPostsDisplay: ReadPostsDisplay
+    public var dimsReadPosts: Bool { readPostsDisplay.dimsReadPosts }
     public private(set) var searchAuthor: String?
     public var searchQuery: String = ""
     public var searchResults: [Domain.Post] = []
@@ -59,8 +83,13 @@ public final class FeedViewModel: @unchecked Sendable {
     public var hasActiveSearch: Bool {
         searchAuthor != nil || !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
-    public var displayedPosts: [Domain.Post] {
-        hasActiveSearch ? searchResults : posts
+
+    private var shouldHideReadPosts: Bool {
+        postType != .bookmarks && readPostsDisplay.hidesReadPosts && !isShowingReadPostsOverride
+    }
+
+    private var hasLoadedOrIsLoadingFeed: Bool {
+        feedLoader.hasAttemptedLoad || isLoading || !posts.isEmpty
     }
 
     @MainActor
@@ -70,28 +99,41 @@ public final class FeedViewModel: @unchecked Sendable {
         settingsUseCase: any SettingsUseCase = DependencyContainer.shared.getSettingsUseCase(),
         bookmarksController: BookmarksController? = nil,
         readStatusController: ReadStatusController? = nil,
-        searchUseCase: any SearchUseCase = DependencyContainer.shared.getSearchUseCase()
+        storyFiltersController: StoryFiltersController? = nil,
+        searchUseCase: any SearchUseCase = DependencyContainer.shared.getSearchUseCase(),
+        historyController: HistoryController? = nil,
+        bookmarksOnly: Bool = false
     ) {
         self.postUseCase = postUseCase
         self.voteUseCase = voteUseCase
         self.settingsUseCase = settingsUseCase
         self.bookmarksController = bookmarksController ?? DependencyContainer.shared.makeBookmarksController()
         self.readStatusController = readStatusController ?? DependencyContainer.shared.makeReadStatusController()
+        self.storyFiltersController = storyFiltersController ?? DependencyContainer.shared.makeStoryFiltersController()
         self.searchUseCase = searchUseCase
+        self.historyController = historyController ?? DependencyContainer.shared.makeHistoryController()
         showThumbnails = settingsUseCase.showThumbnails
         tapToOpen = settingsUseCase.tapToOpen
         compactFeedDesign = settingsUseCase.compactFeedDesign
-        dimReadPosts = settingsUseCase.dimReadPosts
+        readPostsDisplay = settingsUseCase.readPostsDisplay
         let rememberSetting = settingsUseCase.rememberFeedCategory
         rememberFeedCategorySetting = rememberSetting
-        if rememberSetting, let storedPostType = settingsUseCase.lastFeedCategory {
-            postType = storedPostType
+        let initialPostType: Domain.PostType
+        if bookmarksOnly {
+            initialPostType = .bookmarks
+        } else if rememberSetting, let storedPostType = settingsUseCase.lastFeedCategory, storedPostType != .bookmarks {
+            initialPostType = storedPostType
+        } else {
+            initialPostType = .news
         }
+        postType = initialPostType
+        paginator = FeedPaginator(usesCursorPagination: initialPostType.usesCursorPagination)
         feedLoader = LoadingStateManager(initialData: [])
         configureFeedLoader()
         settingsCancellable = startObservingSettings()
         bookmarksObservation = startObservingBookmarks()
         readStatusObservation = startObservingReadStatus()
+        storyFiltersObservation = startObservingStoryFilters()
     }
 }
 
@@ -103,36 +145,97 @@ extension FeedViewModel {
 
     @MainActor
     public func loadNextPage() async {
-        guard !isLoadingMore && !isLoading && !posts.isEmpty else { return }
-        guard postType != .bookmarks else { return }
+        guard !isLoadingMore, !isLoading, !fetchedFeedPosts.isEmpty,
+              postType != .bookmarks, !paginator.hasReachedEnd else { return }
 
         let generation = feedGeneration
+        var localPaginator = paginator
         isLoadingMore = true
         paginationError = nil
         defer {
             if generation == feedGeneration { isLoadingMore = false }
         }
 
-        let usesCursorPagination = postType.usesCursorPagination
-        let requestedPage = usesCursorPagination ? pageIndex : pageIndex + 1
-        let requestedNextID = usesCursorPagination ? (posts.last?.id ?? lastPostId) : lastPostId
-
         do {
-            let fetchedPosts = try await postUseCase.getPosts(
-                type: postType,
-                page: requestedPage,
-                nextId: requestedNextID > 0 ? requestedNextID : nil,
-            )
-
-            await bookmarksController.refreshBookmarks()
-            await readStatusController.refreshReadStatus()
+            await storyFiltersController.refreshFilters()
             guard generation == feedGeneration else { return }
-            let newPosts = annotatedPosts(from: fetchedPosts).filter { postIds.insert($0.id).inserted }
-            feedLoader.data.append(contentsOf: newPosts)
-            pageIndex = requestedPage
-            lastPostId = requestedNextID
+            _ = try await loadPages(using: &localPaginator, generation: generation, appending: true)
         } catch {
-            if generation == feedGeneration { paginationError = error }
+            guard generation == feedGeneration else { return }
+            paginationError = error
+        }
+    }
+
+    private func loadPages(
+        using localPaginator: inout FeedPaginator,
+        generation: Int,
+        appending: Bool
+    ) async throws -> FeedBatchResult? {
+        let fetcher = pageFetcher
+        let type = postType
+        let range = bestRange
+        return try await localPaginator.loadBatch(
+            fetchPage: { request in
+                try await fetcher.fetchPage(
+                    postType: type, bestRange: range, page: request.page, nextId: request.cursorID
+                )
+            },
+            annotate: { rawPosts in
+                await self.bookmarksController.refreshBookmarks()
+                await self.readStatusController.refreshReadStatus()
+                return self.annotatedPosts(from: rawPosts)
+            },
+            shouldContinue: { self.feedGeneration == generation },
+            onPageConsumed: { cursor, page in
+                // A later request in this batch can fail. Advance the cursor and retain
+                // its rows together so removing a filter can always restore them.
+                guard appending, self.feedGeneration == generation else { return }
+                self.paginator = cursor
+                self.fetchedFeedPosts.append(contentsOf: page.allPosts)
+                if self.shouldHideReadPosts {
+                    self.hiddenByReadPostIDs.formUnion(page.allPosts.filter(\.isRead).map(\.id))
+                }
+                self.feedLoader.data.append(contentsOf: page.visiblePosts)
+            },
+            shouldInclude: { post in
+                !self.storyFiltersController.matches(post) && (!self.shouldHideReadPosts || !post.isRead)
+            }
+        )
+    }
+
+    @MainActor
+    public func showReadPosts() {
+        guard isAllCaughtUp else { return }
+        isShowingReadPostsOverride = true
+        hiddenByReadPostIDs.removeAll(keepingCapacity: true)
+        feedLoader.data = visibleFeedPosts()
+    }
+
+    @MainActor
+    @discardableResult
+    public func hideDomain(_ domain: String) async -> Bool {
+        do {
+            let previous = storyFiltersController.filters
+            let updated = try await storyFiltersController.addDomain(domain)
+            guard updated != previous else { return false }
+            applyCurrentStoryFilters()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    @MainActor
+    @discardableResult
+    public func unhideDomain(_ domain: String) async -> Bool {
+        do {
+            let previous = storyFiltersController.filters
+            let updated = try await storyFiltersController.removeDomain(domain)
+            guard updated != previous else { return false }
+            applyCurrentStoryFilters()
+            return true
+        } catch {
+            return false
         }
     }
 
@@ -156,31 +259,42 @@ extension FeedViewModel {
 
     private func fetchFeed() async throws -> [Domain.Post] {
         let generation = feedGeneration
-        let posts: [Domain.Post]
-        if postType == .bookmarks {
+        let activePostType = postType
+        if activePostType == .bookmarks {
             let storedPosts = await bookmarksController.bookmarkedPosts()
             await readStatusController.refreshReadStatus()
-            posts = readStatusController.annotatedPosts(from: storedPosts)
-        } else {
-            await bookmarksController.refreshBookmarks()
-            await readStatusController.refreshReadStatus()
             guard generation == feedGeneration else { return [] }
-            let fetched = try await postUseCase.getPosts(
-                type: postType, page: pageIndex, nextId: lastPostId > 0 ? lastPostId : nil
-            )
-            posts = annotatedPosts(from: fetched)
+            let annotated = readStatusController.annotatedPosts(from: storedPosts)
+            var seen: Set<Int> = []
+            let unique = annotated.filter { seen.insert($0.id).inserted }
+            paginator.reset(usesCursorPagination: false)
+            fetchedFeedPosts = []
+            hiddenByReadPostIDs = []
+            return unique
         }
-        // LoadingStateManager protects its data, but the ID index and cursor
-        // belong to this model and must follow the same feed refresh.
+
+        _ = await storyFiltersController.refreshFilters()
         guard generation == feedGeneration else { return [] }
-        postIds.removeAll(keepingCapacity: true)
-        return posts.filter { postIds.insert($0.id).inserted }
+
+        var localPaginator = FeedPaginator(usesCursorPagination: activePostType.usesCursorPagination)
+        guard let batch = try await loadPages(using: &localPaginator, generation: generation, appending: false),
+              generation == feedGeneration else { return [] }
+
+        // Commit a refresh atomically. While it loads the user may change filters,
+        // so project the entire batch using the rules in effect now.
+        paginator = localPaginator
+        fetchedFeedPosts = batch.allPosts
+        hiddenByReadPostIDs = shouldHideReadPosts ? Set(batch.allPosts.filter(\.isRead).map(\.id)) : []
+        return visibleFeedPosts()
     }
 
     @MainActor
     public func changePostType(_ newType: Domain.PostType) async {
-        guard postType != newType else { return }
+        guard postType != .bookmarks, newType != .bookmarks, postType != newType else { return }
 
+        settingsReloadTask?.cancel()
+        settingsReloadTask = nil
+        bestRange = .default
         postType = newType
         persistLastFeedCategoryIfNeeded()
         reset(clearPosts: true)  // Clear posts immediately to prevent flash of old data
@@ -188,13 +302,27 @@ extension FeedViewModel {
     }
 
     @MainActor
+    public func changeBestRange(_ range: BestRange) async {
+        guard postType == .best, bestRange != range else { return }
+
+        settingsReloadTask?.cancel()
+        settingsReloadTask = nil
+        bestRange = range
+        reset(clearPosts: true)
+        await feedLoader.refresh()
+    }
+
+    @MainActor
     private func reset(clearPosts: Bool = false) {
         if clearPosts {
             feedLoader.data = []
+            fetchedFeedPosts = []
+            hiddenByReadPostIDs = []
+            paginator.reset(usesCursorPagination: postType.usesCursorPagination)
         }
-        postIds = Set()
-        pageIndex = 1
-        lastPostId = 0
+        filterBackfillTask?.cancel()
+        filterBackfillTask = nil
+        isShowingReadPostsOverride = false
         feedGeneration += 1
         isLoadingMore = false
         paginationError = nil
@@ -225,6 +353,20 @@ extension FeedViewModel {
     // Algolia has no session-specific vote links. Resolve them only on an explicit tap.
     public func resolveProfileVote(for post: Domain.Post) async throws -> Domain.Post {
         guard post.voteLinks == nil else { return post }
+        return try await resolveVoteLinks(for: post)
+    }
+
+    public func resolveVote(for post: Domain.Post) async throws -> Domain.Post {
+        guard post.voteLinks == nil else { return post }
+        var resolved = try await resolveVoteLinks(for: post)
+        if let current = posts.first(where: { $0.id == post.id }) {
+            resolved.isRead = current.isRead
+            resolved.isBookmarked = current.isBookmarked
+        }
+        return resolved
+    }
+
+    private func resolveVoteLinks(for post: Domain.Post) async throws -> Domain.Post {
         var resolved = try await postUseCase.getPost(id: post.id)
         guard resolved.id == post.id else { throw HackersKitError.requestFailure }
         resolved.comments = nil
@@ -243,6 +385,9 @@ extension FeedViewModel {
         if let index = feedLoader.data.firstIndex(where: { $0.id == updatedPost.id }) {
             feedLoader.data[index] = postToStore
         }
+        if let fetchedIndex = fetchedFeedPosts.firstIndex(where: { $0.id == updatedPost.id }) {
+            fetchedFeedPosts[fetchedIndex] = postToStore
+        }
         if let searchIndex = searchResults.firstIndex(where: { $0.id == updatedPost.id }) {
             searchResults[searchIndex] = postToStore
         }
@@ -259,6 +404,9 @@ extension FeedViewModel {
     private func updateBookmarkState(for postId: Int, isBookmarked: Bool) {
         if let index = feedLoader.data.firstIndex(where: { $0.id == postId }) {
             feedLoader.data[index].isBookmarked = isBookmarked
+        }
+        if let index = fetchedFeedPosts.firstIndex(where: { $0.id == postId }) {
+            fetchedFeedPosts[index].isBookmarked = isBookmarked
         }
         if let index = searchResults.firstIndex(where: { $0.id == postId }) {
             searchResults[index].isBookmarked = isBookmarked
@@ -301,12 +449,18 @@ extension FeedViewModel {
         Task { [readStatusController] in
             await readStatusController.markRead(postID: post.id)
         }
+        Task { [historyController] in
+            await historyController.recordVisit(post: post)
+        }
     }
 
     @MainActor
     private func updateReadState(for postId: Int, isRead: Bool) {
         if let index = feedLoader.data.firstIndex(where: { $0.id == postId }) {
             feedLoader.data[index].isRead = isRead
+        }
+        if let index = fetchedFeedPosts.firstIndex(where: { $0.id == postId }) {
+            fetchedFeedPosts[index].isRead = isRead
         }
         if let index = searchResults.firstIndex(where: { $0.id == postId }) {
             searchResults[index].isRead = isRead
@@ -322,9 +476,7 @@ extension FeedViewModel {
             await readStatusController.refreshReadStatus()
             guard postType == .bookmarks else { return }
             let annotatedPosts = readStatusController.annotatedPosts(from: posts)
-            let updatedPostIds = Set(annotatedPosts.map(\.id))
             withAnimation(.easeInOut) {
-                postIds = updatedPostIds
                 feedLoader.data = annotatedPosts
             }
         }
@@ -334,11 +486,6 @@ extension FeedViewModel {
         guard author != searchAuthor else { return }
         searchAuthor = author
         updateSearchQuery(searchQuery)
-    }
-
-    func closeSearch() {
-        searchAuthor = nil
-        updateSearchQuery("")
     }
 
     @MainActor
@@ -434,7 +581,6 @@ extension FeedViewModel {
             await readStatusController.refreshReadStatus()
             guard postType == .bookmarks else { return }
             feedLoader.data = readStatusController.annotatedPosts(from: posts)
-            postIds = Set(posts.map(\.id))
         } else {
             feedLoader.data = bookmarksController.annotatedPosts(from: feedLoader.data)
         }
@@ -447,11 +593,52 @@ private extension FeedViewModel {
     func configureFeedLoader() {
         // Set up the loading function after initialization.
         feedLoader.setLoadFunction(
-            shouldSkipLoad: { !$0.isEmpty },
+            shouldSkipLoad: { [weak self] posts in
+                if !posts.isEmpty { return true }
+                return MainActor.assumeIsolated {
+                    self?.isAllCaughtUp == true || self?.isAllFilteredOut == true
+                }
+            },
             loadData: { [weak self] in
                 try await self?.fetchFeed() ?? []
             }
         )
+    }
+
+    func visibleFeedPosts() -> [Domain.Post] {
+        // Hide only stories that were already read when their page loaded.
+        // A newly read story stays in place when filters are edited or undone.
+        let visible = fetchedFeedPosts.filter {
+            !hiddenByReadPostIDs.contains($0.id) && !storyFiltersController.matches($0)
+        }
+        return annotatedPosts(from: visible)
+    }
+
+    func applyCurrentStoryFilters() {
+        guard postType != .bookmarks, !fetchedFeedPosts.isEmpty else { return }
+        feedLoader.data = visibleFeedPosts()
+        guard posts.isEmpty, !paginator.hasReachedEnd, !isLoading, !isLoadingMore else { return }
+        filterBackfillTask?.cancel()
+        filterBackfillTask = Task { @MainActor [weak self] in
+            guard !Task.isCancelled, let self, self.posts.isEmpty else { return }
+            await self.loadNextPage()
+        }
+    }
+
+    func startObservingStoryFilters() -> AnyCancellable {
+        storyFiltersController.notificationCenter.publisher(for: .storyFiltersDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.applyCurrentStoryFilters()
+            }
+    }
+
+    func scheduleReadPostsReload() {
+        settingsReloadTask?.cancel()
+        settingsReloadTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.refreshFeed()
+        }
     }
 
     func startObservingSettings() -> AnyCancellable {
@@ -468,12 +655,16 @@ private extension FeedViewModel {
                 if self.compactFeedDesign != compactValue {
                     self.compactFeedDesign = compactValue
                 }
-                let dimReadValue = self.settingsUseCase.dimReadPosts
-                if self.dimReadPosts != dimReadValue {
-                    self.dimReadPosts = dimReadValue
+                let readPostsValue = self.settingsUseCase.readPostsDisplay
+                if self.readPostsDisplay != readPostsValue {
+                    let hidingChanged = self.readPostsDisplay.hidesReadPosts != readPostsValue.hidesReadPosts
+                    self.readPostsDisplay = readPostsValue
+                    if hidingChanged, self.postType != .bookmarks, self.hasLoadedOrIsLoadingFeed {
+                        self.scheduleReadPostsReload()
+                    }
                 }
                 let rememberValue = self.settingsUseCase.rememberFeedCategory
-                if self.rememberFeedCategorySetting != rememberValue {
+                if self.postType != .bookmarks, self.rememberFeedCategorySetting != rememberValue {
                     self.rememberFeedCategorySetting = rememberValue
                     if rememberValue {
                         self.settingsUseCase.lastFeedCategory = self.postType

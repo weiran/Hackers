@@ -1025,6 +1025,118 @@ struct CommentsViewModelTests {
     }
 }
 
+@Suite("CommentsViewModel async post resolution history")
+@MainActor
+struct CommentsViewModelAsyncPostHistoryTests {
+    private func makePost(id: Int) -> Post {
+        Post(
+            id: id,
+            url: URL(string: "https://example.com/\(id)")!,
+            title: "Resolved Post \(id)",
+            age: "1 hour ago",
+            commentsCount: 3,
+            by: "author",
+            score: 12,
+            postType: .news,
+            upvoted: false
+        )
+    }
+
+    @Test("A resolved link records one visit, and later refreshes do not record again")
+    func resolvedPostRecordsOnce() async throws {
+        let post = makePost(id: 501)
+        let postUseCase = MockPostUseCase()
+        postUseCase.mockPost = post
+        let historyUseCase = MockHistoryUseCase()
+        let viewModel = CommentsViewModel(
+            postID: post.id,
+            initialPost: nil,
+            postUseCase: postUseCase,
+            commentUseCase: MockCommentUseCase(),
+            voteUseCase: MockVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: MockBookmarksUseCase()),
+            historyController: HistoryController(historyUseCase: historyUseCase)
+        )
+
+        await viewModel.loadComments()
+        await viewModel.recordResolvedLinkVisit()
+        #expect(await historyUseCase.waitUntilRecordedCount(1))
+        let recorded = await historyUseCase.recordedPosts()
+        #expect(recorded.map(\.id) == [post.id])
+        #expect(recorded.first?.title == post.title)
+
+        await viewModel.refreshComments()
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(historyUseCase.recordedCount == 1)
+    }
+
+    @Test("A post already supplied by list navigation is not re-recorded when comments refresh")
+    func initialPostIsNotRecordedByCommentsResolution() async throws {
+        let post = makePost(id: 502)
+        let postUseCase = MockPostUseCase()
+        postUseCase.mockPost = post
+        let historyUseCase = MockHistoryUseCase()
+        let viewModel = CommentsViewModel(
+            post: post,
+            postUseCase: postUseCase,
+            commentUseCase: MockCommentUseCase(),
+            voteUseCase: MockVoteUseCase(),
+            settingsUseCase: StubSettingsUseCase(showThumbnails: true),
+            bookmarksController: BookmarksController(bookmarksUseCase: MockBookmarksUseCase()),
+            historyController: HistoryController(historyUseCase: historyUseCase)
+        )
+
+        await viewModel.loadComments()
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(historyUseCase.recordedCount == 0)
+    }
+}
+
+final class MockHistoryUseCase: HistoryUseCase, @unchecked Sendable {
+    private let lock = NSLock()
+    private var posts: [Post] = []
+    private var count = 0
+
+    func historyItems() async -> [HistoryItem] {
+        lock.withLock { posts.map { HistoryItem(post: $0, openedAt: Date(timeIntervalSince1970: 1)) } }
+    }
+
+    func recordVisit(post: Post) async {
+        lock.withLock {
+            count += 1
+            posts.removeAll { $0.id == post.id }
+            posts.insert(post, at: 0)
+        }
+    }
+
+    func removeHistory(id: Int) async {
+        lock.withLock { posts.removeAll { $0.id == id } }
+    }
+
+    func clearHistory() async {
+        lock.withLock {
+            posts.removeAll()
+            count = 0
+        }
+    }
+
+    var recordedCount: Int { lock.withLock { count } }
+
+    func recordedPosts() async -> [Post] {
+        lock.withLock { posts }
+    }
+
+    func waitUntilRecordedCount(_ target: Int, timeout: Duration = .seconds(2)) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while lock.withLock({ count }) < target {
+            if ContinuousClock.now >= deadline || Task.isCancelled { return false }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return true
+    }
+}
+
 // MARK: - Mock Classes
 
 final class MockPostUseCase: PostUseCase, @unchecked Sendable {
@@ -1175,7 +1287,7 @@ final class StubSettingsUseCase: SettingsUseCase, @unchecked Sendable {
     var textSize: TextSize = .medium
     var tapToOpen: TapToOpen = .comments
     var compactFeedDesign: Bool = false
-    var dimReadPosts: Bool = true
+    var readPostsDisplay: ReadPostsDisplay = .dim
     private var storedSwipeCollapseThreads: Bool = true
     private var storedShowNextCommentButton: Bool = true
 

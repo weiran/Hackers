@@ -22,18 +22,21 @@ public struct SettingsView: View {
     let onLogout: () async throws -> Void
     let onWhatsNewDismiss: () -> Void
     @State private var viewModel: SettingsViewModel
+    @State private var filtersViewModel: FiltersViewModel
     @State private var mailResult: Result<MFMailComposeResult, Error>?
     @State private var showSupport = false
     @State private var showMailView = false
     @State private var showLogin = false
     @State private var showWhatsNew = false
     @State private var showClearCacheAlert = false
+    @State private var showClearHistoryAlert = false
 #if DEBUG
     @AppStorage("devThumbnailProvider") private var devThumbnailProvider = "weiranzhang"
 #endif
 
     public init(
         viewModel: SettingsViewModel = SettingsViewModel(),
+        filtersViewModel: FiltersViewModel = FiltersViewModel(),
         isAuthenticated: Bool = false,
         currentUsername: String? = nil,
         onLogin: @escaping (String, String) async throws -> Void = { _, _ in },
@@ -41,6 +44,7 @@ public struct SettingsView: View {
         onWhatsNewDismiss: @escaping () -> Void = {}
     ) {
         _viewModel = State(initialValue: viewModel)
+        _filtersViewModel = State(initialValue: filtersViewModel)
         self.isAuthenticated = isAuthenticated
         self.currentUsername = currentUsername
         self.onLogin = onLogin
@@ -174,25 +178,7 @@ public struct SettingsView: View {
                     }
                 }
 
-                Section(header: Text("Feed")) {
-                    Picker(selection: $viewModel.tapToOpen) {
-                        Text("Comments").tag(TapToOpen.comments)
-                        Text("Article").tag(TapToOpen.article)
-                    } label: {
-                        Label("Tap to Open", systemImage: "hand.tap")
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.tapToOpen)
-
-                    Toggle(isOn: $viewModel.rememberFeedCategory) {
-                        Label("Remember Feed Category", systemImage: "list.bullet")
-                    }
-
-                    Toggle(isOn: $viewModel.dimReadPosts) {
-                        Label("Dim Read Posts", systemImage: "circle.lefthalf.filled")
-                    }
-                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.dimReadPosts)
-                }
+                feedSection
 
                 if #available(iOS 27, *) {
                     Section(header: Text("Comments")) {
@@ -232,6 +218,23 @@ public struct SettingsView: View {
                             "This removes cached images, network responses, and in-app browser data to reduce storage."
                         )
                     }
+                    Button(role: .destructive) {
+                        showClearHistoryAlert = true
+                    } label: {
+                        Label("Clear History", systemImage: "clock.arrow.circlepath")
+                    }
+                    .accessibilityIdentifier(AccessibilityIdentifier.Settings.clearHistory)
+                    .alert("Clear History?", isPresented: $showClearHistoryAlert) {
+                        Button("Clear", role: .destructive) {
+                            viewModel.clearHistory()
+                            toastPresenter.show(text: "History cleared", kind: .success)
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(
+                            "This removes your browsing history. Read state and bookmarks are kept."
+                        )
+                    }
                 }
             }
             .listStyle(GroupedListStyle())
@@ -264,10 +267,53 @@ public struct SettingsView: View {
             }
         }
         .textScaling(for: viewModel.textSize)
+        .task {
+            await filtersViewModel.load()
+        }
     }
 }
 
 private extension SettingsView {
+    var feedSection: some View {
+        Section(header: Text("Feed")) {
+            Picker(selection: $viewModel.tapToOpen) {
+                Text("Comments").tag(TapToOpen.comments)
+                Text("Article").tag(TapToOpen.article)
+            } label: {
+                Label("Tap to Open", systemImage: "hand.tap")
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier(AccessibilityIdentifier.Settings.tapToOpen)
+
+            Toggle(isOn: $viewModel.rememberFeedCategory) {
+                Label("Remember Feed Category", systemImage: "list.bullet")
+            }
+
+            Picker(selection: $viewModel.readPostsDisplay) {
+                ForEach(ReadPostsDisplay.allCases, id: \.self) { option in
+                    Text(option.displayName).tag(option)
+                }
+            } label: {
+                Label("Opened Posts", systemImage: "circle.lefthalf.filled")
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier(AccessibilityIdentifier.Settings.readPostsDisplay)
+
+            NavigationLink {
+                FiltersView(viewModel: filtersViewModel)
+            } label: {
+                HStack {
+                    Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
+                    Spacer()
+                    if filtersViewModel.totalCount > 0 {
+                        Text("\(filtersViewModel.totalCount)").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .accessibilityIdentifier(AccessibilityIdentifier.Settings.filters)
+        }
+    }
+
     private func openGitHub() {
         if let url = URL(string: "https://github.com/weiran/hackers") {
             UIApplication.shared.open(url)

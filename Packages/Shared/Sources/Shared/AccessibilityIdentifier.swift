@@ -2,15 +2,24 @@ public enum AccessibilityIdentifier {
     public enum Feed {
         public static let list = "feed.list"
         public static let searchResults = "search.results"
+        public static let accountMenu = "feed.account.menu"
+        public static let filtersButton = "feed.filters"
+        public static let manageFilters = "feed.manageFilters"
+        public static let historyList = "history.list"
         public static let settingsButton = "settings.button"
         public static let searchSortMenu = "search.sort.menu"
         public static let searchAuthor = "search.author"
         public static let authorField = "search.author.field"
         public static let clearSearchAuthor = "search.author.clear"
         public static let searchDateMenu = "search.date.menu"
+        public static let bestRangeMenu = "feed.bestRange.menu"
 
         public static func category(_ value: String) -> String {
             "feed.category.\(value)"
+        }
+
+        public static func bestRange(_ value: String) -> String {
+            "feed.bestRange.\(value)"
         }
 
         public static func post(_ id: Int) -> String {
@@ -19,6 +28,9 @@ public enum AccessibilityIdentifier {
 
         public static let whatsNewPanel = "feed.whatsNewPanel"
         public static let whatsNewPanelDismiss = "feed.whatsNewPanel.dismiss"
+        public static let allCaughtUp = "feed.allCaughtUp"
+        public static let showReadPosts = "feed.showReadPosts"
+        public static let allFilteredOut = "feed.allFilteredOut"
     }
 
     public enum Settings {
@@ -30,9 +42,32 @@ public enum AccessibilityIdentifier {
         public static let compactFeed = "settings.compactFeed"
         public static let linkBrowserMode = "settings.linkBrowserMode"
         public static let safariReaderMode = "settings.safariReaderMode"
-        public static let dimReadPosts = "settings.dimReadPosts"
+        public static let readPostsDisplay = "settings.readPostsDisplay"
+        public static let filters = "settings.filters"
         public static let swipeCollapseThreads = "settings.swipeCollapseThreads"
         public static let showNextCommentButton = "settings.showNextCommentButton"
+        public static let clearHistory = "settings.clearHistory"
+    }
+
+    public enum Filters {
+        public static let list = "filters.list"
+        public static let addPhrase = "filters.addPhrase"
+        public static let addDomain = "filters.addDomain"
+        public static let phraseField = "filters.phraseField"
+        public static let domainField = "filters.domainField"
+
+        public static func phrase(_ value: String) -> String {
+            "filters.phrase.\(value)"
+        }
+
+        public static func domain(_ value: String) -> String {
+            "filters.domain.\(value)"
+        }
+    }
+
+    public enum Toast {
+        public static let banner = "toast.banner"
+        public static let action = "toast.action"
     }
 
     public enum Login {

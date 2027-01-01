@@ -5,7 +5,6 @@ import SwiftUI
 
 struct SearchFilters: View {
     let viewModel: FeedViewModel
-    @Binding var editingAuthor: Bool
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -39,7 +38,7 @@ struct SearchFilters: View {
     }
 
     private var authorFilter: some View {
-        AuthorFilter(author: viewModel.searchAuthor, onChange: viewModel.updateSearchAuthor, editing: $editingAuthor)
+        AuthorFilter(author: viewModel.searchAuthor, onChange: viewModel.updateSearchAuthor)
     }
 
     private var searchSortMenu: some View {
@@ -92,7 +91,7 @@ struct SearchFilters: View {
 private struct AuthorFilter: View {
     let author: String?
     let onChange: (String?) -> Void
-    @Binding var editing: Bool
+    @State private var editing = false
     @State private var draftUsername = ""
 
     private var trimmedDraft: String {

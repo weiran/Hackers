@@ -65,4 +65,46 @@ public struct WidgetSnapshot: Codable, Sendable {
             return false
         }
     }
+
+    public func visibleStories(applying filters: StoryFilters, limit: Int? = nil) -> [WidgetStory] {
+        let filtered = filters.isEmpty
+            ? stories
+            : stories.filter { !filters.matches(title: $0.title, url: $0.url) }
+        if let limit {
+            return Array(filtered.prefix(limit))
+        }
+        return filtered
+    }
+}
+
+public struct WidgetStoryFilters: Codable, Equatable, Sendable {
+    public let filters: StoryFilters
+
+    public init(filters: StoryFilters) {
+        self.filters = filters
+    }
+
+    private static var defaultFileURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WidgetSnapshot.group)?
+            .appendingPathComponent("widget-story-filters.json")
+    }
+
+    public static func load(from fileURL: URL? = nil) -> StoryFilters {
+        guard let url = fileURL ?? defaultFileURL,
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(Self.self, from: data)
+        else { return .empty }
+        return decoded.filters
+    }
+
+    @discardableResult
+    public static func save(_ filters: StoryFilters, to fileURL: URL? = nil) -> Bool {
+        guard let url = fileURL ?? defaultFileURL else { return false }
+        do {
+            try JSONEncoder().encode(Self(filters: filters)).write(to: url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
 }

@@ -12,6 +12,7 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
         case fixtureProfile = "HACKERS_UI_FIXTURE_PROFILE"
         case mediaPlayback = "HACKERS_UI_MEDIA_PLAYBACK"
         case readPostIDs = "HACKERS_UI_READ_POST_IDS"
+        case readPostsDisplay = "HACKERS_UI_READ_POSTS"
         case dimReadPosts = "HACKERS_UI_DIM_READ_POSTS"
         case showThumbnails = "HACKERS_UI_SHOW_THUMBNAILS"
         case safariReaderMode = "HACKERS_UI_SAFARI_READER_MODE"
@@ -82,7 +83,8 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
     public let fixtureProfile: FixtureProfile
     public let mediaPlayback: MediaPlayback
     public let readPostIDs: Set<Int>
-    public let dimReadPosts: Bool
+    public let readPostsDisplay: ReadPostsDisplay
+    public let legacyDimReadPosts: Bool?
     public let showThumbnails: Bool
     public let safariReaderMode: Bool
     public let authenticated: Bool
@@ -97,7 +99,8 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
         fixtureProfile: FixtureProfile = .functional,
         mediaPlayback: MediaPlayback = .standard,
         readPostIDs: Set<Int> = [],
-        dimReadPosts: Bool = true,
+        readPostsDisplay: ReadPostsDisplay = .dim,
+        legacyDimReadPosts: Bool? = nil,
         showThumbnails: Bool = false,
         safariReaderMode: Bool = false,
         authenticated: Bool = false,
@@ -111,7 +114,8 @@ public struct UITestLaunchConfiguration: Equatable, Sendable {
         self.fixtureProfile = fixtureProfile
         self.mediaPlayback = mediaPlayback
         self.readPostIDs = readPostIDs
-        self.dimReadPosts = dimReadPosts
+        self.legacyDimReadPosts = legacyDimReadPosts
+        self.readPostsDisplay = legacyDimReadPosts.map { $0 ? .dim : .show } ?? readPostsDisplay
         self.showThumbnails = showThumbnails
         self.safariReaderMode = safariReaderMode
         self.authenticated = authenticated
@@ -129,7 +133,6 @@ extension UITestLaunchConfiguration {
             EnvironmentKey.articleSource.rawValue: articleSource.rawValue,
             EnvironmentKey.fixtureProfile.rawValue: fixtureProfile.rawValue,
             EnvironmentKey.mediaPlayback.rawValue: mediaPlayback.rawValue,
-            EnvironmentKey.dimReadPosts.rawValue: dimReadPosts ? "1" : "0",
             EnvironmentKey.showThumbnails.rawValue: showThumbnails ? "1" : "0",
             EnvironmentKey.safariReaderMode.rawValue: safariReaderMode ? "1" : "0",
             EnvironmentKey.authenticated.rawValue: authenticated ? "1" : "0",
@@ -137,6 +140,12 @@ extension UITestLaunchConfiguration {
             EnvironmentKey.failFirstCommentLoad.rawValue: failFirstCommentLoad ? "1" : "0",
             EnvironmentKey.commentSubmission.rawValue: commentSubmission.rawValue
         ]
+
+        if let legacyDimReadPosts {
+            environment[EnvironmentKey.dimReadPosts.rawValue] = legacyDimReadPosts ? "1" : "0"
+        } else {
+            environment[EnvironmentKey.readPostsDisplay.rawValue] = readPostsDisplay.rawValue
+        }
 
         if !readPostIDs.isEmpty {
             environment[EnvironmentKey.readPostIDs.rawValue] = readPostIDs
@@ -191,13 +200,12 @@ extension UITestLaunchConfiguration {
 
         let failFirstKey = EnvironmentKey.failFirstCommentLoad.rawValue
         let readPostIDsKey = EnvironmentKey.readPostIDs.rawValue
-        let dimReadPostsKey = EnvironmentKey.dimReadPosts.rawValue
         let showThumbnailsKey = EnvironmentKey.showThumbnails.rawValue
         let safariReaderModeKey = EnvironmentKey.safariReaderMode.rawValue
         let authenticatedKey = EnvironmentKey.authenticated.rawValue
         let commentingEnabledKey = EnvironmentKey.commentingEnabled.rawValue
         let readPostIDs = try positiveIntegerSet(environment[readPostIDsKey], key: readPostIDsKey)
-        let dimReadPosts = try boolean(environment[dimReadPostsKey], key: dimReadPostsKey) ?? true
+        let (readPostsDisplay, legacyDimReadPosts) = try parseReadPostsDisplay(in: environment)
         let showThumbnails = try boolean(environment[showThumbnailsKey], key: showThumbnailsKey) ?? false
         let safariReaderMode = try boolean(environment[safariReaderModeKey], key: safariReaderModeKey) ?? false
         let authenticated = try boolean(environment[authenticatedKey], key: authenticatedKey) ?? false
@@ -210,7 +218,8 @@ extension UITestLaunchConfiguration {
             fixtureProfile: fixtureProfile,
             mediaPlayback: mediaPlayback,
             readPostIDs: readPostIDs,
-            dimReadPosts: dimReadPosts,
+            readPostsDisplay: readPostsDisplay,
+            legacyDimReadPosts: legacyDimReadPosts,
             showThumbnails: showThumbnails,
             safariReaderMode: safariReaderMode,
             authenticated: authenticated,
@@ -280,6 +289,23 @@ private extension UITestLaunchConfiguration {
         case "expandedComments": return .expandedComments
         case let value: throw ParseError.invalidValue(key: key, value: value)
         }
+    }
+
+    private static func parseReadPostsDisplay(
+        in environment: [String: String]
+    ) throws -> (ReadPostsDisplay, Bool?) {
+        let displayKey = EnvironmentKey.readPostsDisplay.rawValue
+        let legacyKey = EnvironmentKey.dimReadPosts.rawValue
+        if let display = environment[displayKey], let legacy = environment[legacyKey] {
+            throw ParseError.incompatibleValues(
+                key: displayKey, value: display, otherKey: legacyKey, otherValue: legacy
+            )
+        }
+        if let legacy = try boolean(environment[legacyKey], key: legacyKey) {
+            return (legacy ? .dim : .show, legacy)
+        }
+        let display = try enumValue(environment[displayKey], key: .readPostsDisplay, default: ReadPostsDisplay.dim)
+        return (display, nil)
     }
 
     private static func parseBrowserMode(in environment: [String: String]) throws -> LinkBrowserMode {

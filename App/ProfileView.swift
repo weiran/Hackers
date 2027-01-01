@@ -28,12 +28,26 @@ struct ProfileView: View {
     let repository: ProfileRepository
     let feed: FeedViewModel
     let voting: VotingViewModel
-    let navigation: NavigationStore
+    let navigation: ReadingNavigation
     @State private var model = ProfileModel()
-    @State var kind = ProfileTab.posts
+    let isAccountSheet: Bool
+    @State private var kind: ProfileTab
     @State private var canPage = false
     @State private var unreadOnly = false
     @State private var sort = SearchSort.recent
+
+    init(
+        username: String, repository: ProfileRepository, feed: FeedViewModel,
+        voting: VotingViewModel, navigation: ReadingNavigation, accountTab: ProfileTab? = nil
+    ) {
+        self.username = username
+        self.repository = repository
+        self.feed = feed
+        self.voting = voting
+        self.navigation = navigation
+        isAccountSheet = accountTab != nil
+        _kind = State(initialValue: accountTab ?? .posts)
+    }
 
     private var history: ProfileHistoryModel {
         if kind == .comments { return model.comments }
@@ -50,11 +64,12 @@ struct ProfileView: View {
                 .padding(.vertical, 18)
                 Section {
                     if kind == .replies && own {
-                        ReplyRows(navigation: navigation, unreadOnly: unreadOnly, canPage: canPage)
+                        ReplyRows(navigation: navigation, unreadOnly: unreadOnly,
+                                  canPage: canPage, fromList: isAccountSheet)
                     } else {
                         HistoryRows(
                             username: username, repository: repository, history: history,
-                            model: model, feed: feed, voting: voting, navigation: navigation
+                            model: model, feed: feed, voting: voting, navigation: navigation, fromList: isAccountSheet
                         )
                         .id(ObjectIdentifier(history))
                     }
@@ -104,7 +119,11 @@ struct ProfileView: View {
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
-            if let url = URL(string: "https://news.ycombinator.com/user?id=\(username)") {
+            if isAccountSheet {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Close Profile", systemImage: "xmark") { navigation.listSheet = nil }
+                }
+            } else if let url = URL(string: "https://news.ycombinator.com/user?id=\(username)") {
                 ToolbarItem(placement: .topBarTrailing) {
                     ShareLink(item: url)
                 }
@@ -119,9 +138,9 @@ private struct HistoryTabs: View {
 
     var body: some View {
         Picker("History", selection: $selection) {
+            if own { Text("Replies").tag(ProfileTab.replies) }
             Text("Posts").tag(ProfileTab.posts)
             Text("Comments").tag(ProfileTab.comments)
-            if own { Text("Replies").tag(ProfileTab.replies) }
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("profile.history")

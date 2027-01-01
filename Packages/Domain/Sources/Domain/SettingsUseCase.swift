@@ -40,6 +40,28 @@ public enum TapToOpen: String, Sendable {
     case article
 }
 
+public enum ReadPostsDisplay: String, CaseIterable, Sendable {
+    case show
+    case dim
+    case hide
+
+    public var displayName: String {
+        switch self {
+        case .show: "Show Normally"
+        case .dim: "Dim"
+        case .hide: "Hide on Refresh"
+        }
+    }
+
+    public var dimsReadPosts: Bool {
+        self != .show
+    }
+
+    public var hidesReadPosts: Bool {
+        self == .hide
+    }
+}
+
 public protocol SettingsUseCase: AnyObject, Sendable {
     var safariReaderMode: Bool { get set }
     var linkBrowserMode: LinkBrowserMode { get set }
@@ -49,7 +71,7 @@ public protocol SettingsUseCase: AnyObject, Sendable {
     var lastFeedCategory: PostType? { get set }
     var textSize: TextSize { get set }
     var compactFeedDesign: Bool { get set }
-    var dimReadPosts: Bool { get set }
+    var readPostsDisplay: ReadPostsDisplay { get set }
     var swipeCollapseThreads: Bool { get set }
     var showNextCommentButton: Bool { get set }
     func clearCache() async

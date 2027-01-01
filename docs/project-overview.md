@@ -56,13 +56,13 @@ Current package set:
 ## Home Screen widgets
 
 The app and `HackersWidgets` share snapshots in `group.com.weiranzhang.Hackers`.
-The app publishes bookmark changes through `WidgetSync` and first-page
+The app publishes bookmark changes and story filters through `WidgetSync` and first-page
 feed results through the production repository callback. Stories can also refresh
 anonymously using the existing feed parser. Stories preserves the selected feed’s
-order regardless of reading history. Bookmarks uses the saved metadata
-from the last app sync. The extension never needs the app’s login session.
+order regardless of reading history while applying the shared story filters. Bookmarks uses the saved metadata
+from the last app sync without applying story filters. The extension never needs the app’s login session.
 
-Widget taps carry a post ID, source and destination. The main view resolves the
+Widget taps carry a post ID, source and destination. The app selects Feed, closes any open sheets or Safari article and resolves the
 post from the feed, the shared snapshot or the cached thread model. Both widget
 and feed taps use `FeedViewModel.openPost` for read state, browser preferences
 and split-view navigation. Text-only posts open their discussion.
@@ -80,15 +80,17 @@ and split-view navigation. Text-only posts open their discussion.
 
 ## Feature Workflows
 
-Feed is the main browsing surface. `FeedViewModel` loads `PostType` feeds, deduplicates posts by ID, annotates fetched posts with bookmark/read state, and handles pagination. Top, Ask, Show, Best and Active use page numbers. New, Jobs and [Pool](images/pool-feed.png) use the Hacker News `next` cursor. `BookmarksController` supplies the Bookmarks feed from local and iCloud data.
+Feed opens on the last category used unless the reader disabled Remember Feed Category. Its title menu groups Top, New, Best, Active and Pool above Ask, Show and Jobs. `FeedViewModel` loads `PostType` feeds, deduplicates posts by ID, annotates fetched posts with bookmark/read state, and handles pagination. Top, Ask, Show, Best and Active use page numbers. New, Jobs and [Pool](images/pool-feed.png) use the Hacker News `next` cursor. Bookmarks and History are separate destinations. `BookmarksController` provides the bookmarked stories. History uses undimmed feed rows grouped by day (Today, Yesterday, then dates), most recently opened first. Tapping a History thumbnail opens the article, tapping the row opens comments, and swipe-to-delete removes one entry. Bookmarks keeps its own `FeedViewModel` so the saved category and Feed pagination stay intact.
+
+When Best is selected, the title stays Best with the active range as its subtitle, and a range menu offers Last day, Last 2 days, Last week, Last month and Last year. Last 2 days keeps the existing Best list, which Hacker News currently describes as the last 48 hours. Last day and Last week load Hacker News `/best?h=24` and `/best?h=168` with page numbers. Last month and Last year use popular Algolia search with empty keywords and the past-month/past-year cutoffs; their vote links resolve from the Hacker News item only when voting. Changing range clears the list, resets pagination and discards stale page responses, and switching to another feed returns Best to Last 2 days. Range fetching stays separate from common page annotation, deduplication and pagination so feed filters and read-post paging apply consistently.
 
 Search uses `SearchUseCase` and keeps its own pagination state. Readers can sort by popularity or date, select a date range and [filter by author](images/author-search.png) with or without keywords. Usernames are case sensitive. Search results show the same bookmark and read state as the feed.
 
-Signed-in users open My Profile from the feed toolbar. Tap a comment username or choose View Profile in post and comment context menus. Feed rows and discussion headers omit post bylines. `App/ProfileView.swift` uses `Data.ProfileRepository` for the public Hacker News bio, karma and join date. The profile keeps independent paginated Algolia results for newest posts, popular posts and recent comments. Pulling to refresh reloads the profile and active history. Results are limited to indexed items.
+The profile button on each list opens a menu with Settings and, for signed-in readers, View Profile and Replies. View Profile opens Posts. Replies opens the same sheet on the Replies tab. Signed-out readers can sign in from the menu. To open another profile, tap a comment username or choose View Profile in a post or comment context menu. Feed rows and discussion headers omit post bylines. `App/ProfileView.swift` uses `Data.ProfileRepository` for the public Hacker News bio, karma and join date. The profile keeps independent paginated Algolia results for newest posts, popular posts and recent comments. Pulling to refresh reloads the profile and active history. Results are limited to indexed items.
 
 Profile posts use `PostDisplayView` and shared read, bookmark and voting state. Algolia lacks session-specific vote links, so a vote tap fetches the HN item when those links are missing. In comment history the story title opens the full thread and the comment body targets the specific reply.
 
-Only the signed-in user’s own profile has a Replies tab. When the profile button has an unread badge it opens that tab directly. Opening a reply marks it read and targets the comment in its story. Long-press a submission on the Posts tab to choose All Comments, Top-Level Comments (default), or Muted. These controls always preserve direct replies to the user’s comments at any depth.
+Only the signed-in user’s own profile has a Replies tab. The unread count appears on the profile button. Opening a reply marks it read and highlights the comment in its story. Long-press a submission on the Posts tab to choose All Comments, Top-Level Comments (default), or Muted. These controls always preserve direct replies to the user’s comments at any depth.
 
 `Packages/Data/Sources/Data/ReplyThreads.swift` parses the HN threads page by indentation. `ReplyDiscovery.swift` also pages through Algolia comments for submitted stories and periodically checks older comments’ children using Firebase. The inbox merges by comment ID. Refreshes run at launch, on return to the foreground, when opening Replies and on pull. Older threads and heavily commented submissions can take multiple refreshes or pages to catch up.
 
@@ -102,15 +104,20 @@ Voting is optimistic in the UI and link-driven in the data layer. Hacker News vo
 
 Authentication is HN-cookie based. `AuthenticationRepository` posts credentials to `/login`, stores the username in `UserDefaults` under `hn_username`, and treats authentication as valid only when both a cookie named exactly `user` for the HN origin and a stored username exist; login responses that do not set that cookie are rejected. Logout clears cookies and the stored username.
 
-Settings are immediate-write preferences backed by `SettingsUseCase`. They control browser mode, Safari reader mode, thumbnails, [Tap to Open](images/tap-to-open.png) for comments or articles, remembered feed category, text size, compact feed layout, dimming read posts, swipe-to-collapse comment threads (iOS 27+), and cache clearing/usage display. Feed and comments observe defaults changes so visual settings update without recreating the app.
+The Filters item at the bottom of the feed title menu opens the same editor as Settings and shows the number of active phrases and domains. Settings are immediate-write preferences backed by `SettingsUseCase`. They control browser mode, Safari reader mode, thumbnails, [Tap to Open](images/tap-to-open.png) for comments or articles, remembered feed category, text size, compact feed layout, showing, dimming or hiding read posts, story filters, swipe-to-collapse comment threads (iOS 27+), and Storage actions for Clear Cache and Clear History. Feed and comments observe defaults changes so visual settings update without recreating the app.
 
 WhatsNew is version-gated by `WhatsNewUseCase`. First launch stores the current version without showing the sheet, minor/major version increases can show it, and `disableWhatsNew` suppresses it for automated runs unless force-show is requested.
 
-Navigation uses a single root `NavigationSplitView` on every device, following Apple's iPhone Duo guidance. It shows the feed sidebar and detail side by side in regular width (iPad, iPhone Duo inner display, large iPhones in landscape) and collapses to one stack in compact width, so the visible screen survives size-class changes such as folding. `NavigationStore` owns one model for all widths: `detailRoot` plus `detailPath` (`NavigationDetailDestination`: comments, custom post browser, or web) and `preferredCompactColumn`. Links that stay in the detail column push onto `detailPath`. To keep the reader's place through folds, the feed is a single `List` in both presentations (sidebar styling changes only values, never view structure), and comments track their top row with `scrollPosition(_:anchor: .top)` so reflowing rows don't move it. Views decide layout from `horizontalSizeClass`; `DeviceLayout.usesRegularWidthLayout` mirrors it only for UIKit code.
+`NavigationStore` tracks the selected destination and a separate `ReadingNavigation` for Feed, Bookmarks, History and Search. Widget and item links select Feed. Links within a discussion push onto its existing detail path.
+
+* iPhone and iPhone Duo use a native `TabView` with a `NavigationSplitView` in each tab. Search uses the system search role. The tab bar minimizes when scrolling down and hides in compact detail views. On an unfolded Duo the system moves tabs to the right edge, with Next Comment under Share.
+* iPad uses a three-column `NavigationSplitView`. It starts with the list and detail visible. The leading button opens the destination sidebar and selecting a row closes it. In narrow windows, each column can occupy the whole window.
+
+A change in width keeps the selected destination. Each destination owns its detail root, pushed screens, preferred compact column, browser controllers, comment models and scroll anchors. When a Duo folds or unfolds with a detail selected, the active tab rebuilds its split view so UIKit recreates the shared vertical toolbar. Inactive tabs and a feed being browsed keep their existing views. Comments restore the top visible row when the detail navigation bar changes orientation.
 
 On iOS 27.3 and later, In-App Browser presents external web links in `SFSafariViewController` so Safari can apply the user's Adaptive Dark Mode preference. With Reader off, `SafariPresenter` presents [Safari beside the feed](images/safari-beside-feed.png) at regular width and keeps the same Safari controller across Duo folds. Dismissing Safari returns to the feed or comments underneath. Older systems keep the detail browser. Reader uses Safari at either width. Hacker News item links stay in comments.
 
-At regular width, Embedded Browser story links use the same `EmbeddedWebView` detail browser as other web links, with system browser toolbar items and no draggable comments panel. Comment selections show `CommentsView` directly in the detail column. A system-colored separator marks the feed boundary, and the balanced split view retains its native sidebar toggle. At compact width, Embedded Browser uses the custom story browser and comments panel. Cached browser controllers and comment models remain above the compact/regular navigation-host boundary.
+At regular width, Embedded Browser story links use the same `EmbeddedWebView` detail browser as other web links, with system browser toolbar items and no draggable comments panel. Comment selections show `CommentsView` directly in the detail column. A system-colored separator marks the list boundary. The two-column phone layout retains the native list toggle. At compact width, Embedded Browser uses the custom story browser and comments panel. Cached browser controllers and comment models remain above the compact/regular navigation-host boundary.
 
 WebKit handles back and forward edge swipes in the embedded browser. When a previous page is available, the navigation stack yields its back gesture to WebKit. On the first page or with comments expanded, swiping back closes the compact browser. The web view stays within the horizontal safe area while its container passes touches from the screen edges to WebKit.
 
@@ -126,18 +133,20 @@ The extension flow is:
 
 1. `OpenInViewController` reads the shared `public.url`.
 2. If the URL is a Hacker News item URL, it opens `com.weiranzhang.Hackers://item?id=<id>`.
-3. The main app handles that custom scheme in `NavigationStore` and navigates to the matching post/comments.
+3. The main app handles that custom scheme in `NavigationStore` and opens the matching discussion in Feed.
 4. Unsupported URLs reveal the extension's error label instead of opening the app.
 
 Keep the action extension's `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` aligned with the main app target during releases.
 
 ## Data And Persistence
 
-Settings use `UserDefaults` through `UserDefaultsProtocol` for testability. Current keys include `tapToOpen`, `safariReaderMode`, `linkBrowserMode`, `ShowThumbnails`, `RememberFeedCategory`, `LastFeedCategory`, `textSize`, `compactFeedDesign`, `DimReadPosts`, and `SwipeToCollapseThreads`. `openInDefaultBrowser` is a legacy key migrated into `linkBrowserMode`.
+Settings use `UserDefaults` through `UserDefaultsProtocol` for testability. Current keys include `tapToOpen`, `safariReaderMode`, `linkBrowserMode`, `ShowThumbnails`, `RememberFeedCategory`, `LastFeedCategory`, `textSize`, `compactFeedDesign`, `readPostsDisplay`, and `SwipeToCollapseThreads`. `openInDefaultBrowser` and `DimReadPosts` are legacy keys migrated into `linkBrowserMode` and `readPostsDisplay`.
 
 Bookmarks use `NSUbiquitousKeyValueStore` under `Bookmarks.posts`. Stored bookmark entries include enough post metadata to render the Bookmarks feed offline from HN feed pages, plus optional vote links and the bookmark timestamp used for recency ordering.
 
-Read state uses `NSUbiquitousKeyValueStore` under `ReadStatus.posts`. It stores recent read IDs with timestamps and trims to 5,000 entries. The repository checks stored bytes before each read or mutation and reuses decoded entries only while those bytes are unchanged. Bookmark and read-history repositories preserve malformed stored payloads and their last valid snapshots, refusing writes until valid data returns. Feed and search rows are annotated from this state, and `dimReadPosts` controls whether read rows are visually dimmed. Shared controllers refresh external changes without applying snapshots invalidated by local mutations; generic bookmark changes update Feed and Comments annotations.
+Read state uses `NSUbiquitousKeyValueStore` under `ReadStatus.posts`. It stores recent read IDs with timestamps and trims to 5,000 entries. The repository checks stored bytes before each read or mutation and reuses decoded entries only while those bytes are unchanged. Bookmark, read-status, history and story-filter repositories preserve malformed stored payloads and their last valid snapshots, refusing writes until valid data returns. Story filters use `NSUbiquitousKeyValueStore` under `StoryFilters.rules` (separate phrase and domain lists) and mirror to the app group for the Stories widget. Feed and search rows are annotated from read state, and `readPostsDisplay` (`show`, `dim`, or `hide`) controls whether read rows are shown normally, visually dimmed, or hidden on feed load/refresh (while staying visible and dimmed in Bookmarks, Search, and profiles); story filters hide matching titles (whole words/phrases ignoring case and accents) and domains (including subdomains) across story feeds and the Stories widget while leaving Bookmarks, History, profiles, and search unaffected. Shared controllers refresh external changes without applying snapshots invalidated by local mutations; generic bookmark changes update Feed and Comments annotations.
+
+Browsing history uses `NSUbiquitousKeyValueStore` under `History.posts` in a separate `HistoryRepository` modelled on bookmarks. It keeps compact story metadata and opening times (title, URL, age, score, comment count, author, post type, and opened date) for at most 500 stories, newest first, and omits post bodies and vote links to respect the shared 1 MB key-value budget. Reopening a story moves it to the top without duplicating it; history is never backfilled from read IDs. `FeedViewModel.markPostRead` records visits from feed, search, profiles, and widgets, while links that open by HN item ID record once the thread resolves. Clearing history in Settings leaves read state and bookmarks untouched.
 
 `App/ReplyInbox.swift` keeps a separate Application Support snapshot per account with the discovery index, recent replies, unread items and subscription choices. The first sync establishes a local cutoff so importing older pages stays quiet. Reply read IDs and the Mark All as Read timestamp merge through `NSUbiquitousKeyValueStore` under `Replies.read.<username>`. UI tests exercise the parser through `ReplyFixture` with disk writes and iCloud disabled.
 
@@ -189,6 +198,7 @@ Common integration areas:
 Endpoint patterns:
 
 * Feed pages use `https://news.ycombinator.com/<postType>?p=<page>` for most categories.
+* Best's 2-day range uses the default `/best?p=<page>` endpoint (Hacker News currently describes `/best` as the last 48 hours). Day and Week use `https://news.ycombinator.com/best?h=24` and `?h=168`, adding `&p=<page>` after the first page.
 * Newest, Jobs and Pool use `https://news.ycombinator.com/<postType>?next=<lastPostId>`.
 * Active uses `https://news.ycombinator.com/active?p=<page>`.
 * Story/comment pages use `https://news.ycombinator.com/item?id=<id>`.
@@ -210,7 +220,7 @@ UI tests do not hit live Hacker News by default. `App/UITesting/UITestingBootstr
 
 The fixture layer provides deterministic posts, comments, search results, settings, bookmarks, read-state, authentication, voting, article content, and WhatsNew behavior. A typed launch configuration shared by the app and UI-test targets validates the fixture profile, browser mode, initial route, post ID, story presentation, article source, read-state options, and thumbnail option. Unknown keys, invalid values, unavailable fixture posts/articles, and incompatible route options fail at launch.
 
-Functional UI tests use stable, state-specific accessibility identifiers, but assert hittability and stable, meaningful viewport intersection rather than treating hierarchy existence as visibility. This proves functional presentation, while screenshots remain the source of truth for visual claims. The `HackersScreenshotTests` class is separate manual capture orchestration, excluded from automatic smoke and full runs, and uses the deterministic `marketing` fixture profile through the same typed `HACKERS_UI_*` launch contract.
+Functional UI tests use stable, state-specific accessibility identifiers, but assert hittability and stable, meaningful viewport intersection rather than treating hierarchy existence as visibility. This proves functional presentation, while screenshots remain the source of truth for visual claims. Browsing-history UI tests can select an isolated persistent Application Support store with `UITEST_HISTORY_STORAGE` so history survives a relaunch without leaking into other tests. The `HackersScreenshotTests` class is separate manual capture orchestration, excluded from automatic smoke and full runs, and uses the deterministic `marketing` fixture profile through the same typed `HACKERS_UI_*` launch contract.
 
 ## What Not To Reintroduce
 

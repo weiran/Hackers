@@ -31,16 +31,31 @@ public final class SettingsRepository: SettingsUseCase, @unchecked Sendable {
 
     private func registerDefaults() {
         migrateLinkBrowserModeIfNeeded()
+        migrateReadPostsDisplayIfNeeded()
 
         setDefaultIfNeeded(false, forKey: "safariReaderMode")
         setDefaultIfNeeded(LinkBrowserMode.customBrowser.rawValue, forKey: "linkBrowserMode")
         setDefaultIfNeeded(true, forKey: "ShowThumbnails")
-        setDefaultIfNeeded(false, forKey: "RememberFeedCategory")
+        setDefaultIfNeeded(true, forKey: "RememberFeedCategory")
         setDefaultIfNeeded(TextSize.medium.rawValue, forKey: "textSize")
         setDefaultIfNeeded(true, forKey: "compactFeedDesign")
-        setDefaultIfNeeded(true, forKey: "DimReadPosts")
         setDefaultIfNeeded(true, forKey: "SwipeToCollapseThreads")
         setDefaultIfNeeded(false, forKey: "ShowNextCommentButton")
+    }
+
+    private func migrateReadPostsDisplayIfNeeded() {
+        if let existing = userDefaults.string(forKey: "readPostsDisplay"),
+           ReadPostsDisplay(rawValue: existing) != nil {
+            return
+        }
+
+        if let legacyDimReadPosts = userDefaults.object(forKey: "DimReadPosts") as? Bool {
+            let migrated: ReadPostsDisplay = legacyDimReadPosts ? .dim : .show
+            userDefaults.set(migrated.rawValue, forKey: "readPostsDisplay")
+            return
+        }
+
+        userDefaults.set(ReadPostsDisplay.dim.rawValue, forKey: "readPostsDisplay")
     }
 
     private func migrateLinkBrowserModeIfNeeded() {
@@ -140,12 +155,13 @@ public final class SettingsRepository: SettingsUseCase, @unchecked Sendable {
         }
     }
 
-    public var dimReadPosts: Bool {
+    public var readPostsDisplay: ReadPostsDisplay {
         get {
-            userDefaults.bool(forKey: "DimReadPosts")
+            userDefaults.string(forKey: "readPostsDisplay")
+                .flatMap(ReadPostsDisplay.init(rawValue:)) ?? .dim
         }
         set {
-            userDefaults.set(newValue, forKey: "DimReadPosts")
+            userDefaults.set(newValue.rawValue, forKey: "readPostsDisplay")
         }
     }
 

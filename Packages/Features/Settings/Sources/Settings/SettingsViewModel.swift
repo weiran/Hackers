@@ -14,6 +14,7 @@ import Shared
 @Observable
 public final class SettingsViewModel: @unchecked Sendable {
     private var settingsUseCase: any SettingsUseCase
+    private let historyController: HistoryController
     private var hasLoadedSettings = false
 
     public var safariReaderMode: Bool = false {
@@ -44,8 +45,8 @@ public final class SettingsViewModel: @unchecked Sendable {
         didSet { propagateChangesIfNeeded(\.compactFeedDesign, compactFeedDesign) }
     }
 
-    public var dimReadPosts: Bool = true {
-        didSet { propagateChangesIfNeeded(\.dimReadPosts, dimReadPosts) }
+    public var readPostsDisplay: ReadPostsDisplay = .dim {
+        didSet { if hasLoadedSettings { settingsUseCase.readPostsDisplay = readPostsDisplay } }
     }
 
     public var swipeCollapseThreads: Bool = true {
@@ -58,8 +59,12 @@ public final class SettingsViewModel: @unchecked Sendable {
 
     public var cacheUsageText: String = "Calculating…"
 
-    public init(settingsUseCase: any SettingsUseCase = DependencyContainer.shared.getSettingsUseCase()) {
+    public init(
+        settingsUseCase: any SettingsUseCase = DependencyContainer.shared.getSettingsUseCase(),
+        historyController: HistoryController? = nil
+    ) {
         self.settingsUseCase = settingsUseCase
+        self.historyController = historyController ?? DependencyContainer.shared.makeHistoryController()
         loadSettings()
         refreshCacheUsage()
     }
@@ -72,7 +77,7 @@ public final class SettingsViewModel: @unchecked Sendable {
         rememberFeedCategory = settingsUseCase.rememberFeedCategory
         textSize = settingsUseCase.textSize
         compactFeedDesign = settingsUseCase.compactFeedDesign
-        dimReadPosts = settingsUseCase.dimReadPosts
+        readPostsDisplay = settingsUseCase.readPostsDisplay
         swipeCollapseThreads = settingsUseCase.swipeCollapseThreads
         showNextCommentButton = settingsUseCase.showNextCommentButton
 
@@ -90,8 +95,6 @@ public final class SettingsViewModel: @unchecked Sendable {
             settingsUseCase.rememberFeedCategory = value
         case \.compactFeedDesign:
             settingsUseCase.compactFeedDesign = value
-        case \.dimReadPosts:
-            settingsUseCase.dimReadPosts = value
         case \.swipeCollapseThreads:
             settingsUseCase.swipeCollapseThreads = value
         case \.showNextCommentButton:
@@ -130,6 +133,12 @@ public final class SettingsViewModel: @unchecked Sendable {
             guard let self else { return }
             await settingsUseCase.clearCache()
             await MainActor.run { self.refreshCacheUsage() }
+        }
+    }
+
+    public func clearHistory() {
+        Task { [historyController] in
+            await historyController.clear()
         }
     }
 

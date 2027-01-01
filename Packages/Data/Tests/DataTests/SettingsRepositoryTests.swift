@@ -67,15 +67,15 @@ struct SettingsRepositoryTests {
         let repository = settingsRepository
 
         #expect(repository.safariReaderMode == false)
-        #expect(repository.dimReadPosts == true)
+        #expect(repository.readPostsDisplay == .dim)
         #expect(repository.swipeCollapseThreads == true)
         #expect(repository.showNextCommentButton == false)
-        #expect(repository.rememberFeedCategory == false)
+        #expect(repository.rememberFeedCategory == true)
         #expect(repository.linkBrowserMode == .customBrowser)
 
         repository.safariReaderMode = true
         repository.showThumbnails = false
-        repository.dimReadPosts = false
+        repository.readPostsDisplay = .hide
         repository.swipeCollapseThreads = false
         repository.showNextCommentButton = true
         repository.linkBrowserMode = .systemBrowser
@@ -83,11 +83,49 @@ struct SettingsRepositoryTests {
 
         #expect(repository.safariReaderMode == true)
         #expect(repository.showThumbnails == false)
-        #expect(repository.dimReadPosts == false)
+        #expect(repository.readPostsDisplay == .hide)
         #expect(repository.swipeCollapseThreads == false)
         #expect(repository.showNextCommentButton == true)
         #expect(repository.linkBrowserMode == .systemBrowser)
         #expect(repository.lastFeedCategory == .best)
+
+        repository.readPostsDisplay = .show
+        #expect(repository.readPostsDisplay == .show)
+    }
+
+    @Test("Read Posts migrates legacy DimReadPosts preference and preserves new values")
+    func readPostsDisplayMigration() {
+        let legacyDimOnDefaults = MockUserDefaults()
+        legacyDimOnDefaults.set(true, forKey: "DimReadPosts")
+        let dimOnRepo = SettingsRepository(userDefaults: legacyDimOnDefaults)
+        #expect(dimOnRepo.readPostsDisplay == .dim)
+        #expect(legacyDimOnDefaults.string(forKey: "readPostsDisplay") == ReadPostsDisplay.dim.rawValue)
+
+        let legacyDimOffDefaults = MockUserDefaults()
+        legacyDimOffDefaults.set(false, forKey: "DimReadPosts")
+        let dimOffRepo = SettingsRepository(userDefaults: legacyDimOffDefaults)
+        #expect(dimOffRepo.readPostsDisplay == .show)
+        #expect(legacyDimOffDefaults.string(forKey: "readPostsDisplay") == ReadPostsDisplay.show.rawValue)
+
+        // Existing new setting is not overwritten even if legacy key remains present.
+        let migratedDefaults = MockUserDefaults()
+        migratedDefaults.set(false, forKey: "DimReadPosts")
+        migratedDefaults.set(ReadPostsDisplay.hide.rawValue, forKey: "readPostsDisplay")
+        let migratedRepo = SettingsRepository(userDefaults: migratedDefaults)
+        #expect(migratedRepo.readPostsDisplay == .hide)
+
+        // Corrupt stored value falls back safely to default (.dim) when no legacy key exists.
+        let corruptDefaults = MockUserDefaults()
+        corruptDefaults.set("unexpected", forKey: "readPostsDisplay")
+        let corruptRepo = SettingsRepository(userDefaults: corruptDefaults)
+        #expect(corruptRepo.readPostsDisplay == .dim)
+
+        // Corrupt stored value with legacy DimReadPosts=false migrates from legacy key.
+        let corruptWithLegacyDefaults = MockUserDefaults()
+        corruptWithLegacyDefaults.set(false, forKey: "DimReadPosts")
+        corruptWithLegacyDefaults.set("unexpected", forKey: "readPostsDisplay")
+        let corruptWithLegacyRepo = SettingsRepository(userDefaults: corruptWithLegacyDefaults)
+        #expect(corruptWithLegacyRepo.readPostsDisplay == .show)
     }
 
     @Test("Disabling remember feed category clears the stored category")

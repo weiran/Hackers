@@ -39,6 +39,7 @@ public final class CommentsViewModel: @unchecked Sendable {
     private var loadTask: Task<Void, Never>?
     private let settingsUseCase: any SettingsUseCase
     private let bookmarksController: BookmarksController
+    private let historyController: HistoryController?
     private var settingsCancellable: AnyCancellable?
     private var bookmarksObservation: AnyCancellable?
     private var indexByID: [Int: Int] = [:]
@@ -64,10 +65,12 @@ public final class CommentsViewModel: @unchecked Sendable {
         voteUseCase: any VoteUseCase = DependencyContainer.shared.getVoteUseCase(),
         settingsUseCase: any SettingsUseCase = DependencyContainer.shared.getSettingsUseCase(),
         bookmarksController: BookmarksController? = nil,
+        historyController: HistoryController? = nil,
         collapsedThreads: CollapsedThreadsStore? = nil
     ) {
         self.postID = postID
         self.collapsedThreads = collapsedThreads
+        self.historyController = historyController
         post = initialPost
         allComments = initialPost?.comments ?? []
         self.postUseCase = postUseCase
@@ -130,7 +133,8 @@ public final class CommentsViewModel: @unchecked Sendable {
         commentUseCase: any CommentUseCase = DependencyContainer.shared.getCommentUseCase(),
         voteUseCase: any VoteUseCase = DependencyContainer.shared.getVoteUseCase(),
         settingsUseCase: any SettingsUseCase = DependencyContainer.shared.getSettingsUseCase(),
-        bookmarksController: BookmarksController? = nil
+        bookmarksController: BookmarksController? = nil,
+        historyController: HistoryController? = nil
     ) {
         self.init(
             postID: post.id,
@@ -139,7 +143,8 @@ public final class CommentsViewModel: @unchecked Sendable {
             commentUseCase: commentUseCase,
             voteUseCase: voteUseCase,
             settingsUseCase: settingsUseCase,
-            bookmarksController: bookmarksController
+            bookmarksController: bookmarksController,
+            historyController: historyController
         )
     }
 }
@@ -327,6 +332,13 @@ extension CommentsViewModel {
         if let currentPost = post {
             post = bookmarksController.annotatedPosts(from: [currentPost]).first
         }
+    }
+
+    /// Records a visit for an HN item link that arrived without post metadata.
+    /// Call after the thread has resolved a post.
+    public func recordResolvedLinkVisit() async {
+        guard let post, let historyController else { return }
+        await historyController.recordVisit(post: post)
     }
 
     @MainActor

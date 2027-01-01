@@ -28,4 +28,20 @@ struct ModelsTests {
         ])
         #expect(SupportProductIdentifier(rawValue: "com.example.unknown") == nil)
     }
+
+    @Test("ReadPostsDisplay preserves raw storage values and uses clear UI labels")
+    func readPostsDisplayContract() {
+        #expect(ReadPostsDisplay.allCases == [.show, .dim, .hide])
+        #expect(ReadPostsDisplay.show.rawValue == "show")
+        #expect(ReadPostsDisplay.dim.rawValue == "dim")
+        #expect(ReadPostsDisplay.hide.rawValue == "hide")
+        #expect(ReadPostsDisplay.show.displayName == "Show Normally")
+        #expect(ReadPostsDisplay.dim.displayName == "Dim")
+        #expect(ReadPostsDisplay.hide.displayName == "Hide on Refresh")
+        #expect(ReadPostsDisplay.show.dimsReadPosts == false)
+        #expect(ReadPostsDisplay.dim.dimsReadPosts == true)
+        #expect(ReadPostsDisplay.hide.dimsReadPosts == true)
+        #expect(ReadPostsDisplay.hide.hidesReadPosts == true)
+        #expect(ReadPostsDisplay.dim.hidesReadPosts == false)
+    }
 }

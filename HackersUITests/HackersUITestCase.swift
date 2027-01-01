@@ -30,6 +30,7 @@ class HackersUITestCase: XCTestCase {
         secondSafariPort: UInt16? = nil,
         longThread: Bool = false,
         threadStorage: UUID? = nil,
+        historyStorage: UUID? = nil,
         delayedReplyID: Int? = nil
     ) {
         app = XCUIApplication(bundleIdentifier: "com.weiranzhang.Hackers")
@@ -37,6 +38,7 @@ class HackersUITestCase: XCTestCase {
             app.launchEnvironment[key] = value
         }
         if let threadStorage { app.launchEnvironment["UITEST_THREAD_STORAGE"] = threadStorage.uuidString }
+        if let historyStorage { app.launchEnvironment["UITEST_HISTORY_STORAGE"] = historyStorage.uuidString }
         if let delayedReplyID { app.launchEnvironment["UITEST_DELAYED_REPLY"] = String(delayedReplyID) }
         if let safariPort {
             app.launchEnvironment[longThread ? "UITEST_THREAD_PORT" : "UITEST_SAFARI_PORT"] = String(safariPort)
@@ -77,6 +79,23 @@ class HackersUITestCase: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    func feedMenu(_ title: String) -> XCUIElement {
+        // UIKit appends “Actions Menu” to the visible navigation title on some runtimes.
+        app.navigationBars[title].buttons.matching(
+            NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, title + ",")
+        ).firstMatch
+    }
+
+    func selectDestination(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            assertHittable(app.buttons["Show Sidebar"], file: file, line: line).tap()
+        }
+        assertHittable(app.buttons[name].firstMatch, file: file, line: line).tap()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            assertHittable(app.buttons["Show Sidebar"], file: file, line: line)
+        }
     }
 
     func tapPost(_ post: XCUIElement) {

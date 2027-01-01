@@ -17,15 +17,46 @@ public enum ToastKind: Sendable, Equatable {
     case neutral
 }
 
+public struct ToastAction: Equatable, Sendable {
+    public let id: UUID
+    public let title: String
+    public let accessibilityIdentifier: String?
+    private let handler: @MainActor @Sendable () -> Void
+
+    public init(
+        title: String,
+        accessibilityIdentifier: String? = nil,
+        handler: @escaping @MainActor @Sendable () -> Void
+    ) {
+        id = UUID()
+        self.title = title
+        self.accessibilityIdentifier = accessibilityIdentifier
+        self.handler = handler
+    }
+
+    @MainActor
+    public func perform() {
+        handler()
+    }
+
+    public static func == (lhs: ToastAction, rhs: ToastAction) -> Bool {
+        lhs.id == rhs.id
+            && lhs.title == rhs.title
+            && lhs.accessibilityIdentifier == rhs.accessibilityIdentifier
+    }
+}
+
 public struct ToastMessage: Identifiable, Equatable, Sendable {
     public let id: UUID
     public let text: String
     public let kind: ToastKind
+    public let action: ToastAction?
 
-    public init(text: String, kind: ToastKind = .neutral) {
+    public init(text: String, kind: ToastKind = .neutral, action: ToastAction? = nil) {
         id = UUID()
         self.text = text
         self.kind = kind
+        self.action = action
     }
 }
 
@@ -61,8 +92,20 @@ public final class ToastPresenter {
         }
     }
 
-    public func show(text: String, kind: ToastKind = .neutral, duration: Duration = .seconds(2)) {
-        show(ToastMessage(text: text, kind: kind), duration: duration)
+    public func show(
+        text: String,
+        kind: ToastKind = .neutral,
+        action: ToastAction? = nil,
+        duration: Duration? = nil
+    ) {
+        let effectiveDuration = duration ?? (action == nil ? .seconds(2) : .seconds(5))
+        show(ToastMessage(text: text, kind: kind, action: action), duration: effectiveDuration)
+    }
+
+    public func performAction(for toastID: UUID) {
+        guard let current = message, current.id == toastID, let action = current.action else { return }
+        dismiss()
+        action.perform()
     }
 
     public func dismiss() {

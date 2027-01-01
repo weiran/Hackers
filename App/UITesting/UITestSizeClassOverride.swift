@@ -1,21 +1,16 @@
 #if DEBUG
 import Foundation
-import Observation
 import Shared
-import SwiftUI
 import UIKit
 
 /// Simulates the horizontal size-class change of folding or unfolding an iPhone Duo when a
 /// UI test posts a `UITestSizeClassNotification`. Neither XCUITest nor `simctl` can fold the
-/// simulator, so the root view applies the override and the adaptive split view responds
-/// exactly as it does to a real size-class change.
+/// simulator, so the window's root controller supplies the trait to the split view.
 @MainActor
-@Observable
 final class UITestSizeClassOverride {
     static let shared = UITestSizeClassOverride()
 
-    private(set) var horizontalSizeClass: UserInterfaceSizeClass?
-    @ObservationIgnored private var isListening = false
+    private var isListening = false
 
     func startListeningIfNeeded() {
         guard UITestingBootstrap.isEnabled, !isListening else { return }
@@ -38,13 +33,11 @@ final class UITestSizeClassOverride {
         }
     }
 
-    private func apply(_ sizeClass: UserInterfaceSizeClass) {
-        horizontalSizeClass = sizeClass
-        let traitSizeClass: UIUserInterfaceSizeClass = sizeClass == .regular ? .regular : .compact
+    private func apply(_ sizeClass: UIUserInterfaceSizeClass) {
+        // UIKit must propagate the trait to SwiftUI in a single transition.
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
-            scene.traitOverrides.horizontalSizeClass = traitSizeClass
             for window in scene.windows {
-                window.rootViewController?.traitOverrides.horizontalSizeClass = traitSizeClass
+                window.rootViewController?.traitOverrides.horizontalSizeClass = sizeClass
             }
         }
     }

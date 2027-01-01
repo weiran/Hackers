@@ -298,6 +298,7 @@ struct AdaptiveCommentsToolbarActions: ToolbarContent {
                     ContentSharePresenter.shared.shareHackerNewsPost(post)
                 }
             }
+            .axisBehavior(DeviceLayout.isIPhoneDuo ? .verticalPreferred : .horizontalOnly)
         }
     }
 }
