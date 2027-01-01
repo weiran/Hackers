@@ -2,6 +2,7 @@ import Foundation
 @testable import Hackers
 import Network
 import Testing
+import UIKit
 import WebKit
 
 @Suite("BrowserController Tests")
@@ -19,6 +20,27 @@ struct BrowserControllerTests {
             try? await Task.sleep(for: .milliseconds(20))
         }
         return true
+    }
+
+    @Test("A deferred browser update cannot reclaim pop gestures after dismantling")
+    func deferredBackSwipeInstallationAfterDismantle() throws {
+        let probe = NavigationBackSwipe.ProbeViewController()
+        let navigation = UINavigationController(rootViewController: probe)
+        navigation.loadViewIfNeeded()
+        let edge = try #require(navigation.interactivePopGestureRecognizer)
+        let content = try #require(navigation.interactiveContentPopGestureRecognizer)
+        let edgeDelegate = edge.delegate
+        let contentDelegate = content.delegate
+        let coordinator = NavigationBackSwipe.Coordinator(isEnabled: true, worksWithHiddenBar: true)
+        coordinator.installIfPossible(from: probe)
+        #expect(edge.delegate === coordinator)
+        #expect(content.delegate === coordinator)
+
+        NavigationBackSwipe.dismantleUIViewController(probe, coordinator: coordinator)
+        // SwiftUI can still retain both objects when the queued main-actor update runs.
+        coordinator.installIfPossible(from: probe)
+        #expect(edge.delegate === edgeDelegate)
+        #expect(content.delegate === contentDelegate)
     }
 
     @Test("Loads HTML content, updates title, and invokes reload override")
