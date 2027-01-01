@@ -203,12 +203,6 @@ struct CommentRow: View {
                     inlineReplyControl
                 }
                 Spacer(minLength: 12)
-                if state.visibility == .compact {
-                    Image(systemName: "plus.circle")
-                        .scaledFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
                 Text(abbreviatedAge(state.age))
                     .scaledFont(.subheadline)
                     .foregroundStyle(.secondary)
