@@ -974,9 +974,9 @@ final class FeedAndSettingsUITests: HackersUITestCase {
 
         assertHittable(feedMenu("Best")).tap()
         assertHittable(rangeMenu).tap()
-        let dayOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("day")])
-        let twoDaysOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("default")])
-        let weekOption = assertHittable(app.buttons[AccessibilityIdentifier.Feed.bestRange("week")])
+        let dayOption = assertHittable(app.buttons["Last day"])
+        let twoDaysOption = assertHittable(app.buttons["Last 2 days"])
+        let weekOption = assertHittable(app.buttons["Last week"])
         XCTAssertEqual(dayOption.label, "Last day")
         XCTAssertEqual(twoDaysOption.label, "Last 2 days")
         XCTAssertEqual(weekOption.label, "Last week")
