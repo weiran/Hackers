@@ -63,6 +63,39 @@ final class CommentingUITests: HackersUITestCase {
         return post
     }
 
+    func testCompactThreadHidesTabs() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        XCUIDevice.shared.orientation = .portrait
+        launchApp(configuration: UITestLaunchConfiguration(
+            authenticated: true, commentingEnabled: true
+        ))
+        let feed = assertHittable(app.collectionViews[AccessibilityIdentifier.Feed.list])
+        let start = feed.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)),
+                    withVelocity: .slow, thenHoldForDuration: 0.2)
+        attachScreenshot("Scrolled feed")
+        assertHittable(feed.buttons["202 comments"]).tap()
+        assertHittable(composerCollapsed)
+        let initialFrame = try XCTUnwrap(waitForStableFrame(of: composerCollapsed, timeout: 5) {
+            app.frame.contains($0)
+        })
+        XCTAssertLessThanOrEqual(app.frame.maxY - initialFrame.maxY, 34,
+                                 "The composer should sit within the bottom safe area")
+        let row = assertHittable(commentRow(UITestFixtureReference.firstScreenshotCommentID))
+        // The linked first line is part of the combined comment accessibility element.
+        tapAbsolutePoint(x: row.frame.minX + 45, y: row.frame.minY + 52)
+        assertFixtureArticleLoaded(timeout: 10)
+        edgeSwipeBack()
+        assertHittable(composerCollapsed)
+        commentsList.swipeUp()
+        attachScreenshot("Discussion after returning from a comment link")
+        XCTAssertEqual(composerCollapsed.frame.maxY, initialFrame.maxY, accuracy: 2,
+                       "Returning from a link must not reserve space for the feed tabs")
+        edgeSwipeBack()
+        assertHittable(feedMenu("Top"))
+        attachScreenshot("Back on the scrolled feed")
+    }
+
     func testComposerReplyDraftAndPosting() {
         XCUIDevice.shared.orientation = .portrait
         launchApp(configuration: UITestLaunchConfiguration(

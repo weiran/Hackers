@@ -33,6 +33,7 @@ struct MainContentView: View {
     @State private var filtersViewModel: FiltersViewModel
     @State private var historyViewModel: HistoryViewModel
     @State private var detailGeometry = DetailGeometry()
+    @State private var visibleLists: Set<AppDestination> = []
     @State private var readingSplitIDs: [AppDestination: UUID] = [:]
     @State private var showWhatsNewPanel = false
 
@@ -204,12 +205,16 @@ private extension MainContentView {
 
     private func phoneSplit(for place: AppDestination) -> some View {
         @Bindable var reading = navigationStore.navigation(for: place)
-        let hidesTabs = !isRegularWidth && reading.preferredCompactColumn == .detail
+        // Popping a link inside the detail stack can reset preferredCompactColumn
+        // while comments are still onscreen. Only the list should bring back tabs.
+        let hidesTabs = !isRegularWidth && reading.detailRoot != nil && !visibleLists.contains(place)
         return NavigationSplitView(
             columnVisibility: $reading.columnVisibility,
             preferredCompactColumn: $reading.preferredCompactColumn
         ) {
             primaryColumn(place, reading: reading)
+                .onAppear { visibleLists.insert(place) }
+                .onDisappear { visibleLists.remove(place) }
         } detail: {
             detailColumn(reading)
         }

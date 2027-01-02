@@ -83,6 +83,7 @@ SHARD2_TESTS=(
   NavigationAndCommentsUITests/testSwipeToCollapseThread
   NavigationAndCommentsUITests/testNestedCommentAndThreadCollapse
   NavigationAndCommentsUITests/testSwipingDeepReplyReturnsToOffscreenThreadRoot
+  CommentingUITests/testCompactThreadHidesTabs
   CommentingUITests/testComposerReplyDraftAndPosting
 )
 

@@ -152,7 +152,7 @@ struct CommentsContentView: View {
                     .safeAreaInset(edge: .top, spacing: 0) {
                         commentScrollTopSafeAreaInset
                     }
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                    .safeAreaBar(edge: .bottom, spacing: 0) {
                         bottomBar
                     }
                     .toolbar { nextCommentToolbar }

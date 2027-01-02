@@ -756,7 +756,7 @@ final class UITestFixtures: PostUseCase, CommentUseCase, SearchUseCase, @uncheck
                     id: 48_354_262,
                     by: "manakov_dev",
                     age: "1 minute ago",
-                    text: "Swift 6.2 feels focused on making concurrency diagnostics more practical without giving up the safety model."
+                    text: "<a href=\"https://www.swift.org/blog/swift-6.2-released/\">Swift 6.2</a> feels focused on making concurrency diagnostics more practical without giving up the safety model."
                 ),
                 makeComment(
                     id: 48_353_305,
