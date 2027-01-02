@@ -33,7 +33,7 @@ struct MainContentView: View {
     @State private var filtersViewModel: FiltersViewModel
     @State private var historyViewModel: HistoryViewModel
     @State private var detailGeometry = DetailGeometry()
-    @State private var visibleLists: Set<AppDestination> = []
+    @State private var visibleDetails: Set<AppDestination> = []
     @State private var readingSplitIDs: [AppDestination: UUID] = [:]
     @State private var showWhatsNewPanel = false
 
@@ -205,18 +205,19 @@ private extension MainContentView {
 
     private func phoneSplit(for place: AppDestination) -> some View {
         @Bindable var reading = navigationStore.navigation(for: place)
-        // Popping a link inside the detail stack can reset preferredCompactColumn
-        // while comments are still onscreen. Only the list should bring back tabs.
-        let hidesTabs = !isRegularWidth && reading.detailRoot != nil && !visibleLists.contains(place)
+        // Switching tabs also dismisses the list. Track the detail stack itself,
+        // which stays mounted when a comment link is pushed and popped.
+        let hidesTabs = !isRegularWidth && navigationStore.destination == place
+            && reading.detailRoot != nil && visibleDetails.contains(place)
         return NavigationSplitView(
             columnVisibility: $reading.columnVisibility,
             preferredCompactColumn: $reading.preferredCompactColumn
         ) {
             primaryColumn(place, reading: reading)
-                .onAppear { visibleLists.insert(place) }
-                .onDisappear { visibleLists.remove(place) }
         } detail: {
             detailColumn(reading)
+                .onAppear { visibleDetails.insert(place) }
+                .onDisappear { visibleDetails.remove(place) }
         }
         .navigationSplitViewStyle(.balanced)
         .id(readingSplitIDs[place])

@@ -94,6 +94,29 @@ final class CommentingUITests: HackersUITestCase {
         edgeSwipeBack()
         assertHittable(feedMenu("Top"))
         attachScreenshot("Back on the scrolled feed")
+        // Returning leaves a cached detail in Feed. Switching tabs must not
+        // make that offscreen detail hide the destination's navigation.
+        feed.swipeDown()
+        selectDestination("Bookmarks")
+        assertHasVisibleIntersection(app.staticTexts["No bookmarks yet"], in: app)
+        attachScreenshot("Bookmarks after reading")
+        selectDestination("History")
+        let story = app.buttons[AccessibilityIdentifier.Feed.post(screenshotPostID)]
+        assertHittable(story)
+        attachScreenshot("History after reading")
+        selectDestination("Feed")
+        assertHittable(feedMenu("Top"))
+        assertHittable(story).press(forDuration: 0.8)
+        assertHittable(app.buttons["Save Bookmark"].firstMatch).tap()
+        selectDestination("Bookmarks")
+        assertHittable(story)
+        attachScreenshot("Bookmarks with a saved story")
+        tapPost(story)
+        assertHittable(composerCollapsed)
+        edgeSwipeBack()
+        assertHittable(story)
+        selectDestination("Feed")
+        assertHittable(feedMenu("Top"))
     }
 
     func testComposerReplyDraftAndPosting() {
